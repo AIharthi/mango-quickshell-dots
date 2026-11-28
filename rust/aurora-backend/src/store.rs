@@ -551,6 +551,32 @@ const CATALOG: &[CatalogItem] = &[
         flatpak_id: "org.flameshot.Flameshot",
     },
     CatalogItem {
+        id: "gpu-screen-recorder",
+        name: "GPU Screen Recorder",
+        summary: "Hardware-accelerated low-overhead screen & region recorder",
+        category: "Media & Graphics",
+        icon: "󰑊",
+        arch_source: "aur",
+        arch_pkg: "gpu-screen-recorder",
+        fedora_source: "official",
+        fedora_pkg: "",
+        gentoo_pkg: "media-video/gpu-screen-recorder",
+        flatpak_id: "com.dec05eba.gpu_screen_recorder",
+    },
+    CatalogItem {
+        id: "wf-recorder",
+        name: "wf-recorder",
+        summary: "Lightweight Wayland wlroots screen & region video recorder",
+        category: "Utilities",
+        icon: "󰑋",
+        arch_source: "official",
+        arch_pkg: "wf-recorder",
+        fedora_source: "official",
+        fedora_pkg: "wf-recorder",
+        gentoo_pkg: "gui-apps/wf-recorder",
+        flatpak_id: "",
+    },
+    CatalogItem {
         id: "libreoffice",
         name: "LibreOffice",
         summary: "Full-featured open-source office suite for documents and sheets",
@@ -1623,6 +1649,8 @@ fn build_update_all_cmd(env: &StoreEnv) -> String {
     parts.join(" && ")
 }
 
+const GENTOO_AUTOUNMASK_FLAGS: &str = "--autounmask=y --autounmask-write=y --autounmask-continue=y --autounmask-unrestricted-atoms=y --autounmask-license=y --autounmask-use=y";
+
 fn build_plan_for_env(
     family: &str,
     native_manager: &str,
@@ -1774,7 +1802,7 @@ fn build_plan_for_env(
             let cmd = match family {
                 "arch" => format!("sudo pacman -S --needed {joined}"),
                 "fedora" => format!("sudo {native_manager} install {joined}"),
-                "gentoo" => format!("sudo emerge -av {joined}"),
+                "gentoo" => format!("sudo emerge -av {GENTOO_AUTOUNMASK_FLAGS} {joined}"),
                 _ => return Err("Unsupported native package manager".to_string()),
             };
             Ok((
@@ -1807,7 +1835,7 @@ fn build_plan_for_env(
                 }
                 "arch" => format!("sudo pacman -S {joined}"),
                 "fedora" => format!("sudo {native_manager} upgrade {joined}"),
-                "gentoo" => format!("sudo emerge -avu1 {joined}"),
+                "gentoo" => format!("sudo emerge -avu1 {GENTOO_AUTOUNMASK_FLAGS} {joined}"),
                 _ => return Err("Unsupported native package manager".to_string()),
             };
             Ok((format!("Update {joined}"), String::new(), cmd, true, false))
@@ -1969,5 +1997,21 @@ mod tests {
         let (_, _, setup_aur, _, _) =
             build_plan_for_env("arch", "pacman", "", false, "setup-aur", "aur", &[]).unwrap();
         assert!(setup_aur.contains("paru-bin.git"));
+
+        let g_pkgs = vec!["media-video/gpu-screen-recorder".to_string()];
+        let (_, _, g_install, g_root, _) =
+            build_plan_for_env("gentoo", "emerge", "", true, "install", "official", &g_pkgs)
+                .unwrap();
+        assert!(g_root);
+        assert!(g_install.starts_with("sudo emerge -av "));
+        assert!(g_install.contains("--autounmask-continue=y"));
+        assert!(g_install.contains("--autounmask-write=y"));
+        assert!(g_install.ends_with("media-video/gpu-screen-recorder"));
+
+        let (_, _, g_update, _, _) =
+            build_plan_for_env("gentoo", "emerge", "", true, "update", "official", &g_pkgs)
+                .unwrap();
+        assert!(g_update.starts_with("sudo emerge -avu1 "));
+        assert!(g_update.contains("--autounmask-continue=y"));
     }
 }

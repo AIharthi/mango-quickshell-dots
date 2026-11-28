@@ -371,7 +371,7 @@ PY
     else
         local -a gsr_args=()
         if [[ -n "$geom" && "$geom" =~ ^(-?[0-9]+),(-?[0-9]+)[[:space:]]+([0-9]+)x([0-9]+)$ ]]; then
-            gsr_args+=(-w region -region "${BASH_REMATCH[3]}x${BASH_REMATCH[4]}+${BASH_REMATCH[1]}+${BASH_REMATCH[2]}")
+            gsr_args+=(-w "${BASH_REMATCH[3]}x${BASH_REMATCH[4]}+${BASH_REMATCH[1]}+${BASH_REMATCH[2]}")
         else
             gsr_args+=(-w "${output_name:-screen}")
         fi
