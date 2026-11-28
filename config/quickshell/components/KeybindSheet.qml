@@ -127,6 +127,10 @@ PanelWindow {
             "toggleClipboard": "Clipboard history",
             "toggleSnippets": "Snippets vault",
             "toggleCaptureHub": "Capture Studio",
+            "openSnip photo area": "Interactive photo snip",
+            "openSnip video area": "Interactive video snip",
+            "toggleSnip": "Toggle snip overlay",
+            "toggleRecordSnip": "Toggle screen recording snip",
             "clearClipboard": "Clear clipboard",
             "toggleEmoji": "Emoji picker",
             "refreshWeather": "Refresh weather",
@@ -140,8 +144,12 @@ PanelWindow {
             const fn = arg.slice("qs ipc call aurora ".length).trim();
             return ipcLabels[fn] || ("Shell: " + fn);
         }
-        if (arg.indexOf("screenshot.sh") !== -1)
-            return arg.indexOf("--full") !== -1 ? "Full screenshot" : "Area screenshot";
+        if (arg.indexOf("screenshot.sh") !== -1) {
+            if (arg.indexOf("--full") !== -1) return "Full screenshot";
+            if (arg.indexOf("--window") !== -1) return "Window screenshot";
+            if (arg.indexOf("--color") !== -1) return "Color picker";
+            return "Area screenshot";
+        }
         if (arg.indexOf("record-screen.sh") !== -1)
             return "Toggle screen recording";
         if (arg.indexOf("pactl ") !== -1) {

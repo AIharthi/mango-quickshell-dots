@@ -110,7 +110,12 @@ pub fn cmd_probe() {
     let has_kitty = which("kitty").is_some() || cfg.join("kitty/kitty.conf").exists();
     let has_satty = which("satty").is_some();
     let has_swappy = which("swappy").is_some();
-    let has_wf_recorder = which("wf-recorder").is_some() || which("gpu-screen-recorder").is_some();
+    let recorder_cmd = ["wf-recorder", "wl-screenrec", "gpu-screen-recorder"]
+        .into_iter()
+        .find(|c| which(c).is_some())
+        .unwrap_or("")
+        .to_string();
+    let has_wf_recorder = !recorder_cmd.is_empty();
     let has_flatpak = which("flatpak").is_some();
 
     let night_light_cmd = ["hyprsunset", "wlsunset", "gammastep"]
@@ -180,6 +185,7 @@ pub fn cmd_probe() {
     o.kv_bool("hasSatty", has_satty);
     o.kv_bool("hasSwappy", has_swappy);
     o.kv_bool("hasWfRecorder", has_wf_recorder);
+    o.kv_str("recorderCmd", &recorder_cmd);
     o.kv_bool("hasFlatpak", has_flatpak);
     o.kv_str("lockerCmd", &locker_cmd);
     o.kv_bool("hasLocker", has_locker);

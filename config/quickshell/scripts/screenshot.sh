@@ -1,9 +1,69 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Wayland Screenshot & Color Picker Suite (grim + slurp + wl-copy + Dynamic Island notification)
+# Wayland Screenshot & Color Picker Suite (grim + slurp + wl-copy + SnipOverlay + Dynamic Island notification)
 
-MODE="${1:---area}"
+MODE="--area"
+GEOM=""
+OUTPUT_NAME=""
+FREEZE_FILE=""
+FREEZE_NORM=""
+CLEANUP_FREEZE=0
+COPY_ONLY=0
+EDIT_AFTER=0
+RAW_SLURP=0
+DELAY_OVERRIDE=""
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --area|--full|--window|--color)
+            MODE="$1"
+            shift
+            ;;
+        --edit)
+            EDIT_AFTER=1
+            shift
+            ;;
+        --geom)
+            GEOM="${2:-}"
+            shift 2
+            ;;
+        --output)
+            OUTPUT_NAME="${2:-}"
+            shift 2
+            ;;
+        --freeze-file)
+            FREEZE_FILE="${2:-}"
+            shift 2
+            ;;
+        --freeze-norm)
+            FREEZE_NORM="${2:-}"
+            shift 2
+            ;;
+        --cleanup-freeze)
+            CLEANUP_FREEZE=1
+            shift
+            ;;
+        --copy-only)
+            COPY_ONLY=1
+            shift
+            ;;
+        --delay)
+            DELAY_OVERRIDE="${2:-0}"
+            shift 2
+            ;;
+        --raw-slurp)
+            RAW_SLURP=1
+            shift
+            ;;
+        *)
+            shift
+            ;;
+    esac
+done
+
+[[ "$EDIT_AFTER" -eq 1 ]] && COPY_ONLY=0
+
 SCREENSHOT_DIR="$HOME/Pictures/Screenshots"
 COPY_CLIP=1
 SEND_NOTIFY=1
@@ -15,6 +75,17 @@ PREFS_JSON="${QUICKSHELL_DIR}/shell-prefs.json"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 SEL_BORDER="#cba6f7ff"
 SEL_FILL="#cba6f724"
+TMP_SHOT=""
+
+cleanup_files() {
+    if [[ "$CLEANUP_FREEZE" -eq 1 && -n "$FREEZE_FILE" && -f "$FREEZE_FILE" ]]; then
+        rm -f -- "$FREEZE_FILE" 2>/dev/null || true
+    fi
+    if [[ -n "$TMP_SHOT" && -f "$TMP_SHOT" ]]; then
+        rm -f -- "$TMP_SHOT" 2>/dev/null || true
+    fi
+}
+trap cleanup_files EXIT
 
 notify_msg() {
     local summary="$1"
@@ -31,6 +102,15 @@ notify_msg() {
         fi
     fi
 }
+
+# Delegate interactive area screenshot to Quickshell SnipOverlay when available
+if [[ "$MODE" == "--area" && "$RAW_SLURP" -eq 0 && "$EDIT_AFTER" -eq 0 && -z "$GEOM" && -z "$FREEZE_FILE" && -z "$OUTPUT_NAME" ]]; then
+    if command -v qs >/dev/null 2>&1 && (pgrep -x qs >/dev/null 2>&1 || pgrep -x quickshell >/dev/null 2>&1); then
+        if qs ipc call aurora openSnip photo area >/dev/null 2>&1; then
+            exit 0
+        fi
+    fi
+fi
 
 if [[ -x "$BACKEND_BIN" ]]; then
     IFS=$'\t' read -r SCREENSHOT_DIR COPY_CLIP SEND_NOTIFY DELAY_SEC SEL_BORDER SEL_FILL _ < <(
@@ -55,7 +135,6 @@ PY
         )
     fi
 
-    # Read active Quickshell theme accent for slurp selection box
     if [[ -f "$COLORS_JSON" ]] && command -v python3 >/dev/null 2>&1; then
         IFS=$'\t' read -r SEL_BORDER SEL_FILL < <(
             python3 - "$COLORS_JSON" <<'PY' 2>/dev/null || printf '#cba6f7ff\t#cba6f722\n'
@@ -72,6 +151,10 @@ except Exception:
 PY
         )
     fi
+fi
+
+if [[ -n "$DELAY_OVERRIDE" && "$DELAY_OVERRIDE" =~ ^[0-9]+$ ]]; then
+    DELAY_SEC=$(( DELAY_OVERRIDE > 10 ? 10 : DELAY_OVERRIDE ))
 fi
 
 # Eyedropper Color Picker mode
@@ -104,7 +187,6 @@ while i < n and len(tokens) < 4:
     if i > start:
         tokens.append(data[start:i].decode("ascii", errors="ignore"))
 if len(tokens) >= 4 and tokens[0] == "P6" and i < n:
-    # Skip single whitespace delimiter after maxval
     if data[i] in b" \t\r\n":
         i += 1
     rgb = data[i:i + 3]
@@ -132,11 +214,65 @@ if ! command -v grim >/dev/null 2>&1; then
     exit 1
 fi
 
-mkdir -p "$SCREENSHOT_DIR"
-
 TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
 FILENAME="Screenshot_${TIMESTAMP}.png"
-FILEPATH="${SCREENSHOT_DIR}/${FILENAME}"
+
+if [[ "$COPY_ONLY" -eq 1 ]]; then
+    mkdir -p "$RUNTIME_DIR"
+    TMP_SHOT=$(mktemp "${RUNTIME_DIR}/aurora-shot-XXXXXX.png")
+    FILEPATH="$TMP_SHOT"
+else
+    mkdir -p "$SCREENSHOT_DIR"
+    FILEPATH="${SCREENSHOT_DIR}/${FILENAME}"
+fi
+
+crop_freeze_image() {
+    local src="$1"
+    local norm="$2"
+    local dst="$3"
+    [[ -f "$src" ]] || return 1
+
+    if [[ -z "$norm" ]]; then
+        cp -f -- "$src" "$dst"
+        return $?
+    fi
+
+    local sx sy sw sh pw ph
+    IFS=':' read -r sx sy sw sh pw ph <<< "$norm"
+    [[ -n "$sx" && -n "$sy" && -n "$sw" && -n "$sh" && -n "$pw" && -n "$ph" ]] || return 1
+
+    if command -v python3 >/dev/null 2>&1; then
+        if python3 - "$src" "$dst" "$sx" "$sy" "$sw" "$sh" "$pw" "$ph" <<'PY' 2>/dev/null
+import sys
+from PIL import Image
+
+src, dst = sys.argv[1], sys.argv[2]
+sx, sy, sw, sh, pw, ph = (float(v) for v in sys.argv[3:9])
+if pw <= 0 or ph <= 0 or sw <= 0 or sh <= 0:
+    raise ValueError("invalid crop dims")
+with Image.open(src) as im:
+    iw, ih = im.size
+    x0 = max(0, min(iw - 1, int(round(sx * iw / pw))))
+    y0 = max(0, min(ih - 1, int(round(sy * ih / ph))))
+    x1 = max(x0 + 1, min(iw, int(round((sx + sw) * iw / pw))))
+    y1 = max(y0 + 1, min(ih, int(round((sy + sh) * ih / ph))))
+    im.crop((x0, y0, x1, y1)).save(dst, format="PNG", compress_level=6)
+PY
+        then
+            return 0
+        fi
+    fi
+
+    if command -v ffmpeg >/dev/null 2>&1; then
+        if ffmpeg -y -loglevel error -i "$src" \
+            -vf "crop=w=max(1\,round(${sw}*iw/${pw})):h=max(1\,round(${sh}*ih/${ph})):x=min(iw-1\,max(0\,round(${sx}*iw/${pw}))):y=min(ih-1\,max(0\,round(${sy}*ih/${ph})))" \
+            -frames:v 1 "$dst" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+
+    return 1
+}
 
 select_area_and_capture() {
     if ! command -v slurp >/dev/null 2>&1; then
@@ -144,14 +280,51 @@ select_area_and_capture() {
         notify_msg "Screenshot Failed" "'slurp' is not installed"
         exit 1
     fi
-    local geom
-    geom=$(slurp -b "#00000077" -c "$SEL_BORDER" -s "$SEL_FILL" -w 2 2>/dev/null) || exit 0
+
+    local win_boxes=""
+    if [[ -x "$BACKEND_BIN" ]]; then
+        win_boxes=$("$BACKEND_BIN" captures windows 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    for w in d.get("windows", []):
+        print(f"{int(w[\"x\"])},{int(w[\"y\"])} {int(w[\"width\"])}x{int(w[\"height\"])}")
+except Exception:
+    pass
+' 2>/dev/null || true)
+    fi
+
+    local geom=""
+    if [[ -n "$win_boxes" ]]; then
+        geom=$(printf '%s\n' "$win_boxes" | slurp -d -F monospace -b "#00000077" -c "$SEL_BORDER" -s "$SEL_FILL" -B "#00000000" -w 2 2>/dev/null) || exit 0
+    else
+        geom=$(slurp -d -F monospace -b "#00000077" -c "$SEL_BORDER" -s "$SEL_FILL" -w 2 2>/dev/null) || exit 0
+    fi
     [[ -n "$geom" ]] || exit 0
     [[ "$DELAY_SEC" -gt 0 ]] && sleep "$DELAY_SEC"
     grim -g "$geom" "$FILEPATH"
 }
 
-if [[ "$MODE" == "--full" ]]; then
+if [[ -n "$FREEZE_FILE" && -f "$FREEZE_FILE" ]]; then
+    if ! crop_freeze_image "$FREEZE_FILE" "$FREEZE_NORM" "$FILEPATH"; then
+        if [[ -n "$GEOM" ]]; then
+            grim -g "$GEOM" "$FILEPATH"
+        elif [[ -n "$OUTPUT_NAME" ]]; then
+            grim -o "$OUTPUT_NAME" "$FILEPATH"
+        else
+            grim "$FILEPATH"
+        fi
+    fi
+    TITLE=$([[ "$MODE" == "--full" ]] && echo "Fullscreen Screenshot" || ([[ "$MODE" == "--window" ]] && echo "Window Screenshot" || echo "Area Screenshot"))
+elif [[ -n "$GEOM" ]]; then
+    [[ "$DELAY_SEC" -gt 0 ]] && sleep "$DELAY_SEC"
+    grim -g "$GEOM" "$FILEPATH"
+    TITLE=$([[ "$MODE" == "--window" ]] && echo "Window Screenshot" || echo "Area Screenshot")
+elif [[ -n "$OUTPUT_NAME" ]]; then
+    [[ "$DELAY_SEC" -gt 0 ]] && sleep "$DELAY_SEC"
+    grim -o "$OUTPUT_NAME" "$FILEPATH"
+    TITLE="Fullscreen Screenshot"
+elif [[ "$MODE" == "--full" ]]; then
     [[ "$DELAY_SEC" -gt 0 ]] && sleep "$DELAY_SEC"
     grim "$FILEPATH"
     TITLE="Fullscreen Screenshot"
@@ -182,24 +355,33 @@ except Exception:
         select_area_and_capture
         TITLE="Area Screenshot"
     fi
-elif [[ "$MODE" == "--edit" ]]; then
-    select_area_and_capture
-    TITLE="Annotated Screenshot"
-    if [[ -f "$FILEPATH" ]]; then
-        if command -v satty >/dev/null 2>&1; then
-            satty --filename "$FILEPATH" --output-filename "$FILEPATH" >/dev/null 2>&1 &
-            exit 0
-        elif command -v swappy >/dev/null 2>&1; then
-            swappy -f "$FILEPATH" -o "$FILEPATH" >/dev/null 2>&1 &
-            exit 0
-        fi
-    fi
 else
     select_area_and_capture
     TITLE="Area Screenshot"
 fi
 
+if [[ "$EDIT_AFTER" -eq 1 && -f "$FILEPATH" ]]; then
+    TITLE="Annotated Screenshot"
+    if command -v satty >/dev/null 2>&1; then
+        satty --filename "$FILEPATH" --output-filename "$FILEPATH" >/dev/null 2>&1 &
+        exit 0
+    elif command -v swappy >/dev/null 2>&1; then
+        swappy -f "$FILEPATH" -o "$FILEPATH" >/dev/null 2>&1 &
+        exit 0
+    fi
+fi
+
 if [[ -f "$FILEPATH" ]]; then
+    if [[ "$COPY_ONLY" -eq 1 ]]; then
+        if command -v wl-copy >/dev/null 2>&1; then
+            wl-copy --type image/png < "$FILEPATH"
+            notify_msg "Screenshot Copied" "Copied selection directly to clipboard"
+        else
+            notify_msg "Copy Failed" "'wl-copy' is not installed"
+        fi
+        exit 0
+    fi
+
     if [[ "$COPY_CLIP" -eq 1 ]] && command -v wl-copy >/dev/null 2>&1; then
         wl-copy --type image/png < "$FILEPATH"
     fi

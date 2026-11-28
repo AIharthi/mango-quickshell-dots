@@ -9,13 +9,14 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::json::{self, JsonOut};
 use crate::util::{
-    atomic_write, config_dir, current_uid, data_dir, expand_user_path, format_age, human_size,
-    now_unix_secs, percent_encode_path, proc_uid_and_comm, runtime_dir, unix_secs_to_iso,
-    validate_basename, which, FileLock,
+    atomic_write, cache_dir, config_dir, current_uid, data_dir, expand_user_path, format_age,
+    human_size, now_unix_secs, percent_encode_path, proc_uid_and_comm, run_stdout, runtime_dir,
+    unix_secs_to_iso, validate_basename, which, FileLock,
 };
 
 const MAX_COPY_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_PPM_STDIN_BYTES: usize = 65_536;
+const MAX_VIDEO_THUMBS_PER_LIST: usize = 8;
 
 pub struct CapturePrefs {
     pub screenshot_dir: PathBuf,
@@ -122,6 +123,7 @@ struct CaptureEntry {
     kind: &'static str,
     path: PathBuf,
     dir_path: PathBuf,
+    thumb_path: String,
     size_bytes: u64,
     width: u32,
     height: u32,
@@ -184,11 +186,87 @@ fn scan_capture_dir(
             kind: expected_kind,
             path,
             dir_path: dir.to_path_buf(),
+            thumb_path: String::new(),
             size_bytes: meta.len(),
             width,
             height,
             mtime_sec,
         });
+    }
+}
+
+fn sanitize_thumb_key(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn run_ffmpeg_thumb(video_path: &Path, seek: &str, out_path: &Path) -> bool {
+    let Some(video_str) = video_path.to_str() else {
+        return false;
+    };
+    let Some(out_str) = out_path.to_str() else {
+        return false;
+    };
+    let ok = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-ss",
+            seek,
+            "-i",
+            video_str,
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=380:-2",
+            "-q:v",
+            "5",
+            out_str,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    ok && fs::metadata(out_path).is_ok_and(|m| m.len() > 0)
+}
+
+fn ensure_video_thumb(
+    video_path: &Path,
+    name: &str,
+    mtime_sec: i64,
+    thumb_dir: &Path,
+    generated: &mut usize,
+) -> String {
+    let key = sanitize_thumb_key(name);
+    let final_path = thumb_dir.join(format!("{key}_{mtime_sec}.jpg"));
+    if fs::metadata(&final_path).is_ok_and(|m| m.is_file() && m.len() > 0) {
+        return final_path.to_string_lossy().into_owned();
+    }
+    if *generated >= MAX_VIDEO_THUMBS_PER_LIST {
+        return String::new();
+    }
+    let _ = fs::create_dir_all(thumb_dir);
+    let tmp_path = thumb_dir.join(format!(".{key}_{mtime_sec}.{}.tmp.jpg", std::process::id()));
+    let _ = fs::remove_file(&tmp_path);
+
+    let ok = run_ffmpeg_thumb(video_path, "00:00:00.5", &tmp_path)
+        || run_ffmpeg_thumb(video_path, "0", &tmp_path);
+    *generated += 1;
+
+    if ok && fs::rename(&tmp_path, &final_path).is_ok() {
+        final_path.to_string_lossy().into_owned()
+    } else {
+        let _ = fs::remove_file(&tmp_path);
+        String::new()
     }
 }
 
@@ -218,7 +296,22 @@ fn build_list_json(limit: usize) -> String {
     }
 
     let now = now_unix_secs();
-    let shown = entries.into_iter().take(limit);
+    let mut shown: Vec<CaptureEntry> = entries.into_iter().take(limit).collect();
+    if recording_count > 0 && which("ffmpeg").is_some() {
+        let thumb_dir = cache_dir().join("quickshell").join("capture-thumbs");
+        let mut generated = 0usize;
+        for e in &mut shown {
+            if e.kind == "recording" {
+                e.thumb_path = ensure_video_thumb(
+                    &e.path,
+                    &e.name,
+                    e.mtime_sec,
+                    &thumb_dir,
+                    &mut generated,
+                );
+            }
+        }
+    }
 
     let mut o = JsonOut::with_capacity(1024);
     o.obj_start();
@@ -237,6 +330,7 @@ fn build_list_json(limit: usize) -> String {
         o.kv_str("kind", e.kind);
         o.kv_str("path", &e.path.to_string_lossy());
         o.kv_str("dirPath", &e.dir_path.to_string_lossy());
+        o.kv_str("thumbPath", &e.thumb_path);
         o.kv_u64("sizeBytes", e.size_bytes);
         o.kv_str("sizeLabel", &human_size(e.size_bytes));
         o.kv_u64("width", e.width as u64);
@@ -464,11 +558,185 @@ fn cmd_ppm_hex(raw_hex: bool) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct MonitorInfo {
+    pub name: String,
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
+    pub scale: f64,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowInfo {
+    pub id: i64,
+    pub title: String,
+    pub appid: String,
+    pub monitor: String,
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
+    pub is_focused: bool,
+    pub is_floating: bool,
+}
+
+pub fn parse_monitors_json(raw: &str) -> Vec<MonitorInfo> {
+    let Ok(val) = json::parse(raw) else {
+        return Vec::new();
+    };
+    let Some(arr) = val.get("monitors").and_then(|v| v.as_arr()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for m in arr {
+        let name = m.get_str("name").unwrap_or("").trim();
+        let width = m.get_i64("width").unwrap_or(0);
+        let height = m.get_i64("height").unwrap_or(0);
+        if name.is_empty() || width <= 0 || height <= 0 {
+            continue;
+        }
+        let scale = m
+            .get_f64("scale")
+            .filter(|s| *s > 0.1)
+            .unwrap_or(1.0);
+        out.push(MonitorInfo {
+            name: name.to_string(),
+            x: m.get_i64("x").unwrap_or(0),
+            y: m.get_i64("y").unwrap_or(0),
+            width,
+            height,
+            scale,
+            active: m.get_bool("active").unwrap_or(false),
+        });
+    }
+    out
+}
+
+pub fn parse_windows_json(raw: &str) -> Vec<WindowInfo> {
+    let Ok(val) = json::parse(raw) else {
+        return Vec::new();
+    };
+    let Some(arr) = val.get("clients").and_then(|v| v.as_arr()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for c in arr {
+        let is_visible = c.get_bool("is_visible").unwrap_or(false);
+        let is_minimized = c.get_bool("is_minimized").unwrap_or(false);
+        let width = c.get_i64("width").unwrap_or(0);
+        let height = c.get_i64("height").unwrap_or(0);
+        if !is_visible || is_minimized || width <= 0 || height <= 0 {
+            continue;
+        }
+        out.push(WindowInfo {
+            id: c.get_i64("id").unwrap_or(0),
+            title: c.get_str("title").unwrap_or("").to_string(),
+            appid: c.get_str("appid").unwrap_or("").to_string(),
+            monitor: c.get_str("monitor").unwrap_or("").to_string(),
+            x: c.get_i64("x").unwrap_or(0),
+            y: c.get_i64("y").unwrap_or(0),
+            width,
+            height,
+            is_focused: c.get_bool("is_focused").unwrap_or(false),
+            is_floating: c.get_bool("is_floating").unwrap_or(false),
+        });
+    }
+    // Floating windows sit above tiled windows; focused windows sit on top; smaller regions first inside overlaps.
+    out.sort_by(|a, b| {
+        b.is_floating
+            .cmp(&a.is_floating)
+            .then_with(|| b.is_focused.cmp(&a.is_focused))
+            .then_with(|| (a.width * a.height).cmp(&(b.width * b.height)))
+    });
+    out
+}
+
+fn cmd_windows() -> Result<(), String> {
+    let (monitors, windows) = if which("mmsg").is_some() {
+        let mon_raw = run_stdout("mmsg", &["get", "all-monitors"]).unwrap_or_default();
+        let cli_raw = run_stdout("mmsg", &["get", "all-clients"]).unwrap_or_default();
+        (parse_monitors_json(&mon_raw), parse_windows_json(&cli_raw))
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
+    let mut o = JsonOut::with_capacity(1024);
+    o.obj_start();
+    o.kv_bool("ok", true);
+    o.key("monitors");
+    o.arr_start();
+    for m in &monitors {
+        o.obj_start();
+        o.kv_str("name", &m.name);
+        o.kv_i64("x", m.x);
+        o.kv_i64("y", m.y);
+        o.kv_i64("width", m.width);
+        o.kv_i64("height", m.height);
+        o.kv_f64("scale", m.scale, 3);
+        o.kv_bool("active", m.active);
+        o.obj_end();
+    }
+    o.arr_end();
+    o.key("windows");
+    o.arr_start();
+    for w in &windows {
+        o.obj_start();
+        o.kv_i64("id", w.id);
+        o.kv_str("title", &w.title);
+        o.kv_str("appid", &w.appid);
+        o.kv_str("monitor", &w.monitor);
+        o.kv_i64("x", w.x);
+        o.kv_i64("y", w.y);
+        o.kv_i64("width", w.width);
+        o.kv_i64("height", w.height);
+        o.kv_bool("isFocused", w.is_focused);
+        o.kv_bool("isFloating", w.is_floating);
+        o.obj_end();
+    }
+    o.arr_end();
+    o.obj_end();
+    println!("{}", o.finish());
+    Ok(())
+}
+
+fn cmd_open(kind: &str, filename: &str) -> Result<(), String> {
+    let target = resolve_capture_target(kind, filename)?;
+    let candidates: &[&str] = if kind == "recording" {
+        &["xdg-open", "mpv", "vlc"]
+    } else {
+        &["xdg-open", "imv", "swayimg", "feh"]
+    };
+    let launcher = candidates
+        .iter()
+        .copied()
+        .find(|c| which(c).is_some())
+        .ok_or_else(|| "No opener available (install xdg-open, mpv, or imv)".to_string())?;
+
+    Command::new(launcher)
+        .arg(&target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed launching {launcher}: {e}"))?;
+
+    let mut o = JsonOut::new();
+    o.obj_start();
+    o.kv_bool("ok", true);
+    o.kv_str("opened", &target.to_string_lossy());
+    o.obj_end();
+    println!("{}", o.finish());
+    Ok(())
+}
+
 fn cmd_window_geom() -> Result<(), String> {
     if which("mmsg").is_none() {
         return Err("mmsg is not available".to_string());
     }
-    let out = crate::util::run_stdout("mmsg", &["get", "focusing-client"])
+    let out = run_stdout("mmsg", &["get", "focusing-client"])
         .ok_or_else(|| "No focused window".to_string())?;
     let val = json::parse(&out)?;
     if val.get("error").is_some_and(|v| match v {
@@ -499,6 +767,14 @@ fn rec_state_path() -> PathBuf {
     rdir.join("aurora-recording.json")
 }
 
+pub fn is_valid_recorder_comm(comm: &str) -> bool {
+    let c = comm.trim();
+    c == "wf-recorder"
+        || c == "wl-screenrec"
+        || c == "gpu-screen-recorder"
+        || c == "gpu-screen-reco"
+}
+
 fn is_valid_recorder_pid(pid: u64) -> bool {
     if pid <= 1 {
         return false;
@@ -509,7 +785,7 @@ fn is_valid_recorder_pid(pid: u64) -> bool {
     let Some((uid, comm)) = proc_uid_and_comm(pid) else {
         return false;
     };
-    uid == my_uid && (comm == "wf-recorder" || comm == "gpu-screen-recorder")
+    uid == my_uid && is_valid_recorder_comm(&comm)
 }
 
 fn read_verified_rec_state(state_path: &Path) -> Option<(u64, i64, String)> {
@@ -663,6 +939,12 @@ pub fn cmd_captures(args: &[String]) -> Result<(), String> {
             let filename = rest.get(1).map(String::as_str).unwrap_or("");
             cmd_trash(kind, filename)
         }
+        "open" => {
+            let kind = rest.first().map(String::as_str).unwrap_or("");
+            let filename = rest.get(1).map(String::as_str).unwrap_or("");
+            cmd_open(kind, filename)
+        }
+        "windows" => cmd_windows(),
         "ppm-hex" => {
             let raw_hex = rest.first().map(String::as_str) == Some("--raw");
             cmd_ppm_hex(raw_hex)
@@ -712,5 +994,37 @@ mod tests {
         let info = fs::read_to_string(trash_dir.join("info/test_shot.png.trashinfo")).unwrap();
         assert!(info.starts_with("[Trash Info]\nPath=/"));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn recognizes_supported_recorder_comms() {
+        assert!(is_valid_recorder_comm("wf-recorder"));
+        assert!(is_valid_recorder_comm("wl-screenrec"));
+        assert!(is_valid_recorder_comm("gpu-screen-recorder"));
+        assert!(is_valid_recorder_comm("gpu-screen-reco\n"));
+        assert!(!is_valid_recorder_comm("bash"));
+        assert!(!is_valid_recorder_comm("ffmpeg"));
+    }
+
+    #[test]
+    fn parses_monitors_and_visible_windows_sorted() {
+        let mon_json = r#"{"monitors":[{"name":"eDP-1","active":true,"x":0,"y":0,"width":1920,"height":1080,"scale":1.25},{"name":"bad","width":0,"height":1080}]}"#;
+        let mons = parse_monitors_json(mon_json);
+        assert_eq!(mons.len(), 1);
+        assert_eq!(mons[0].name, "eDP-1");
+        assert!((mons[0].scale - 1.25).abs() < 0.001);
+        assert!(mons[0].active);
+
+        let cli_json = r#"{"clients":[
+            {"id":1,"title":"Hidden","appid":"foo","monitor":"eDP-1","is_visible":false,"is_minimized":false,"is_focused":false,"is_floating":false,"x":0,"y":0,"width":500,"height":500},
+            {"id":2,"title":"Tiled","appid":"foot","monitor":"eDP-1","is_visible":true,"is_minimized":false,"is_focused":false,"is_floating":false,"x":10,"y":40,"width":900,"height":1000},
+            {"id":3,"title":"Focused","appid":"helium","monitor":"eDP-1","is_visible":true,"is_minimized":false,"is_focused":true,"is_floating":false,"x":920,"y":40,"width":990,"height":1000},
+            {"id":4,"title":"Popup","appid":"pavucontrol","monitor":"eDP-1","is_visible":true,"is_minimized":false,"is_focused":false,"is_floating":true,"x":500,"y":300,"width":600,"height":400}
+        ]}"#;
+        let wins = parse_windows_json(cli_json);
+        assert_eq!(wins.len(), 3);
+        assert_eq!(wins[0].id, 4);
+        assert_eq!(wins[1].id, 3);
+        assert_eq!(wins[2].id, 2);
     }
 }

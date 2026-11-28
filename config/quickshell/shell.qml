@@ -36,6 +36,12 @@ ShellRoot {
     property bool captureHubOpen: false
     property bool _captureHubLoaded: false
 
+    property bool snipOpen: false
+    property bool _snipLoaded: false
+    property string snipKind: "photo"
+    property string snipMode: "area"
+    property bool snipFromModal: false
+
     // --- Sequoia Dedicated Hub State (active only when barUiStyle === "menubar") ---
     readonly property bool isSequoiaActive: !Theme.isSimple && ShellState.barUiStyle === "menubar"
     property bool sequoiaHubOpen: false
@@ -147,6 +153,7 @@ ShellRoot {
         if (keep !== "switcher") root.closeWindowSwitcher();
         if (keep !== "power") root.closePowerOverlay();
         if (keep !== "capture") root.closeCaptureHub();
+        if (keep !== "snip") root.closeSnip();
         if (keep !== "sequoia") root.closeSequoiaHub();
         if (keep !== "split") root.closeSplitHub();
         root.collapseAll();
@@ -294,6 +301,44 @@ ShellRoot {
             root.closeCaptureHub();
         else
             root.openCaptureHub();
+    }
+
+    function openSnip(kind: string, mode: string): void {
+        let anyIsl = false;
+        root.forEachIsland(isl => {
+            if (isl.islandState && isl.islandState !== "collapsed")
+                anyIsl = true;
+        });
+        const hadOpenUi = root.captureHubOpen || root.settingsOpen || root.storeOpen
+            || root.filesOpen || root.keybindsOpen || root.windowSwitcherOpen
+            || root.powerOverlayOpen || root.sequoiaHubOpen || root.splitHubOpen || anyIsl;
+        root._closeOtherModals("snip");
+        snipUnloadTimer.stop();
+        root.snipKind = (kind === "video") ? "video" : "photo";
+        root.snipMode = (mode === "window" || mode === "screen") ? mode : "area";
+        root.snipFromModal = hadOpenUi;
+        root._snipLoaded = true;
+        root.snipOpen = true;
+    }
+
+    function closeSnip(): void {
+        root.snipOpen = false;
+        if (root._snipLoaded)
+            snipUnloadTimer.restart();
+    }
+
+    function toggleSnip(): void {
+        if (root.snipOpen)
+            root.closeSnip();
+        else
+            root.openSnip("photo", "area");
+    }
+
+    function toggleRecordSnip(): void {
+        if (ShellState.recordingActive)
+            Quickshell.execDetached([Quickshell.shellPath("scripts/record-screen.sh"), "stop"]);
+        else
+            root.openSnip("video", "area");
     }
 
     // --- Sequoia Hub Control ---
@@ -637,6 +682,16 @@ ShellRoot {
         onTriggered: {
             if (!root.captureHubOpen)
                 root._captureHubLoaded = false;
+        }
+    }
+
+    Timer {
+        id: snipUnloadTimer
+        interval: 250
+        repeat: false
+        onTriggered: {
+            if (!root.snipOpen)
+                root._snipLoaded = false;
         }
     }
 
@@ -1090,6 +1145,24 @@ ShellRoot {
             isOpen: root.captureHubOpen
             onCloseRequested: root.closeCaptureHub()
             onOpenFilesRequested: path => root.openFiles(path)
+            onOpenSnipRequested: (kind, mode) => root.openSnip(kind, mode)
+            onOpenStoreRequested: root.openStore()
+        }
+    }
+
+    // Laptop-First Interactive Photo & Video Snip Overlay
+    LazyLoader {
+        id: snipLoader
+        active: root._snipLoaded
+
+        SnipOverlay {
+            isOpen: root.snipOpen
+            initialKind: root.snipKind
+            initialMode: root.snipMode
+            waitForModalClose: root.snipFromModal
+            onCloseRequested: root.closeSnip()
+            onOpenCaptureHubRequested: root.openCaptureHub()
+            onOpenStoreRequested: root.openStore()
         }
     }
 
@@ -1110,6 +1183,9 @@ ShellRoot {
         }
 
         function toggleCaptureHub(): void { root.toggleCaptureHub(); }
+        function openSnip(kind: string, mode: string): void { root.openSnip(kind, mode); }
+        function toggleSnip(): void { root.toggleSnip(); }
+        function toggleRecordSnip(): void { root.toggleRecordSnip(); }
         function toggleSnippets(): void { root.dispatchLauncher("snippets"); }
         function toggleWindowSwitcher(): void { root.toggleWindowSwitcher(); }
         function togglePowerOverlay(): void { root.togglePowerOverlay(); }
@@ -1181,6 +1257,9 @@ ShellRoot {
         }
 
         function toggleCaptureHub(): void { root.toggleCaptureHub(); }
+        function openSnip(kind: string, mode: string): void { root.openSnip(kind, mode); }
+        function toggleSnip(): void { root.toggleSnip(); }
+        function toggleRecordSnip(): void { root.toggleRecordSnip(); }
         function toggleSnippets(): void { root.dispatchLauncher("snippets"); }
         function toggleWindowSwitcher(): void { root.toggleWindowSwitcher(); }
         function togglePowerOverlay(): void { root.togglePowerOverlay(); }

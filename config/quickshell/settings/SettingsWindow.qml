@@ -617,7 +617,7 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(10)
                             font.weight: Font.Bold
-                            color: root.confirmFactoryReset ? Theme.m3OnPrimary : (sbRstAllMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3Error)
+                            color: root.confirmFactoryReset ? Theme.m3OnError : (sbRstAllMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3Error)
                         }
 
                         MouseArea {

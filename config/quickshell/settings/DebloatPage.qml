@@ -944,7 +944,7 @@ ColumnLayout {
                                 text: "󰄬"
                                 font.family: Theme.iconFont
                                 font.pixelSize: Theme.fs(11)
-                                color: Theme.m3OnPrimary
+                                color: Theme.m3OnError
                             }
                         }
 

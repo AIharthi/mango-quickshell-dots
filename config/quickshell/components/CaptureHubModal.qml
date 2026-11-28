@@ -27,9 +27,12 @@ PanelWindow {
     property string errorMessage: ""
     property string statusBanner: ""
     property string copiedName: ""
+    property var previewItem: null
 
     signal closeRequested()
     signal openFilesRequested(string path)
+    signal openSnipRequested(string kind, string mode)
+    signal openStoreRequested()
 
     visible: root.isOpen
     color: "transparent"
@@ -78,13 +81,26 @@ PanelWindow {
             Quickshell.execDetached([Quickshell.shellPath("scripts/record-screen.sh"), "stop"]);
             refreshAfterActionTimer.restart();
         } else {
-            root.closeRequested();
-            Quickshell.execDetached([
-                "sh", "-c",
-                "sleep 0.22 && exec \"$1\" toggle --area",
-                "_", Quickshell.shellPath("scripts/record-screen.sh")
-            ]);
+            root.openSnipRequested("video", "area");
         }
+    }
+
+    function openCaptureItem(item: var): void {
+        if (!item)
+            return;
+        Quickshell.execDetached([
+            Quickshell.shellPath("bin/aurora-backend"),
+            "captures", "open", String(item.kind || "screenshot"), String(item.name || "")
+        ]);
+    }
+
+    function showPreview(item: var): void {
+        if (!item)
+            return;
+        if (item.kind === "screenshot")
+            root.previewItem = item;
+        else
+            root.openCaptureItem(item);
     }
 
     function cycleDelay(): void {
@@ -185,6 +201,7 @@ PanelWindow {
             root.selectedIndex = 0;
             root.statusBanner = "";
             root.copiedName = "";
+            root.previewItem = null;
             ShellState.syncRecordingState();
             refresh();
             focusTimer.restart();
@@ -282,6 +299,8 @@ PanelWindow {
                         root.recordingCount = Number(d.recordingCount || 0);
                         root.totalSizeLabel = String(d.totalSizeLabel || "0 B");
                         root.allItems = Array.isArray(d.items) ? d.items : [];
+                        if (root.previewItem && String(root.previewItem.name || "") === nm)
+                            root.previewItem = null;
                         root.showStatus("Moved " + nm + " to Trash");
                     }
                 } catch (err) {
@@ -319,7 +338,12 @@ PanelWindow {
         clip: true
         border.width: 1
         border.color: Theme.m3Line
-        Keys.onEscapePressed: root.closeRequested()
+        Keys.onEscapePressed: {
+            if (root.previewItem !== null)
+                root.previewItem = null;
+            else
+                root.closeRequested();
+        }
 
         opacity: root.shown ? 1.0 : 0.0
         scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.96)
@@ -405,7 +429,7 @@ PanelWindow {
                         font.family: Theme.monoFont
                         font.pixelSize: Theme.fs(9)
                         font.weight: Font.Bold
-                        color: Theme.m3OnPrimary
+                        color: Theme.m3OnError
                     }
 
                     MouseArea {
@@ -473,27 +497,102 @@ PanelWindow {
                 }
             }
 
-            // Quick Capture Action Bar
+            // Quick Capture Action Bar (responsive Flow for laptop screens)
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 50
+                implicitHeight: actionFlow.implicitHeight + 16
                 radius: Theme.r(20)
                 color: Theme.m3SurfaceC
                 border.width: 1
                 border.color: Theme.m3Line
 
-                RowLayout {
+                Flow {
+                    id: actionFlow
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
+                    anchors.margins: 8
                     spacing: 6
+
+                    Rectangle {
+                        implicitHeight: 34
+                        implicitWidth: snipPhotoRow.implicitWidth + 20
+                        radius: Theme.r(snipPhotoMouse.pressed ? 11 : 17)
+                        color: snipPhotoMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
+
+                        RowLayout {
+                            id: snipPhotoRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Text {
+                                text: "󰩭"
+                                font.family: Theme.iconFont
+                                font.pixelSize: Theme.fs(13)
+                                color: Theme.m3OnPrimary
+                            }
+
+                            Text {
+                                text: "Snip Photo"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                font.weight: Font.Bold
+                                color: Theme.m3OnPrimary
+                            }
+                        }
+
+                        MouseArea {
+                            id: snipPhotoMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.openSnipRequested("photo", "area")
+                        }
+                    }
+
+                    Rectangle {
+                        implicitHeight: 34
+                        implicitWidth: recActRow.implicitWidth + 18
+                        radius: Theme.r(recMouse.pressed ? 11 : 17)
+                        color: ShellState.recordingActive
+                            ? Theme.m3Error
+                            : (recMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
+
+                        RowLayout {
+                            id: recActRow
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            Text {
+                                text: ShellState.recordingActive ? "󰓛" : "󰑊"
+                                font.family: Theme.iconFont
+                                font.pixelSize: Theme.fs(12)
+                                color: ShellState.recordingActive ? Theme.m3OnError : Theme.m3Error
+                            }
+
+                            Text {
+                                text: ShellState.recordingActive ? "Stop REC" : "Snip Video"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                font.weight: Font.DemiBold
+                                color: ShellState.recordingActive ? Theme.m3OnError : Theme.m3Ink
+                            }
+                        }
+
+                        MouseArea {
+                            id: recMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.toggleRecord()
+                        }
+                    }
 
                     Repeater {
                         model: [
-                            { id: "--area",   icon: "󰩭", label: "Area" },
-                            { id: "--window", icon: "󰖯", label: "Window" },
-                            { id: "--full",   icon: "󰍹", label: "Full screen" },
-                            { id: "--color",  icon: "󰈊", label: "Color picker" }
+                            { id: "snip-window", icon: "󰖯", label: "Window" },
+                            { id: "--full",      icon: "󰍹", label: "Full screen" },
+                            { id: "--color",     icon: "󰈊", label: "Color picker" }
                         ]
 
                         delegate: Rectangle {
@@ -531,51 +630,15 @@ PanelWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.triggerCapture(actPill.modelData.id)
+                                onClicked: {
+                                    if (actPill.modelData.id === "snip-window")
+                                        root.openSnipRequested("photo", "window");
+                                    else
+                                        root.triggerCapture(actPill.modelData.id);
+                                }
                             }
                         }
                     }
-
-                    Rectangle {
-                        visible: DeviceCaps.hasWfRecorder || ShellState.recordingActive
-                        implicitHeight: 34
-                        implicitWidth: recActRow.implicitWidth + 18
-                        radius: Theme.r(recMouse.pressed ? 11 : 17)
-                        color: ShellState.recordingActive
-                            ? Theme.m3Error
-                            : (recMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
-
-                        RowLayout {
-                            id: recActRow
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Text {
-                                text: "󰑊"
-                                font.family: Theme.iconFont
-                                font.pixelSize: Theme.fs(12)
-                                color: ShellState.recordingActive ? Theme.m3OnPrimary : Theme.m3Error
-                            }
-
-                            Text {
-                                text: ShellState.recordingActive ? "Stop recording" : "Record area"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fs(10)
-                                font.weight: Font.DemiBold
-                                color: ShellState.recordingActive ? Theme.m3OnPrimary : Theme.m3Ink
-                            }
-                        }
-
-                        MouseArea {
-                            id: recMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.toggleRecord()
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
 
                     Rectangle {
                         implicitHeight: 34
@@ -741,8 +804,16 @@ PanelWindow {
                                     if (root.selectedIndex < root.filteredItems.length)
                                         root.trashCapture(root.filteredItems[root.selectedIndex]);
                                 }
+                                Keys.onSpacePressed: event => {
+                                    if (text.length === 0 && root.selectedIndex < root.filteredItems.length) {
+                                        root.showPreview(root.filteredItems[root.selectedIndex]);
+                                        event.accepted = true;
+                                    }
+                                }
                                 Keys.onEscapePressed: {
-                                    if (text.length > 0)
+                                    if (root.previewItem !== null)
+                                        root.previewItem = null;
+                                    else if (text.length > 0)
                                         text = "";
                                     else
                                         root.closeRequested();
@@ -768,8 +839,9 @@ PanelWindow {
                     visible: !root.loading && root.errorMessage.length === 0 && root.filteredItems.length > 0
                     anchors.fill: parent
                     anchors.margins: 10
-                    cellWidth: Math.max(220, Math.floor(width / 2))
-                    cellHeight: 204
+                    readonly property int cols: Math.max(1, Math.floor(width / 252))
+                    cellWidth: Math.floor(width / cols)
+                    cellHeight: 208
                     clip: true
                     model: root.filteredItems
 
@@ -784,6 +856,9 @@ PanelWindow {
                         readonly property bool isSelected: cellWrap.index === root.selectedIndex
                         readonly property bool isShot: cellWrap.modelData.kind === "screenshot"
                         readonly property bool isCopied: root.copiedName === String(cellWrap.modelData.name || "")
+                        readonly property string thumbPath: cellWrap.isShot
+                            ? String(cellWrap.modelData.path || "")
+                            : String(cellWrap.modelData.thumbPath || "")
 
                         Rectangle {
                             anchors.fill: parent
@@ -809,7 +884,7 @@ PanelWindow {
                                 anchors.margins: 10
                                 spacing: 6
 
-                                // Thumbnail / Recording Frame
+                                // Thumbnail / Recording Frame (click to preview screenshot or play video)
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 98
@@ -820,17 +895,17 @@ PanelWindow {
                                     Image {
                                         id: thumbImg
                                         anchors.fill: parent
-                                        visible: cellWrap.isShot && status === Image.Ready
+                                        visible: cellWrap.thumbPath.length > 0 && status === Image.Ready
                                         asynchronous: true
                                         cache: false
                                         fillMode: Image.PreserveAspectCrop
                                         sourceSize: Qt.size(380, 200)
-                                        source: cellWrap.isShot ? root.fileUrl(String(cellWrap.modelData.path || "")) : ""
+                                        source: cellWrap.thumbPath.length > 0 ? root.fileUrl(cellWrap.thumbPath) : ""
                                     }
 
                                     ColumnLayout {
                                         anchors.centerIn: parent
-                                        visible: !cellWrap.isShot || thumbImg.status !== Image.Ready
+                                        visible: cellWrap.thumbPath.length === 0 || thumbImg.status !== Image.Ready
                                         spacing: 4
 
                                         Text {
@@ -849,6 +924,66 @@ PanelWindow {
                                             font.pixelSize: Theme.fs(9)
                                             color: Theme.m3InkDim
                                         }
+                                    }
+
+                                    // Corner VIDEO badge
+                                    Rectangle {
+                                        visible: !cellWrap.isShot
+                                        anchors.top: parent.top
+                                        anchors.left: parent.left
+                                        anchors.margins: 6
+                                        height: 20
+                                        width: vidBadgeRow.implicitWidth + 10
+                                        radius: Theme.r(10)
+                                        color: Theme.m3PanelBg
+
+                                        RowLayout {
+                                            id: vidBadgeRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Text { text: "󰐊"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3Primary }
+                                            Text { text: "VIDEO"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(8); font.weight: Font.Bold; color: Theme.m3Ink }
+                                        }
+                                    }
+
+                                    // Hover Preview / Play Pill
+                                    Rectangle {
+                                        visible: thumbHover.containsMouse
+                                        anchors.bottom: parent.bottom
+                                        anchors.right: parent.right
+                                        anchors.margins: 6
+                                        height: 22
+                                        width: prevHintRow.implicitWidth + 12
+                                        radius: Theme.r(11)
+                                        color: Theme.m3PanelBg
+
+                                        RowLayout {
+                                            id: prevHintRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Text {
+                                                text: cellWrap.isShot ? "󰍉" : "󰐊"
+                                                font.family: Theme.iconFont
+                                                font.pixelSize: Theme.fs(10)
+                                                color: Theme.m3Primary
+                                            }
+                                            Text {
+                                                text: cellWrap.isShot ? "Preview" : "Play"
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Theme.fs(8)
+                                                font.weight: Font.Bold
+                                                color: Theme.m3Ink
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: thumbHover
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onEntered: root.selectedIndex = cellWrap.index
+                                        onClicked: root.showPreview(cellWrap.modelData)
                                     }
                                 }
 
@@ -906,6 +1041,31 @@ PanelWindow {
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: root.copyCapture(cellWrap.modelData)
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        implicitHeight: 26
+                                        implicitWidth: opnTxt.implicitWidth + 14
+                                        radius: Theme.r(13)
+                                        color: opnMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+
+                                        Text {
+                                            id: opnTxt
+                                            anchors.centerIn: parent
+                                            text: cellWrap.isShot ? "Open" : "Play"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fs(9)
+                                            font.weight: Font.Medium
+                                            color: Theme.m3Ink
+                                        }
+
+                                        MouseArea {
+                                            id: opnMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.openCaptureItem(cellWrap.modelData)
                                         }
                                     }
 
@@ -1087,11 +1247,164 @@ PanelWindow {
                     M3Btn {
                         visible: root.query.length === 0 && root.kindFilter === "all"
                         Layout.alignment: Qt.AlignHCenter
-                        text: "Capture area"
+                        text: "Snip area"
                         icon: "󰩭"
                         primary: true
                         compact: true
-                        onClicked: root.triggerCapture("--area")
+                        onClicked: root.openSnipRequested("photo", "area")
+                    }
+                }
+            }
+        }
+
+        // Inline Lightbox Preview Overlay (screenshots)
+        Rectangle {
+            id: lightboxScrim
+            visible: root.previewItem !== null
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.74)
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.previewItem = null
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 18
+                radius: Theme.r(24)
+                color: Theme.m3PanelBg
+                border.width: 1
+                border.color: Theme.m3Line
+                clip: true
+
+                MouseArea {
+                    anchors.fill: parent
+                }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideMiddle
+                            text: root.previewItem ? String(root.previewItem.name || "") : ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(13)
+                            font.weight: Font.Bold
+                            color: Theme.m3Ink
+                        }
+
+                        Text {
+                            readonly property int pw: root.previewItem ? Number(root.previewItem.width || 0) : 0
+                            readonly property int ph: root.previewItem ? Number(root.previewItem.height || 0) : 0
+                            text: (pw > 0 && ph > 0 ? (pw + "×" + ph + " · ") : "")
+                                + (root.previewItem ? String(root.previewItem.sizeLabel || "") + " · " + String(root.previewItem.ageLabel || "") : "")
+                            font.family: Theme.monoFont
+                            font.pixelSize: Theme.fs(10)
+                            color: Theme.m3InkDim
+                        }
+
+                        Rectangle {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            radius: Theme.r(15)
+                            color: lbClsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰅖"
+                                font.family: Theme.iconFont
+                                font.pixelSize: Theme.fs(12)
+                                color: lbClsMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
+                            }
+
+                            MouseArea {
+                                id: lbClsMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.previewItem = null
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Theme.r(16)
+                        color: Theme.m3SurfaceLowest
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 6
+                            asynchronous: true
+                            cache: false
+                            fillMode: Image.PreserveAspectFit
+                            source: root.previewItem ? root.fileUrl(String(root.previewItem.path || "")) : ""
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        M3Btn {
+                            text: "Copy"
+                            icon: "󰆏"
+                            primary: true
+                            compact: true
+                            onClicked: root.copyCapture(root.previewItem)
+                        }
+
+                        M3Btn {
+                            text: "Open"
+                            icon: "󰏌"
+                            variant: "tonal"
+                            compact: true
+                            onClicked: root.openCaptureItem(root.previewItem)
+                        }
+
+                        M3Btn {
+                            visible: DeviceCaps.hasSatty || DeviceCaps.hasSwappy
+                            text: "Annotate"
+                            icon: "󰏫"
+                            variant: "tonal"
+                            compact: true
+                            onClicked: root.annotateCapture(root.previewItem)
+                        }
+
+                        M3Btn {
+                            text: "Files"
+                            icon: "󰉋"
+                            variant: "tonal"
+                            compact: true
+                            onClicked: root.openContainingFolder(root.previewItem)
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        M3Btn {
+                            text: "Trash"
+                            icon: "󰆴"
+                            variant: "danger"
+                            compact: true
+                            onClicked: root.trashCapture(root.previewItem)
+                        }
+
+                        M3Btn {
+                            text: "Close"
+                            variant: "outlined"
+                            compact: true
+                            onClicked: root.previewItem = null
+                        }
                     }
                 }
             }

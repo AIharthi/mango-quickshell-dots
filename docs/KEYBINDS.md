@@ -25,12 +25,13 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + Shift + E` | Toggle Dynamic File Manager (`aurora-fm`) |
 | `Super + Alt + E` | Toggle Dynamic Island Quick Files Tab |
 | `Super + Shift + L` | Lock screen (`lock.sh`: native `WlSessionLock` PAM screen, or `hyprlock`/`swaylock`/`waylock` fallback) |
-| `Super + Shift + S` | Toggle Capture Studio (`CaptureHubModal.qml` gallery, modes, recordings) |
-| `Super + =` | Area screenshot (`screenshot.sh --area`) |
+| `Super + Shift + S` | Toggle Capture Studio (`CaptureHubModal.qml` gallery, preview lightbox, modes, recordings) |
+| `Print` / `Super + =` | Interactive Photo/Video Snip Overlay (`SnipOverlay.qml`: 2-tap corners, drag/resize handles, window hover, freeze-frame) |
+| `Shift + Print` | Interactive Video Snip Overlay (area/window/screen recording with audio & FPS selector) |
 | `Super + Shift + =` | Fullscreen screenshot (`screenshot.sh --full`) |
 | `Super + Ctrl + =` | Focused window screenshot (`screenshot.sh --window`) |
 | `Super + Alt + C` | Eyedropper color picker (`screenshot.sh --color`, copies `#RRGGBB`) |
-| `Super + Shift + R` | Toggle area screen recording (`record-screen.sh toggle --area`) |
+| `Super + Shift + R` | Toggle area screen recording (`record-screen.sh toggle --area` via Snip Overlay) |
 | `Super + R` | Reload MangoWC config (`reload_config`) |
 | `Super + M` | Quit MangoWC (`quit`) |
 | `XF86AudioRaiseVolume` / `LowerVolume` / `Mute` | Adjust volume (`pactl`) + show Dynamic Island OSD |

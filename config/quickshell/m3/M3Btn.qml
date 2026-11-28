@@ -28,14 +28,16 @@ Rectangle {
         if (variant === "filled")
             return m.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary;
         if (variant === "danger")
-            return m.containsMouse ? Qt.lighter(Theme.m3ErrorContainer, 1.15) : Theme.m3ErrorContainer;
+            return m.containsMouse ? Theme.m3ErrorContainerHover : Theme.m3ErrorContainer;
         if (variant === "outlined" || variant === "text")
             return m.containsMouse ? Theme.withAlpha(Theme.m3Primary, 0.12) : "transparent";
         return m.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer;
     }
 
-    border.width: variant === "outlined" ? 1 : 0
-    border.color: Theme.m3Outline
+    border.width: (variant === "outlined" || variant === "danger") ? 1 : 0
+    border.color: variant === "danger"
+        ? Theme.withAlpha(Theme.m3Error, m.containsMouse ? 0.48 : 0.26)
+        : Theme.m3Outline
     scale: m.pressed ? 0.97 : 1.0
 
     Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }

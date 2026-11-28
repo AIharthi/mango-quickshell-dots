@@ -952,7 +952,7 @@ Item {
                             icon: "󰹑"
                             label: "Capture"
                             active: false
-                            onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/screenshot.sh"), "--area"])
+                            onClicked: Quickshell.execDetached(["qs", "ipc", "call", "aurora", "openSnip", "photo", "area"])
                         }
 
                         M3Tile {
@@ -993,7 +993,7 @@ Item {
 
                             MouseArea {
                                 id: stRecMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/record-screen.sh"), "toggle", "--area"])
+                                onClicked: Quickshell.execDetached(["qs", "ipc", "call", "aurora", "toggleRecordSnip"])
                             }
                         }
 

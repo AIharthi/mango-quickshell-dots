@@ -36,6 +36,8 @@ Singleton {
     property bool hasSatty: false
     property bool hasSwappy: false
     property bool hasWfRecorder: false
+    property string recorderCmd: ""
+    readonly property bool hasRecorder: hasWfRecorder || recorderCmd.length > 0
     property bool hasFlatpak: false
     property bool hasLocker: false
     property string lockerCmd: ""
@@ -134,6 +136,7 @@ Singleton {
                     root.hasSatty = !!data.hasSatty;
                     root.hasSwappy = !!data.hasSwappy;
                     root.hasWfRecorder = !!data.hasWfRecorder;
+                    root.recorderCmd = data.recorderCmd || "";
                     root.hasFlatpak = !!data.hasFlatpak;
                     root.hasLocker = !!data.hasLocker;
                     root.lockerCmd = data.lockerCmd || "";

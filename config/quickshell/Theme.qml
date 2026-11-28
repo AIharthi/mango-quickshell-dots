@@ -160,6 +160,13 @@ Singleton {
         return m3Mix(c, "#ffffff", k);
     }
 
+    function m3Darken(c: color, target: real): color {
+        let k = 0.0;
+        while (k < 0.9 && m3Lum(m3Mix(c, "#000000", k)) > target)
+            k += 0.05;
+        return m3Mix(c, "#000000", k);
+    }
+
     readonly property bool m3Mono: primary.hslHue < 0 || primary.hslSaturation < 0.1
     readonly property real m3Hue: primary.hslHue < 0 ? 0.55 : primary.hslHue
     readonly property real m3Sat: m3Mono ? 0.0 : Math.max(0.35, Math.min(0.85, primary.hslSaturation))
@@ -184,9 +191,11 @@ Singleton {
     readonly property color m3Outline: isDark ? "#8C8F92" : "#72767d"
     readonly property color m3InverseSurface: isDark ? "#E3E2E2" : "#1f2023"
     readonly property color m3InverseInk: isDark ? "#111213" : "#f6f6f8"
-    readonly property color m3Error: isDark ? "#FFB4AB" : "#b3261e"
-    readonly property color m3ErrorContainer: isDark ? "#93000A" : "#f9dedc"
-    readonly property color m3OnErrorContainer: isDark ? "#FFDAD6" : "#410e0b"
+    readonly property color m3Error: isDark ? m3Lift(error, 0.62) : m3Darken(error, 0.38)
+    readonly property color m3OnError: isDark ? m3Mix(m3Error, "#0c0a0b", 0.86) : "#ffffff"
+    readonly property color m3ErrorContainer: isDark ? m3Mix(m3Error, "#161416", 0.80) : m3Mix(m3Error, "#fdf6f7", 0.84)
+    readonly property color m3ErrorContainerHover: isDark ? m3Mix(m3Error, "#161416", 0.70) : m3Mix(m3Error, "#fdf6f7", 0.75)
+    readonly property color m3OnErrorContainer: isDark ? m3Mix(m3Error, "#ffffff", 0.56) : m3Darken(error, 0.24)
 
     readonly property color m3BarBg: isOled
         ? withAlpha("#000000", 0.82)

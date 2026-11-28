@@ -102,7 +102,7 @@ Rectangle {
                         font.pixelSize: Theme.fs(12)
                         color: {
                             if (btn.isPending)
-                                return Theme.m3OnErrorContainer;
+                                return Theme.m3OnError;
                             if (btn.modelData.danger && btnArea.containsMouse)
                                 return Theme.m3OnErrorContainer;
                             if (btn.modelData.danger)
@@ -118,7 +118,7 @@ Rectangle {
                         font.weight: btn.isPending ? Font.Bold : Font.Medium
                         color: {
                             if (btn.isPending)
-                                return Theme.m3OnErrorContainer;
+                                return Theme.m3OnError;
                             if (btn.modelData.danger && btnArea.containsMouse)
                                 return Theme.m3OnErrorContainer;
                             if (btn.modelData.danger)

@@ -553,7 +553,7 @@ Rectangle {
                 icon: "󰹑"
                 label: "Capture"
                 active: false
-                onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/screenshot.sh"), "--area"])
+                onClicked: Quickshell.execDetached(["qs", "ipc", "call", "aurora", "openSnip", "photo", "area"])
             }
 
             M3Tile {
@@ -564,7 +564,7 @@ Rectangle {
                 label: ShellState.recordingActive ? ShellState.formatTimer(ShellState.recordingElapsedSec) : "Record"
                 active: ShellState.recordingActive
                 accentColor: Theme.m3Error
-                onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/record-screen.sh"), "toggle", "--area"])
+                onClicked: Quickshell.execDetached(["qs", "ipc", "call", "aurora", "toggleRecordSnip"])
             }
 
             M3Tile {

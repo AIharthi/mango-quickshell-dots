@@ -170,7 +170,7 @@ PanelWindow {
             implicitWidth: 20
             implicitHeight: 20
             radius: Theme.r(6)
-            color: actCard.isPending ? Theme.withAlpha(Theme.fgError, 0.16) : Theme.subCardBg
+            color: actCard.isPending ? Theme.withAlpha(Theme.m3OnError, 0.16) : Theme.subCardBg
 
             Text {
                 anchors.centerIn: parent
@@ -178,7 +178,7 @@ PanelWindow {
                 font.family: Theme.monoFont
                 font.pixelSize: Theme.fs(9)
                 font.weight: Font.Bold
-                color: actCard.isPending ? Theme.fgError : Theme.fgSurfaceVariant
+                color: actCard.isPending ? Theme.m3OnError : Theme.fgSurfaceVariant
             }
         }
 
@@ -193,7 +193,7 @@ PanelWindow {
                 radius: Theme.r(14)
                 color: {
                     if (actCard.isPending)
-                        return Theme.withAlpha(Theme.fgError, 0.18);
+                        return Theme.withAlpha(Theme.m3OnError, 0.18);
                     if (actCard.isSel || actMouse.containsMouse)
                         return actCard.tintCol;
                     return Theme.withAlpha(actCard.tintCol, 0.18);
@@ -206,7 +206,7 @@ PanelWindow {
                     font.pixelSize: Theme.fs(20)
                     color: {
                         if (actCard.isPending)
-                            return Theme.fgError;
+                            return Theme.m3OnError;
                         if (actCard.isSel || actMouse.containsMouse)
                             return Theme.contrastInk(actCard.tintCol);
                         return actCard.tintCol;
@@ -220,7 +220,7 @@ PanelWindow {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fs(12)
                 font.weight: Font.Bold
-                color: actCard.isPending ? Theme.fgError : Theme.fgSurface
+                color: actCard.isPending ? Theme.m3OnError : Theme.fgSurface
             }
 
             Text {
@@ -228,7 +228,7 @@ PanelWindow {
                 text: actCard.actionData.sub
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fs(9)
-                color: actCard.isPending ? Theme.withAlpha(Theme.fgError, 0.85) : Theme.fgSurfaceVariant
+                color: actCard.isPending ? Theme.withAlpha(Theme.m3OnError, 0.85) : Theme.fgSurfaceVariant
             }
         }
 

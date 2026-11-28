@@ -1251,7 +1251,7 @@ Item {
                                     text: "󰐥"
                                     font.family: Theme.iconFont
                                     font.pixelSize: 15
-                                    color: powerBtn.isPending ? Theme.m3OnPrimary : Theme.m3Error
+                                    color: powerBtn.isPending ? Theme.m3OnError : Theme.m3Error
                                 }
 
                                 Text {
@@ -1262,7 +1262,7 @@ Item {
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 10
                                     font.weight: Font.Bold
-                                    color: Theme.m3OnPrimary
+                                    color: Theme.m3OnError
                                 }
                             }
 

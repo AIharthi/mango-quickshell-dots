@@ -172,6 +172,14 @@ has_clipboard = shutil.which("wl-copy") is not None
 has_speaker_test = (shutil.which("speaker-test") is not None) or (shutil.which("paplay") is not None)
 has_foot = (shutil.which("foot") is not None) or os.path.exists(os.path.join(config_dir, "foot", "foot.ini"))
 has_kitty = (shutil.which("kitty") is not None) or os.path.exists(os.path.join(config_dir, "kitty", "kitty.conf"))
+has_satty = shutil.which("satty") is not None
+has_swappy = shutil.which("swappy") is not None
+recorder_cmd = ""
+for candidate in ("wf-recorder", "wl-screenrec", "gpu-screen-recorder"):
+    if shutil.which(candidate):
+        recorder_cmd = candidate
+        break
+has_wf_recorder = bool(recorder_cmd)
 
 night_light_cmd = ""
 for candidate in ("hyprsunset", "wlsunset", "gammastep"):
@@ -224,6 +232,10 @@ payload = {
     "hasSpeakerTest": has_speaker_test,
     "hasFoot": has_foot,
     "hasKitty": has_kitty,
+    "hasSatty": has_satty,
+    "hasSwappy": has_swappy,
+    "hasWfRecorder": has_wf_recorder,
+    "recorderCmd": recorder_cmd,
     "lockerCmd": locker_cmd,
     "hasLocker": has_locker,
     "deviceType": device_type,
