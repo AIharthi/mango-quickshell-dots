@@ -9,6 +9,7 @@ PanelWindow {
 
     property bool isOpen: false
     property bool _entered: false
+    property bool _closing: false
     readonly property bool shown: root.isOpen && root._entered
 
     signal closeRequested()
@@ -16,7 +17,29 @@ PanelWindow {
 
     Component.onCompleted: Qt.callLater(() => { root._entered = true; })
 
-    visible: true
+    Timer {
+        id: hideWinTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen)
+                root._closing = false;
+        }
+    }
+
+    onIsOpenChanged: {
+        if (root.isOpen) {
+            hideWinTimer.stop();
+            root._closing = false;
+        } else if (!Theme.reducedMotion) {
+            root._closing = true;
+            hideWinTimer.restart();
+        } else {
+            root._closing = false;
+        }
+    }
+
+    visible: root.isOpen || root._closing
     color: "transparent"
 
     anchors {
@@ -41,7 +64,7 @@ PanelWindow {
             color: Qt.rgba(0, 0, 0, root.shown ? 0.45 : 0.0)
             Behavior on color {
                 enabled: !Theme.reducedMotion
-                ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                ColorAnimation { duration: Theme.animNormal; easing.type: root.isOpen ? Easing.OutCubic : Easing.InCubic }
             }
 
             MouseArea {
@@ -68,11 +91,11 @@ PanelWindow {
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.isOpen ? Theme.animNormal : Theme.animFast; easing.type: root.isOpen ? Easing.OutCubic : Easing.InCubic }
             }
             Behavior on scale {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.isOpen ? Theme.animNormal : Theme.animFast; easing.type: root.isOpen ? Theme.m3Springy : Easing.InCubic }
             }
 
             // Eat clicks inside dialog so backdrop does not dismiss it

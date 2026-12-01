@@ -262,9 +262,12 @@ ColumnLayout {
                     implicitHeight: 30
                     implicitWidth: addToggleLbl.implicitWidth + 16
                     radius: Theme.r(8)
-                    color: root.showAddForm ? Theme.primary : Theme.subCardBg
+                    color: root.showAddForm ? Theme.primary : (addToggleMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                     border.width: root.showAddForm ? Theme.activeControlBorderWidth : 0
                     border.color: Theme.primary
+                    scale: addToggleMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: addToggleLbl
@@ -277,6 +280,7 @@ ColumnLayout {
                     }
 
                     MouseArea {
+                        id: addToggleMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
@@ -304,11 +308,14 @@ ColumnLayout {
                             required property string modelData
                             readonly property bool selected: root.newMods.indexOf(modPick.modelData) !== -1
                             implicitHeight: 22; implicitWidth: modPickTxt.implicitWidth + 10; radius: Theme.r(6)
-                            color: modPick.selected ? Theme.primary : Theme.subCardBg
+                            color: modPick.selected ? Theme.primary : (modPickMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: modPick.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.primary
+                            scale: modPickMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { id: modPickTxt; anchors.centerIn: parent; text: modPick.modelData; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: modPick.selected ? Font.Bold : Font.Normal; color: modPick.selected ? Theme.fgPrimary : Theme.fgSurface }
-                            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMod(modPick.modelData) }
+                            MouseArea { id: modPickMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMod(modPick.modelData) }
                         }
                     }
 
@@ -321,11 +328,14 @@ ColumnLayout {
                             required property string modelData
                             readonly property bool selected: root.newAction === actPick.modelData
                             implicitHeight: 22; implicitWidth: actPickTxt.implicitWidth + 10; radius: Theme.r(6)
-                            color: actPick.selected ? Theme.secondary : Theme.subCardBg
+                            color: actPick.selected ? Theme.secondary : (actPickMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: actPick.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.secondary
+                            scale: actPickMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { id: actPickTxt; anchors.centerIn: parent; text: actPick.modelData; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: actPick.selected ? Font.Bold : Font.Normal; color: actPick.selected ? Theme.contrastInk(Theme.secondary) : Theme.fgSurface }
-                            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.newAction = actPick.modelData }
+                            MouseArea { id: actPickMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.newAction = actPick.modelData }
                         }
                     }
                 }

@@ -80,11 +80,11 @@ RowLayout {
             visible: trayIconImg.source.toString().length > 0 && trayIconImg.status !== Image.Error
 
             Behavior on color {
-                enabled: !Theme.isSimple
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
             }
             Behavior on scale {
-                enabled: !Theme.isSimple
+                enabled: !Theme.reducedMotion
                 NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
             }
 

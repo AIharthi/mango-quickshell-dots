@@ -116,6 +116,9 @@ ColumnLayout {
                                 : (fCurMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: fCurPill.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.primary
+                            scale: fCurMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: fCurTxt
@@ -188,6 +191,9 @@ ColumnLayout {
                                 : (fScrMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: fScrPill.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.primary
+                            scale: fScrMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: fScrTxt
@@ -284,6 +290,9 @@ ColumnLayout {
                                 : (kCurMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: kCurPill.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.primary
+                            scale: kCurMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: kCurTxt
@@ -376,6 +385,9 @@ ColumnLayout {
                                 : (kScrMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: kScrPill.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.primary
+                            scale: kScrMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: kScrTxt

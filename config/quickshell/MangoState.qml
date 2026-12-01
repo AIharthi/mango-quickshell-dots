@@ -82,6 +82,10 @@ Singleton {
         ? !!Pipewire.defaultAudioSource.audio.muted
         : root._fallbackMicMuted
 
+    readonly property real micVolume: root._pwSourceReady
+        ? Math.max(0.0, Math.min(1.5, Number(Pipewire.defaultAudioSource.audio.volume || 0)))
+        : 1.0
+
     readonly property string defaultSinkLabel: (Pipewire.ready && Pipewire.defaultAudioSink)
         ? String(Pipewire.defaultAudioSink.description || Pipewire.defaultAudioSink.nickname || Pipewire.defaultAudioSink.name || "Audio Output")
         : root._fallbackSinkLabel
@@ -203,6 +207,22 @@ Singleton {
         }
         Quickshell.execDetached(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"]);
         volFallbackRefresh.restart();
+    }
+
+    function setMicVolumeRatio(ratio: real): void {
+        const clamped = Math.max(0.0, Math.min(1.5, ratio));
+        if (root.pwSourceReady) {
+            Pipewire.defaultAudioSource.audio.volume = clamped;
+            if (clamped > 0.001 && Pipewire.defaultAudioSource.audio.muted)
+                Pipewire.defaultAudioSource.audio.muted = false;
+            return;
+        }
+        const pct = Math.round(clamped * 100);
+        Quickshell.execDetached(["pactl", "set-source-volume", "@DEFAULT_SOURCE@", pct + "%"]);
+    }
+
+    function switchKeyboardLayout(): void {
+        Quickshell.execDetached(["mmsg", "dispatch", "switch_keyboard_layout"]);
     }
 
     function cycleAudioSink(): void {

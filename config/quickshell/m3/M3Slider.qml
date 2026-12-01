@@ -86,14 +86,32 @@ Item {
         }
 
         Rectangle {
-            visible: sl.dragging
+            opacity: sl.dragging ? 1.0 : 0.0
+            visible: opacity > 0.01
+            scale: sl.dragging ? 1.0 : 0.86
             anchors.horizontalCenter: parent.horizontalCenter
-            y: -34
+            y: sl.dragging ? -34 : -26
             width: Math.max(36, vt.implicitWidth + 16)
             height: 26
             radius: Theme.r(13)
             color: Theme.m3InverseSurface
             z: 20
+
+            Behavior on opacity {
+                enabled: !Theme.reducedMotion
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+            }
+            Behavior on scale {
+                enabled: !Theme.reducedMotion
+                NumberAnimation {
+                    duration: Theme.animFast
+                    easing.type: sl.dragging ? Theme.m3Springy : Easing.InCubic
+                }
+            }
+            Behavior on y {
+                enabled: !Theme.reducedMotion
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+            }
 
             Text {
                 id: vt

@@ -11,6 +11,7 @@ Item {
     property var player: null
 
     signal openSettingsRequested(string page)
+    signal openMonitorRequested()
     signal controlInteractionChanged(bool interacting)
 
     property bool _countedConsumer: false
@@ -63,6 +64,7 @@ Item {
                 Layout.minimumHeight: 168
                 Layout.maximumHeight: 178
                 active: root.active && ShellState.hubUiStyle === "bento"
+                onOpenMonitorRequested: root.openMonitorRequested()
             }
 
             MangoTags {
@@ -101,6 +103,7 @@ Item {
             item.screenName = Qt.binding(() => root.screenName);
             item.player = Qt.binding(() => root.player);
             item.openSettingsRequested.connect(page => root.openSettingsRequested(page));
+            item.openMonitorRequested.connect(() => root.openMonitorRequested());
             item.controlInteractionChanged.connect(interacting => root.controlInteractionChanged(interacting));
         }
     }

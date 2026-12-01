@@ -20,8 +20,16 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + Shift + N` | Toggle Alerts & Agenda Hub (Notifications, Calendar, Timer/Stopwatch, Weather, Scratchpad) |
 | `Super + /` | Toggle Interactive Keybind Cheat Sheet Modal |
 | `Super + D` | Toggle Dynamic Island Hub |
-| `Super + S` | Toggle Built-in Settings App (`16` hardware-aware pages) |
+| `Super + S` | Toggle Built-in Settings App (`21` hardware-aware pages) |
+| `Super + Alt + S` | Toggle Aurora App Store (`StoreWindow.qml`) |
+| `Super + Alt + D` | Open CachyOS / Fedora System Debloater in Settings |
 | `Super + Shift + T` | Toggle Theme & Wallpaper Switcher |
+| `Super + Alt + W` | Random Wallpaper (`randomWallpaper`) |
+| `Super + Alt + T` | Toggle Dark / Light Scheme (`toggleDarkLight`) |
+| `Super + Alt + M` | Cycle Active Media Player (`cycleMediaPlayer`) |
+| `Super + Alt + N` | Toggle Night Light Color Temperature (`toggleNightLight`) |
+| `Super + Shift + B` | Cycle Top Bar Style (`apple` / `split` / `menubar` / `classic`) |
+| `Super + Shift + D` | Toggle Do Not Disturb (`toggleDnd`) |
 | `Super + Shift + E` | Toggle Dynamic File Manager (`aurora-fm`) |
 | `Super + Alt + E` | Toggle Dynamic Island Quick Files Tab |
 | `Super + Shift + L` | Lock screen (`lock.sh`: native `WlSessionLock` PAM screen, or `hyprlock`/`swaylock`/`waylock` fallback) |
@@ -117,7 +125,14 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 qs ipc call aurora lockSession
 qs ipc call aurora toggleLauncher
 qs ipc call aurora toggleSnippets
+qs ipc call aurora toggleEmoji
+qs ipc call aurora toggleCalc
+qs ipc call aurora toggleCommands
 qs ipc call aurora toggleCaptureHub
+qs ipc call aurora closeCaptureHub
+qs ipc call aurora openSnip <photo|video> <area|window|screen>
+qs ipc call aurora toggleSnip
+qs ipc call aurora toggleRecordSnip
 qs ipc call aurora toggleWindowSwitcher
 qs ipc call aurora togglePowerOverlay
 qs ipc call aurora toggleGameMode
@@ -131,10 +146,15 @@ qs ipc call aurora syncSddmTheme
 qs ipc call aurora collapse
 qs ipc call aurora showOsd <volume|mute|brightness|mic|kb|media-play|media-next|media-prev>
 qs ipc call aurora syncRecordingState
+qs ipc call aurora cycleMediaPlayer
+qs ipc call aurora toggleNightLight
 qs ipc call aurora toggleSettings
-qs ipc call aurora openSettings <appearance|themes|shell|windows|audio|displays|network|bluetooth|input|terminals|notifications|apps|shortcuts|privacy|monitor|system>
+qs ipc call aurora openSettings <appearance|themes|island|split|sequoia|shell|windows|input|shortcuts|notifications|apps|audio|displays|network|bluetooth|terminals|privacy|monitor|store|debloat|system>
 qs ipc call aurora openDoctor
 qs ipc call aurora closeSettings
+qs ipc call aurora toggleStore
+qs ipc call aurora openStore
+qs ipc call aurora closeStore
 qs ipc call aurora toggleFiles
 qs ipc call aurora openFiles <path>
 qs ipc call aurora closeFiles
@@ -146,6 +166,12 @@ qs ipc call aurora setBarUiStyle <apple|split|menubar|classic>
 qs ipc call aurora cycleBarUiStyle
 qs ipc call aurora setHubUiStyle <cupertino|stage|cockpit|bento>
 qs ipc call aurora cycleHubUiStyle
+qs ipc call aurora setSequoiaHubStyle <macos|aurora|minimal>
+qs ipc call aurora cycleSequoiaHubStyle
+qs ipc call aurora setSplitHubStyle <macos|aurora|minimal>
+qs ipc call aurora cycleSplitHubStyle
+qs ipc call aurora toggleSplitLeft
+qs ipc call aurora toggleSplitCenter
 qs ipc call aurora setShellMode <default|blur|neon|minimal|retro|oled|simple>
 qs ipc call aurora toggleShellMode <blur|neon|minimal|retro|oled|simple>
 qs ipc call aurora cycleShellMode
@@ -158,9 +184,14 @@ qs ipc call aurora toggleDarkLight
 # System Toggles, Resets & PiP
 qs ipc call aurora toggleDnd
 qs ipc call aurora toggleKeepAwake
+qs ipc call aurora toggleEthShare
+qs ipc call aurora openNetwork
 qs ipc call aurora clearClipboard
 qs ipc call aurora resetAppearance
 qs ipc call aurora resetBar
+qs ipc call aurora resetIsland
+qs ipc call aurora resetSequoia
+qs ipc call aurora resetSplit
 qs ipc call aurora resetAllSettings
 qs ipc call aurora togglePip
 qs ipc call aurora cyclePipCorner

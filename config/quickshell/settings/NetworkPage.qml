@@ -608,6 +608,9 @@ ColumnLayout {
                                 color: picked ? Theme.m3Primary : (srcMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                                 border.width: 1
                                 border.color: picked ? Theme.m3Primary : Theme.m3Line
+                                scale: srcMouse.pressed ? 0.95 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     id: srcRow
@@ -677,6 +680,9 @@ ColumnLayout {
                                 color: picked ? Theme.m3Primary : (ethOutMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                                 border.width: 1
                                 border.color: picked ? Theme.m3Primary : Theme.m3Line
+                                scale: ethOutMouse.pressed ? 0.95 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     id: ethOutRow

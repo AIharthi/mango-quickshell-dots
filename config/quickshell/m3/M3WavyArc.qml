@@ -7,6 +7,7 @@ Item {
     id: wa
 
     property real value: 0.0
+    property real animatedValue: value
     property bool moving: true
     property bool wavy: ShellState.m3WavyProgress && !Theme.isSimple
     property real thick: ShellState.m3WaveThick
@@ -14,6 +15,15 @@ Item {
     property color track: Theme.m3Track
     property real waves: 14
     property real phase: 0
+
+    Behavior on animatedValue {
+        enabled: !Theme.reducedMotion
+        NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
+    }
+    Behavior on color {
+        enabled: !Theme.reducedMotion
+        ColorAnimation { duration: Theme.animNormal }
+    }
 
     Timer {
         interval: 50
@@ -23,7 +33,7 @@ Item {
     }
 
     onPhaseChanged: cv.requestPaint()
-    onValueChanged: cv.requestPaint()
+    onAnimatedValueChanged: cv.requestPaint()
     onThickChanged: cv.requestPaint()
     onWavyChanged: cv.requestPaint()
     onColorChanged: cv.requestPaint()
@@ -45,7 +55,7 @@ Item {
             const amp = wa.wavy ? (1.6 + t * 0.35) : 0;
             const cx = width / 2, cy = height / 2;
             const r = Math.max(4, Math.min(width, height) / 2 - t / 2 - amp - 1);
-            const f = Math.max(0.004, Math.min(1, wa.value));
+            const f = Math.max(0.004, Math.min(1, wa.animatedValue));
             const s = -Math.PI / 2;
             const len = Math.PI * 2 * f;
 

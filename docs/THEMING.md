@@ -4,26 +4,35 @@ The shell synchronizes color palettes and surface styling across **Quickshell**,
 
 ---
 
-## 1. Three Visual Modes (`apply-mode.sh`)
+## 1. Seven Visual Modes (`apply-mode.sh`)
 
 Switch modes live from **Settings → Appearance**, the shell switcher, or CLI:
 
 | Mode | Bar / Island | Window Geometry | Compositor Effects (`scenefx`) |
 | --- | --- | --- | --- |
-| `default` | Floating Dynamic Island (`pill` / `notch` / `bar`) | Rounded corners & gaps | Soft shadows, smooth animations, opaque windows |
+| `default` | Floating Dynamic Island / Split / Sequoia Bar | Rounded corners & gaps | Soft shadows, smooth animations, opaque windows |
+| `blur` | Frosted translucent shell surfaces | Rounded corners & gaps | Multi-pass blurred translucent windows, border sheen |
+| `neon` | Deep obsidian HUD with primary neon rims | Rounded corners & crisp glow borders | Glowing borders, saturated accents, smooth animations |
+| `minimal` | Calm solid matte surfaces & thin hairlines | Rounded corners & generous gaps | Clean matte presentation, quiet motion |
+| `retro` | Solid structured tactile borders & cards | Structured corners & gaps | Crisp borders, snappy motion |
+| `oled` | True `#000000` AMOLED pitch black surfaces | Sharp accent hairlines & gaps | Zero background gray wash, high contrast |
 | `simple` | Crisp `28px` edge-to-edge top bar (`SimpleBar`) | Square (`0px` radius, zero gaps) | Blur, shadows & animations disabled; crisp `2px` focus borders |
-| `blur` | Frosted translucent Dynamic Island (`pill` / `notch` / `bar`) | Rounded corners & gaps | Blurred translucent windows, subtle border sheen & optional unfocused dim |
 
 ```bash
-qs ipc call island setShellMode default
-qs ipc call island setShellMode simple
-qs ipc call island setShellMode blur
+qs ipc call aurora setShellMode default
+qs ipc call aurora setShellMode blur
+qs ipc call aurora setShellMode neon
+qs ipc call aurora setShellMode minimal
+qs ipc call aurora setShellMode retro
+qs ipc call aurora setShellMode oled
+qs ipc call aurora setShellMode simple
+qs ipc call aurora cycleShellMode
 ```
 
 Or via script:
 
 ```bash
-~/.config/quickshell/scripts/apply-mode.sh <default|simple|blur|--init> [--no-reload]
+~/.config/quickshell/scripts/apply-mode.sh <default|blur|neon|minimal|retro|oled|simple|--init> [--no-reload]
 ```
 
 ---
@@ -77,7 +86,7 @@ Available in **Themes & Colors**, the **Theme Switcher (`Super + Shift + T`)**, 
 
 ## 4. Dynamic Wallpaper Extraction (Matugen + `awww`/`swww`)
 
-Place `.png`, `.jpg`, `.jpeg`, or `.webp` wallpapers inside `~/Pictures/Wallpapers/`.
+Place `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, or `.bmp` wallpapers inside `~/Pictures/Wallpapers/`.
 
 - **`awww` / `swww` Auto-Resolution**: `apply-theme.sh`, `manage-themes.sh`, and `autostart.sh` automatically detect `awww` (preferred) or `swww` in `$PATH`, ensure the daemon (`awww-daemon` / `swww-daemon`) is ready by polling `query`, and smoothly transition the wallpaper.
 - **First-Run Boot Safety**: If no wallpaper has been picked yet (or on systems without wallpapers / `matugen`), `--init` automatically falls back to your first available wallpaper or the built-in `catppuccin-mocha` preset so the bar always renders cleanly on boot.

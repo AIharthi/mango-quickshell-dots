@@ -333,6 +333,9 @@ ColumnLayout {
                         radius: Theme.r(8)
                         color: shapeChip.selected ? Theme.primary : (scMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg)
                         border.width: 1; border.color: shapeChip.selected ? Theme.primary : Theme.cardBorder
+                        scale: scMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { id: scTxt; anchors.centerIn: parent; text: shapeChip.modelData.label; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: shapeChip.selected ? Font.Bold : Font.Normal; color: shapeChip.selected ? Theme.fgPrimary : Theme.fgSurface }
                         MouseArea { id: scMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("splitPodStyle", shapeChip.modelData.id) }
                     }
@@ -370,6 +373,10 @@ ColumnLayout {
                         color: gChip.selected ? Theme.withAlpha(Theme.primary, 0.18) : (gMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg)
                         border.width: gChip.selected ? 2 : Theme.subBorderWidth
                         border.color: gChip.selected ? Theme.primary : Theme.cardBorder
+                        scale: gMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         ColumnLayout {
                             id: gCol; anchors.centerIn: parent; spacing: 2
@@ -420,6 +427,10 @@ ColumnLayout {
                         color: ccCard.selected ? Theme.withAlpha(Theme.primary, 0.16) : (ccMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg)
                         border.width: ccCard.selected ? 2 : Theme.subBorderWidth
                         border.color: ccCard.selected ? Theme.primary : Theme.cardBorder
+                        scale: ccMouse.pressed ? 0.97 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         ColumnLayout {
                             id: ccCardCol; anchors.fill: parent; anchors.margins: 8; spacing: 3
@@ -455,6 +466,10 @@ ColumnLayout {
                         color: prMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                         border.width: Theme.subBorderWidth
                         border.color: prMouse.containsMouse ? Theme.primary : Theme.cardBorder
+                        scale: prMouse.pressed ? 0.96 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: prRow; anchors.centerIn: parent; spacing: 6

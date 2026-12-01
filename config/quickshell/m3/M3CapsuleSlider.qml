@@ -92,6 +92,11 @@ Item {
     Item {
         width: ln.height
         height: ln.height
+        scale: iconMouse.pressed ? 0.88 : (iconMouse.containsMouse ? 1.06 : 1.0)
+        Behavior on scale {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+        }
 
         Text {
             anchors.centerIn: parent
@@ -99,11 +104,14 @@ Item {
             font.family: Theme.iconFont
             font.pixelSize: Theme.fs(ln.compact ? 15 : 17)
             color: ln.muted ? Theme.m3InkDim : Theme.contrastInk(ln.activeColor)
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
         }
 
         MouseArea {
+            id: iconMouse
             anchors.fill: parent
             enabled: ln.sliderEnabled
+            hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
             onClicked: function(m) {
@@ -130,6 +138,7 @@ Item {
             font.pixelSize: Theme.fs(11)
             font.weight: Font.Medium
             color: ln.fillRatio > 0.72 && !ln.muted ? Theme.contrastInk(ln.activeColor) : Theme.m3InkDim
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
         }
 
         Text {
@@ -140,6 +149,7 @@ Item {
             font.pixelSize: Theme.fs(11)
             font.weight: Font.Bold
             color: ln.fillRatio > 0.85 && !ln.muted ? Theme.contrastInk(ln.activeColor) : Theme.m3Ink
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
         }
     }
 }

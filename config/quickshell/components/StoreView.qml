@@ -65,6 +65,55 @@ ColumnLayout {
 
     property string _pendingPlanAction: ""
     property string _pendingPlanTitle: ""
+    property int selectedIndex: 0
+    property bool _navigated: false
+
+    function moveSelection(delta: int): void {
+        const cnt = root.visibleItems.length;
+        if (cnt === 0)
+            return;
+        root._navigated = true;
+        root.selectedIndex = (root.selectedIndex + delta + cnt) % cnt;
+        pkgList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+    }
+
+    function launchInstalled(pkgName: string, srcName: string): void {
+        if (!pkgName || pkgName.length === 0)
+            return;
+        Quickshell.execDetached([
+            "sh", "-c",
+            "pkg=\"$1\"; src=\"$2\"; if [ \"$src\" = flatpak ]; then exec flatpak run \"$pkg\"; elif command -v \"$pkg\" >/dev/null 2>&1; then exec \"$pkg\"; else exec gtk-launch \"$pkg\"; fi",
+            "_", pkgName, srcName || ""
+        ]);
+    }
+
+    function activateItem(item: var): void {
+        if (!item)
+            return;
+        const isDiscover = root.activeTab === "discover";
+        const primaryPkg = isDiscover
+            ? String(item.recommendedPkg || item.nativePkg || item.flatpakId || "")
+            : String(item.pkg || "");
+        const primarySrc = isDiscover
+            ? String(item.recommendedSource || item.nativeSource || (item.flatpakId ? "flatpak" : ""))
+            : String(item.source || "");
+        if (primaryPkg.length === 0)
+            return;
+        if (root.activeTab === "updates") {
+            root.requestPlan("update", primarySrc, [primaryPkg], "Update " + primaryPkg);
+        } else if (Boolean(item.installed) || root.activeTab === "installed") {
+            const launchPkg = isDiscover && item.flatpakInstalled && !item.nativeInstalled ? String(item.flatpakId) : primaryPkg;
+            const launchSrc = isDiscover && item.installedVia ? String(item.installedVia) : primarySrc;
+            root.launchInstalled(launchPkg, launchSrc);
+        } else {
+            root.requestPlan("install", primarySrc, [primaryPkg], "Install " + String(item.name || primaryPkg));
+        }
+    }
+
+    onVisibleItemsChanged: {
+        if (root.selectedIndex >= visibleItems.length)
+            root.selectedIndex = Math.max(0, visibleItems.length - 1);
+    }
 
     readonly property var categories: [
         "All",
@@ -582,15 +631,28 @@ ColumnLayout {
         Rectangle {
             implicitWidth: 34
             implicitHeight: 34
-            radius: Theme.r(17)
+            radius: Theme.r(refMouse.pressed ? 10 : 17)
             color: refMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+            scale: refMouse.pressed ? 0.94 : (refMouse.containsMouse ? 1.04 : 1.0)
+
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             Text {
                 anchors.centerIn: parent
                 text: "󰑐"
                 font.family: Theme.iconFont
                 font.pixelSize: Theme.fs(14)
-                color: Theme.m3Ink
+                color: refMouse.containsMouse || root.isBusy ? Theme.m3Primary : Theme.m3Ink
+
+                RotationAnimation on rotation {
+                    from: 0
+                    to: 360
+                    duration: 850
+                    loops: Animation.Infinite
+                    running: root.isBusy && !Theme.reducedMotion
+                }
             }
 
             MouseArea {
@@ -617,8 +679,13 @@ ColumnLayout {
             visible: !root.embedded
             implicitWidth: 34
             implicitHeight: 34
-            radius: Theme.r(17)
+            radius: Theme.r(clsMouse.pressed ? 10 : 17)
             color: clsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceHigh
+            scale: clsMouse.pressed ? 0.94 : (clsMouse.containsMouse ? 1.04 : 1.0)
+
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             Text {
                 anchors.centerIn: parent
@@ -739,7 +806,11 @@ ColumnLayout {
                         color: tabChip.selected
                             ? Theme.m3Primary
                             : (tabMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150 } }
+                        scale: tabMouse.pressed ? 0.95 : 1.0
+
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: tabRow
@@ -767,7 +838,11 @@ ColumnLayout {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.activeTab = tabChip.modelData.id
+                            onClicked: {
+                                root.activeTab = tabChip.modelData.id;
+                                root._navigated = false;
+                                root.selectedIndex = 0;
+                            }
                         }
                     }
                 }
@@ -782,6 +857,9 @@ ColumnLayout {
             color: searchInput.activeFocus ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
             border.width: searchInput.activeFocus ? 2 : 1
             border.color: searchInput.activeFocus ? Theme.m3Primary : Theme.m3Line
+
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 anchors.fill: parent
@@ -813,6 +891,8 @@ ColumnLayout {
                         text: root.query
                         onTextChanged: {
                             root.query = text;
+                            root._navigated = false;
+                            root.selectedIndex = 0;
                             if (root.activeTab === "search") {
                                 if (text.trim().length >= 2)
                                     searchDebounce.restart();
@@ -820,8 +900,12 @@ ColumnLayout {
                                     root.searchItems = [];
                             }
                         }
+                        Keys.onUpPressed: root.moveSelection(-1)
+                        Keys.onDownPressed: root.moveSelection(1)
                         Keys.onReturnPressed: {
-                            if (root.query.trim().length >= 2) {
+                            if (root._navigated && root.visibleItems.length > 0 && root.selectedIndex < root.visibleItems.length) {
+                                root.activateItem(root.visibleItems[root.selectedIndex]);
+                            } else if (root.query.trim().length >= 2) {
                                 if (root.activeTab !== "search" && root.activeTab !== "installed")
                                     root.activeTab = "search";
                                 root.runSearch();
@@ -899,7 +983,11 @@ ColumnLayout {
                 color: srcChip.selected
                     ? Theme.m3SecondaryContainer
                     : (srcMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
+                scale: srcMouse.pressed ? 0.95 : 1.0
+
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: srcTxt
@@ -957,6 +1045,11 @@ ColumnLayout {
                         color: catPill.selected
                             ? Theme.m3Primary
                             : (catMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                        scale: catMouse.pressed ? 0.95 : 1.0
+
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: catLbl
@@ -988,11 +1081,17 @@ ColumnLayout {
 
     // --- 5. Status / Error Banner ---
     Rectangle {
-        visible: root.bannerMsg.length > 0 || root.runningDirectOp
+        readonly property bool shown: root.bannerMsg.length > 0 || root.runningDirectOp
+        opacity: shown ? 1.0 : 0.0
+        visible: opacity > 0.01
         Layout.fillWidth: true
         implicitHeight: bnrRow.implicitHeight + 14
         radius: Theme.r(18)
         color: root.bannerIsError ? Theme.m3ErrorContainer : Theme.m3PrimaryContainer
+        clip: true
+
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
         RowLayout {
             id: bnrRow
@@ -1005,6 +1104,14 @@ ColumnLayout {
                 font.family: Theme.iconFont
                 font.pixelSize: Theme.fs(13)
                 color: root.bannerIsError ? Theme.m3OnErrorContainer : Theme.m3OnPrimaryContainer
+
+                RotationAnimation on rotation {
+                    from: 0
+                    to: 360
+                    duration: 850
+                    loops: Animation.Infinite
+                    running: root.runningDirectOp && !root.bannerIsError && !Theme.reducedMotion
+                }
             }
 
             Text {
@@ -1035,11 +1142,16 @@ ColumnLayout {
 
     // --- 6. Batch Queue Bar ---
     Rectangle {
-        visible: root.installQueue.length > 0
+        readonly property bool shown: root.installQueue.length > 0
+        opacity: shown ? 1.0 : 0.0
+        visible: opacity > 0.01
         Layout.fillWidth: true
         implicitHeight: qBarRow.implicitHeight + 14
         radius: Theme.r(18)
         color: Theme.m3SecondaryContainer
+        clip: true
+
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
         RowLayout {
             id: qBarRow
@@ -1103,6 +1215,14 @@ ColumnLayout {
                 font.family: Theme.iconFont
                 font.pixelSize: Theme.fs(24)
                 color: Theme.m3Primary
+
+                RotationAnimation on rotation {
+                    from: 0
+                    to: 360
+                    duration: 850
+                    loops: Animation.Infinite
+                    running: root.isBusy && !Theme.reducedMotion
+                }
             }
 
             Text {
@@ -1202,12 +1322,17 @@ ColumnLayout {
             delegate: Rectangle {
                 id: pkgCard
                 required property var modelData
+                required property int index
+                readonly property bool isSelectedRow: root._navigated && pkgCard.index === root.selectedIndex
                 width: pkgList.width
                 implicitHeight: cardRow.implicitHeight + 18
                 radius: Theme.r(20)
-                color: cardHover.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
-                border.width: 1
-                border.color: Theme.m3Line
+                color: (cardHover.containsMouse || pkgCard.isSelectedRow) ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                border.width: pkgCard.isSelectedRow ? 2 : 1
+                border.color: pkgCard.isSelectedRow ? Theme.m3Primary : Theme.m3Line
+
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 readonly property bool isDiscover: root.activeTab === "discover"
                 readonly property string primaryPkg: {
@@ -1348,8 +1473,13 @@ ColumnLayout {
                                 && pkgCard.primarySrc !== "flatpak"
                             implicitWidth: fpAltTxt.implicitWidth + 16
                             implicitHeight: 30
-                            radius: Theme.r(15)
+                            radius: Theme.r(fpAltMouse.pressed ? 10 : 15)
                             color: fpAltMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                            scale: fpAltMouse.pressed ? 0.95 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: fpAltTxt
@@ -1380,8 +1510,15 @@ ColumnLayout {
                             visible: !pkgCard.isInstalled && pkgCard.primaryPkg.length > 0 && root.activeTab !== "updates"
                             implicitWidth: qBtnTxt.implicitWidth + 16
                             implicitHeight: 30
-                            radius: Theme.r(15)
-                            color: pkgCard.queuedPrimary ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
+                            radius: Theme.r(qBtnMouse.pressed ? 10 : 15)
+                            color: pkgCard.queuedPrimary
+                                ? Theme.m3SecondaryContainer
+                                : (qBtnMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                            scale: qBtnMouse.pressed ? 0.95 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: qBtnTxt
@@ -1394,6 +1531,7 @@ ColumnLayout {
                             }
 
                             MouseArea {
+                                id: qBtnMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -1403,6 +1541,16 @@ ColumnLayout {
                                     pkgCard.primarySrc
                                 )
                             }
+                        }
+
+                        // Installed Tab -> Launch button
+                        M3Btn {
+                            visible: root.activeTab === "installed" && pkgCard.isInstalled && pkgCard.primaryPkg.length > 0
+                            text: "Launch"
+                            icon: "󰏌"
+                            variant: "tonal"
+                            compact: true
+                            onClicked: root.launchInstalled(pkgCard.primaryPkg, pkgCard.primarySrc)
                         }
 
                         // Updates Tab -> Update button

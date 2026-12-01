@@ -1,6 +1,6 @@
 # Aurora Shell 2.1 (MangoWC + Quickshell)
 
-[![Codebase](https://img.shields.io/badge/Codebase-65%2C555%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
+[![Codebase](https://img.shields.io/badge/Codebase-95%2C800%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
 
 A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC** (`mangowm` + `scenefx`) and **Quickshell**, hardened for **Arch Linux, Fedora, and Gentoo** (`systemd` and `OpenRC + elogind`), across both **desktop PCs and laptops** with multi-monitor support.
 
@@ -8,33 +8,39 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 
 ## Visual Showcase
 
-| Default Mode (Dynamic Island) | Simple Mode (Square Full-Width Bar) | Blur Mode (Frosted Glass) |
+| Default Mode (Dynamic Island) | Split Islands (3 Pods + Control Center) | Blur Mode (Frosted Glass + Alerts) |
 | --- | --- | --- |
-| ![Default Mode](docs/assets/showcase-default.png) | ![Simple Mode](docs/assets/showcase-simple.png) | ![Blur Mode](docs/assets/showcase-blur.png) |
+| ![Default Mode](docs/assets/showcase-default.png) | ![Split Islands](docs/assets/showcase-split.png) | ![Blur Mode](docs/assets/showcase-blur.png) |
+
+| Sequoia Bar (macOS Menu Bar) | Simple Mode (Flat Bar + Doctor) | Spotlight Multi-Mode Launcher (`Super + Space`) |
+| --- | --- | --- |
+| ![Sequoia Bar](docs/assets/showcase-sequoia.png) | ![Simple Mode](docs/assets/showcase-simple.png) | ![Multi-Mode Launcher](docs/assets/showcase-launcher.png) |
 
 | Built-in Settings (`Super + S`) | Aurora Rust File Manager (`Super + Shift + E`) | Capture Studio (`Super + Shift + S`) |
 | --- | --- | --- |
 | ![Settings App](docs/assets/showcase-settings.png) | ![aurora-fm](docs/assets/showcase-files.png) | ![Capture Studio](docs/assets/showcase-studio.png) |
+
+> Regenerate all 9 screenshots cleanly from a live session at any time via `./docs/update-showcase.sh`.
 
 ---
 
 ## Highlights
 
 - **Pure-Rust System Backend (`rust/aurora-backend` v2.1.0) & Hardware Capabilities (`DeviceCaps`)**: Zero-dependency `std`-only Rust daemon (`#![forbid(unsafe_code)]`) powering cross-distro App Store search/catalog/updates/plans (`store`), CachyOS & Fedora System Debloater (`debloat`), and package/service inspection (`distro`, `services`, `service-action`, `power`, `kill-proc`) for **Arch Linux / CachyOS** (`pacman`, `paru`/`yay`, AUR RPC, `checkupdates`), **Fedora** (`rpm`/`dnf5`/`dnf`, RPM Fusion), and **Gentoo** (`Portage`, `@world`, overlays, `preserved-rebuild`) across both **systemd** (`loginctl` / `systemctl`) and **OpenRC + elogind + openrc-user**; plus hardware capability discovery (`probe`), live `/proc` telemetry, multi-battery `/sys/class/power_supply` & `hwmon` aggregation, Wayland clipboard watcher (`wl-paste --watch`), event-driven PiP watcher (`pip watch`), and 12-check **Aurora Doctor** (`doctor`).
-- **Dedicated Sequoia Bar, Split Islands & Dynamic Island (`4` Bar UIs x Dedicated Hubs x `7` Visual Modes)**: **Dynamic Island** and **Modular Pill** share a morphing top capsule (`DynamicIsland`) with content-fitted **Cupertino**, **Stage**, **Cockpit**, or **Bento** Hubs; **Split Islands** (`SplitBar` + `SplitHub`) provides three stationary Sequoia glass pods with click-through gaps and anchored per-pod popovers (Left Spaces & Quick Hub, Center Media/Focus Timer, Right Control Center & Notifications); **Sequoia Bar** (`SequoiaBar` + `SequoiaHub`) runs as a full-width macOS menu bar with top-right Control Center, Notification Center, and centered Spotlight. Inline declarative `LazyLoader` modals and shared `MangoState` PipeWire + single `mmsg` watchers keep idle RAM low (`~161 MB` cold RSS).
+- **Dedicated Sequoia Bar, Split Islands & Dynamic Island (`4` Bar UIs x Dedicated Hubs x `7` Visual Modes)**: **Dynamic Island** and **Modular Pill** share a morphing top capsule (`DynamicIsland`) with content-fitted **Cupertino**, **Stage**, **Cockpit**, or **Bento** Hubs; **Split Islands** (`SplitBar` + `SplitHub`) provides three stationary Sequoia glass pods with click-through gaps and anchored per-pod popovers (Left Spaces & Quick Hub, Center Media/Focus Timer, Right Control Center & Notifications); **Sequoia Bar** (`SequoiaBar` + `SequoiaHub`) runs as a full-width macOS menu bar with top-right Control Center, Notification Center, and centered Spotlight. Universal `!Theme.reducedMotion`-gated M3 springy motion (including in `simple` mode) plus inline declarative `LazyLoader` modals and shared `MangoState` PipeWire + single `mmsg` watchers keep idle RAM low (`~161 MB` cold RSS).
 - **CachyOS / Arch & Fedora System Debloater (`Super + Alt + D`)**: Built-in Rust-backed debloater in Settings (`DebloatPage`) with protected core-package and essential-unit guards, CachyOS extras (`cachyos-hello`, `octopi`, desktop bloat) & Fedora Workstation/KDE catalogs (`abrt`, `gnome-tour`, `gnome-software`, LibreOffice, KDE PIM), background service toggles, 1-click DNF5/Pacman/orphan/journal/cache optimizations, package snapshots, and debloat history with 1-click restore.
-- **Native Aurora App Store (`Super + Alt + S`)**: Arch (`pacman` + `paru`/`yay` AUR search & `paru-bin` setup helper), Fedora (`dnf5`/`dnf` + RPM Fusion setup helper), Gentoo Portage, and **Flatpak / Flathub** discovery catalog, live search, batch install queue, installed manager, and pending update checks backed by `aurora-backend store`.
-- **Multi-Mode Launcher (`Super + Space` / `Super + V` / `Super + ;`)**: Fuzzy App Launcher plus built-in **Snippets Vault** (`;` prefix or `Super + ;`, `0600`-locked JSON store, pinning, password-manager clipboard exclusion), **Clipboard History Manager** (`cb ` / `Super + V` with pinning & password-manager exclusion), pure recursive-descent **Math, Hex/Binary, Unit Converter (`100f to c`, `2 gib to mb`, `5 km in mi`), and Color Inspector (`#cba6f7`, `rgb(...)`)** (`=`), **Quick Desktop Commands** (`>`), and **Emoji / Nerd Font Glyph Picker** (`:`).
+- **Native Aurora App Store (`Super + Alt + S`)**: Arch (`pacman` + `paru`/`yay` AUR search & `paru-bin` setup helper), Fedora (`dnf5`/`dnf` + RPM Fusion setup helper), Gentoo Portage, and **Flatpak / Flathub** discovery catalog, live search, batch install queue, installed manager (`Launch` action & keyboard navigation), and pending update checks backed by `aurora-backend store`.
+- **Multi-Mode Launcher (`Super + Space` / `Super + V` / `Super + ;`)**: Fuzzy App Launcher plus built-in **Snippets Vault** (`;` prefix or `Super + ;`, `0600`-locked JSON store, pinning, password-manager clipboard exclusion), **Clipboard History Manager** (`cb ` / `Super + V` with live PNG image history, pinning & password-manager exclusion), pure recursive-descent **Math, Hex/Binary, Unit Converter (`100f to c`, `2 gib to mb`, `5 km in mi`), and Color Inspector (`#cba6f7`, `rgb(...)`)** (`=`), **Quick Desktop Commands** (`>`), and **Emoji / Nerd Font Glyph Picker** (`:`).
 - **Open Window Switcher & Workspace Sessions (`Super + W`) & Power Overlay (`Super + Escape`)**: Fast client switcher across monitors/tags via `mmsg get all-clients` with search, focus, close actions, and **Workspace Sessions** (`workspaces` backend) to save/restore running apps via verified `.desktop`, Flatpak, and `PATH` launchers; plus full-screen 3x2 animated Power Overlay (`Lock`, `Suspend`, `Hibernate`, `Logout`, `Reboot`, `Poweroff`) with keyboard shortcuts (`L/S/H/E/R/P`) and cross-init power routing.
 - **Alerts & Agenda Hub (`Super + Shift + N`)**: Unified Notification Center with unread pill badge, interactive **Month Calendar**, **Focus Timer & Lap Stopwatch** docked live in the bar, compact opt-in **Weather Card** (`wttr.in`, 30-min cache), and persistent **Quick Scratchpad**.
 - **Animated Wayland Lock Screen & Matching Qt6 SDDM Login Theme (`aurora-island`)**: Smooth entrance/exit zoom & glass-sheen animations, time-of-day greeting, clickable keyboard layout pill, inline MPRIS media controls, auth shake feedback, `WlSessionLock` + user-space PAM verification (`pam/lock`), plus a companion Qt6 SDDM theme (`system/sddm-theme/aurora-island/`) synced automatically on every wallpaper/theme switch.
 - **Native Polkit Agent & Idle Power Manager**: Native `PolkitAgent` authentication modal and `ext-idle-notify-v1` auto-lock/auto-suspend daemon (`IdleMonitor`, respecting `keepAwake`, Game Mode, and media inhibitors).
-- **Interactive Photo & Video Snip Overlay (`Print` / `Super + =` / `Shift + Print`) & Capture Studio (`Super + Shift + S`)**: Laptop-first `SnipOverlay` (`Area` with drag or 2-tap trackpad corners + 8 resize handles + 4x loupe + freeze-frame toggle, `Window` hover/click picker, `Screen` capture, instant `Photo`/`Video` switching, system/mic audio & FPS controls) paired with **Capture Studio** (`captures` Rust backend with `ffmpeg` video poster thumbnails, inline screenshot lightbox, open/play, PNG `IHDR` dimensions, and XDG Trash), Fullscreen (`Super + Shift + =`), Focused Window (`Super + Ctrl + =`), annotated (`--edit`), pure-Rust PPM `P6` **Eyedropper Color Picker** (`Super + Alt + C`), and **Screen Recorder** (`Super + Shift + R` via `wf-recorder` / `wl-screenrec` / `gpu-screen-recorder`) with verified `rec-state` tracking and a live pulsing `REC` pill.
-- **Interactive Keybind Cheat Sheet (`Super + /`)**: Searchable category modal displaying live bindings parsed from MangoWC and `local.conf`.
-- **Live Matugen, Slideshow & Preset Theming**: Syncs wallpapers (`awww` or `swww` auto-detected) with optional timed **Wallpaper Slideshow**, 16 dark/light presets, 8 one-click vibes, seed accent generator, and JSON custom theme import across Quickshell, MangoWC, GTK 3/4 + `color-scheme` portal preference, Foot, Kitty, Qt6ct, Zed, and SDDM (`flock`-serialized updates). See [`docs/THEMING.md`](docs/THEMING.md).
-- **Built-in 21-Page Aurora Settings App (`Super + S`)**: Includes dedicated **Dynamic Island**, **Split Islands**, **Sequoia Bar**, **App Store**, **Debloater** (`Super + Alt + D`), and streamlined **Shell & Bar** pages alongside the 12-check **Aurora Shell 2.1 System Doctor** + live **Distro & packages** card in System, scope-aware `systemd` / `OpenRC` service controls in Monitor, Appearance, Themes & Colors Studio, Windows & PiP (`Super + P`), Audio, Displays (`wlr-randr`), Network/DNS, Bluetooth, Input & Touchpad, Foot/Kitty Terminals, Notifications/DND, Apps & Startup, live `mango -p`-validated Shortcuts, Privacy / Idle Lock / SDDM sync status, System Backup & Safe Resets.
+- **Interactive Photo & Video Snip Overlay (`Print` / `Super + =` / `Shift + Print`) & Capture Studio (`Super + Shift + S`)**: Laptop-first `SnipOverlay` (`Area` with drag or 2-tap trackpad corners + 8 resize handles + GCD aspect-ratio badge + 4x loupe + `F`/`Z` freeze-frame, `D` delay up to `10s`, `R` FPS, `E` edit, `Window`, and `Screen` capture) paired with **Capture Studio** (`captures` Rust backend with `ffmpeg` video poster thumbnails, sort toggle, keyboard grid navigation, inline screenshot lightbox with prev/next/copy-path, open/play, PNG `IHDR` dimensions, and XDG Trash), Fullscreen (`Super + Shift + =`), Focused Window (`Super + Ctrl + =`), annotated (`--edit`), pure-Rust PPM `P6` **Eyedropper Color Picker** (`Super + Alt + C`), and **Screen Recorder** (`Super + Shift + R` via `wf-recorder` / `wl-screenrec` / `gpu-screen-recorder`) with verified `rec-state` tracking and a live pulsing `REC` pill.
+- **Interactive Keybind Cheat Sheet (`Super + /`) & Quick Media/Theme Shortcuts**: Searchable category modal displaying live bindings parsed from MangoWC and `local.conf`, plus direct shortcuts `Super + Alt + W` (random wallpaper), `Super + Alt + T` (dark/light toggle), `Super + Alt + M` (cycle MPRIS player), and `Super + Alt + N` (Night Light toggle).
+- **Live Matugen, Slideshow & Preset Theming**: Syncs wallpapers (`awww` or `swww` auto-detected, `.avif`/`.bmp` supported) with optional timed **Wallpaper Slideshow**, 16 dark/light presets, 8 one-click vibes, seed accent generator, saved custom theme manager, and JSON custom theme import across Quickshell, MangoWC, GTK 3/4 + `color-scheme` portal preference, Foot, Kitty, Qt6ct, Zed, and SDDM (`flock`-serialized updates). See [`docs/THEMING.md`](docs/THEMING.md).
+- **Built-in 21-Page Aurora Settings App (`Super + S`)**: Searchable (`Ctrl+K`/`Ctrl+F`) rail with dedicated **Dynamic Island**, **Split Islands**, **Sequoia Bar**, **App Store**, **Debloater** (`Super + Alt + D`), and streamlined **Shell & Bar** pages alongside custom workspace tag names (tags 1–9), continuous debounced Night Light temperature slider, **Aurora Shell 2.1 System Doctor** + live **Distro & packages** card, scope-aware `systemd` / `OpenRC` service controls, Appearance, Windows & PiP (`Super + P`), Audio, Displays (`wlr-randr`), Network/DNS, Bluetooth, Input & Touchpad, Foot/Kitty Terminals, Notifications/DND, Apps & Startup, live `mango -p`-validated Shortcuts, Privacy / Idle Lock / SDDM sync status, System Backup & Safe Resets.
 - **Streamlined Interactive & Profiled Setup (`install.sh`)**: Supports `--check` preflight doctor, `--install-deps` (Arch/CachyOS/Fedora), `--profile <sequoia|split|island|simple>`, `--interactive` guided wizard, `--reload` live session restart, CachyOS fastfetch detection, and full `--dry-run`.
-- **Zero-Dependency Rust File Manager (`rust/aurora-fm`)**: `std`-only pure Rust backend (`Cargo.lock` tracked) with streaming FIPS 180-4 SHA-256 file checksums and symlink-loop-guarded folder size calculation in the Inspector pane, customizable Quickshell UI (`List`, async thumbnail `Grid`, 3-column `Miller`, `Dual-Pane F3`, multi-tab, XDG Trash, mounts, bookmarks, Zip/Tar Slip & flag-injection hardened). See [`docs/FILE_MANAGER.md`](docs/FILE_MANAGER.md).
+- **Zero-Dependency Rust File Manager (`rust/aurora-fm`)**: `std`-only pure Rust backend (`Cargo.lock` tracked) with streaming FIPS 180-4 SHA-256 file checksums and symlink-loop-guarded folder size calculation in the Inspector pane, customizable Quickshell UI (`List`, async thumbnail `Grid`, 3-column `Miller`, `Dual-Pane F3`, multi-tab, `Ctrl+Z` Undo stack, `Ctrl+D` Duplicate, clickable sort column headers, `.tar.gz`/`.zip` compression selector, click-to-zoom Image Lightbox, XDG Trash, mounts, bookmarks, Zip/Tar Slip & flag-injection hardened). See [`docs/FILE_MANAGER.md`](docs/FILE_MANAGER.md).
 - **Idempotent Multi-Machine Configs**: Machine-specific overrides stay in `~/.config/mango/local.conf` (`source_optional`) and `~/.config/quickshell/shell-prefs.json`, preserved cleanly across `./install.sh` re-runs.
 
 <details>
@@ -55,10 +61,11 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 ├── install.sh                    # Hardened idempotent installer (--dry-run, --no-system, --skip-build, --skip-fonts)
 ├── uninstall.sh                  # Clean uninstaller (--dry-run, --with-session, --with-sddm, --restore-backup)
 ├── fonts/                        # Bundled IBM Plex Sans/Mono, JetBrains Mono & Symbols Nerd Font + THIRD_PARTY_LICENSES.md
-├── docs/                         # Detailed guides (THEMING.md, FILE_MANAGER.md, KEYBINDS.md)
+├── docs/                         # Detailed guides (THEMING.md, FILE_MANAGER.md, KEYBINDS.md) + update-showcase.sh
 ├── rust/
 │   ├── aurora-fm/                # Zero-dependency std-only Rust file manager (installed to ~/.config/quickshell/bin/aurora-fm)
-│   └── aurora-backend/           # Zero-dependency std-only Rust backend (telemetry, distro/services, captures, snippets, workspaces, PiP & doctor)
+│   ├── aurora-backend/           # Zero-dependency std-only Rust backend (telemetry, distro/services, captures, clipboard, store, debloat, snippets, workspaces, PiP & doctor)
+│   └── aurora-powerd/            # Zero-dependency std-only Rust power profile & cpufreq daemon
 ├── config/
 │   ├── mango/                    # MangoWC config, mode.conf, theme.conf, autostart.sh
 │   ├── quickshell/               # shell.qml, Theme, SystemTelemetry, DeviceCaps, ShellState, components/, files/, settings/, scripts/
@@ -78,12 +85,13 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 
 | Component | Files | Total Lines | Non-Blank Lines |
 | --- | ---: | ---: | ---: |
-| QML (Quickshell UI & SDDM) | 53 | 45,118 | 40,094 |
-| Shell (Bash / POSIX sh) | 20 | 8,277 | 7,539 |
-| Rust (`aurora-backend`) | 15 | 6,965 | 6,494 |
-| Rust (`aurora-fm`) | 10 | 4,083 | 3,812 |
-| Config, CSS Templates & CI | 28 | 1,112 | 1,030 |
-| **Total (Code & Config)** | **126** | **65,555** | **58,969** |
+| QML (Quickshell UI & SDDM) | 79 | 65,127 | 58,139 |
+| Shell (Bash / POSIX sh) | 24 | 11,257 | 10,245 |
+| Rust (`aurora-backend`) | 19 | 12,485 | 11,774 |
+| Rust (`aurora-fm`) | 11 | 4,095 | 3,823 |
+| Rust (`aurora-powerd`) | 6 | 1,423 | 1,290 |
+| Config, CSS Templates & CI | 31 | 1,413 | 1,333 |
+| **Total (Code & Config)** | **170** | **95,800** | **86,604** |
 
 ---
 
@@ -220,7 +228,7 @@ cd mango-quickshell-dots
 ## Quick Start & Keybinds Overview
 
 1. Drop wallpapers into `~/Pictures/Wallpapers/` and open **Theme Switcher (`Super + Shift + T`)**.
-2. Press **`Super + S`** to open **Settings** (`19` pages; per-machine overrides go to `~/.config/mango/local.conf`) or **`Super + Alt + S`** for the **App Store**.
+2. Press **`Super + S`** to open **Settings** (`21` pages; per-machine overrides go to `~/.config/mango/local.conf`) or **`Super + Alt + S`** for the **App Store**.
 3. Press **`Super + Shift + E`** for the Rust-backed **Dynamic File Manager** (or **`Super + Alt + E`** for Dynamic Island Quick Files).
 
 <details>

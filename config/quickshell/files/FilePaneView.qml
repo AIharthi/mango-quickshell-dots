@@ -21,6 +21,7 @@ Rectangle {
     property var selectedPaths: []
     property bool loading: false
     property string emptyMessage: "Folder is empty"
+    readonly property int gridColumns: gridView.colCount
 
     signal entryFocused(var entry, int index)
     signal entryActivated(var entry)
@@ -31,12 +32,15 @@ Rectangle {
     signal trashRestoreRequested(string trashName)
     signal trashEmptyRequested()
     signal paneClicked()
+    signal sortRequested(string field)
 
     radius: Theme.r(24)
     color: root.fileStyle.paneBg
     border.width: 1
     border.color: (ShellState.fmDualPane && root.isActivePane) ? root.fileStyle.accent : Theme.m3Line
     clip: true
+
+    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
     function isSelected(p: string): bool {
         return root.selectedPaths && root.selectedPaths.indexOf(p) !== -1;
@@ -117,22 +121,42 @@ Rectangle {
             }
         }
 
-        // List Header Row (when in list mode & not trash)
+        // List Header Row (clickable sort columns when in list mode & not trash)
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Layout.rightMargin: 8
+            Layout.leftMargin: 4
+            Layout.rightMargin: 4
             visible: !root.isTrashView && (root.viewMode === "list" || root.isSearchView)
-            spacing: 8
+            spacing: 4
 
-            Text {
+            readonly property string sortArrow: ShellState.fmSortDesc ? " ↓" : " ↑"
+
+            Rectangle {
                 Layout.fillWidth: true
-                text: root.isSearchView ? "Name  (Path)" : "Name"
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fs(10)
-                font.weight: Font.Bold
-                color: Theme.fgSurfaceVariant
+                implicitHeight: 22
+                radius: Theme.r(6)
+                color: hdrNameMouse.containsMouse ? Theme.controlFillHover : "transparent"
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (root.isSearchView ? "Name (Path)" : "Name") + (ShellState.fmSortBy === "name" ? parent.parent.sortArrow : "")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Bold
+                    color: ShellState.fmSortBy === "name" ? root.fileStyle.accent : Theme.fgSurfaceVariant
+                }
+                MouseArea {
+                    id: hdrNameMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.sortRequested("name")
+                }
             }
+
             Text {
                 Layout.preferredWidth: 74
                 visible: ShellState.fmShowPerms
@@ -143,25 +167,59 @@ Rectangle {
                 color: Theme.fgSurfaceVariant
                 horizontalAlignment: Text.AlignRight
             }
-            Text {
-                Layout.preferredWidth: 62
+
+            Rectangle {
+                Layout.preferredWidth: 66
+                implicitHeight: 22
                 visible: ShellState.fmShowSizes
-                text: "Size"
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fs(10)
-                font.weight: Font.Bold
-                color: Theme.fgSurfaceVariant
-                horizontalAlignment: Text.AlignRight
+                radius: Theme.r(6)
+                color: hdrSizeMouse.containsMouse ? Theme.controlFillHover : "transparent"
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Size" + (ShellState.fmSortBy === "size" ? parent.parent.sortArrow : "")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Bold
+                    color: ShellState.fmSortBy === "size" ? root.fileStyle.accent : Theme.fgSurfaceVariant
+                }
+                MouseArea {
+                    id: hdrSizeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.sortRequested("size")
+                }
             }
-            Text {
-                Layout.preferredWidth: 114
+
+            Rectangle {
+                Layout.preferredWidth: 118
+                implicitHeight: 22
                 visible: ShellState.fmShowDates
-                text: "Modified"
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fs(10)
-                font.weight: Font.Bold
-                color: Theme.fgSurfaceVariant
-                horizontalAlignment: Text.AlignRight
+                radius: Theme.r(6)
+                color: hdrDateMouse.containsMouse ? Theme.controlFillHover : "transparent"
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Modified" + (ShellState.fmSortBy === "mtime" ? parent.parent.sortArrow : "")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Bold
+                    color: ShellState.fmSortBy === "mtime" ? root.fileStyle.accent : Theme.fgSurfaceVariant
+                }
+                MouseArea {
+                    id: hdrDateMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.sortRequested("mtime")
+                }
             }
         }
 
@@ -217,6 +275,9 @@ Rectangle {
                     }
                     border.width: rowCard.foc ? Theme.activeControlBorderWidth : 0
                     border.color: rowCard.foc ? root.fileStyle.accent : "transparent"
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Rectangle {
                         visible: rowCard.sel || rowCard.foc
@@ -433,6 +494,11 @@ Rectangle {
                         }
                         border.width: (gridWrap.foc || gridWrap.sel) ? Theme.activeControlBorderWidth : 0
                         border.color: (gridWrap.foc || gridWrap.sel) ? root.fileStyle.accent : Theme.cardBorder
+                        scale: gridMouse.pressed ? 0.97 : 1.0
+
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -446,6 +512,7 @@ Rectangle {
                                 Image {
                                     anchors.fill: parent
                                     visible: gridWrap.showImg && gridWrap.itemPath.length > 0
+                                    opacity: status === Image.Ready ? 1.0 : 0.0
                                     source: gridWrap.showImg ? root.fileStyle.fileUrl(gridWrap.itemPath) : ""
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
@@ -453,6 +520,8 @@ Rectangle {
                                     sourceSize.width: 220
                                     sourceSize.height: 220
                                     clip: true
+
+                                    Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                 }
 
                                 Text {
@@ -541,6 +610,7 @@ Rectangle {
                             color: isCurDir
                                 ? Theme.withAlpha(root.fileStyle.accent, 0.22)
                                 : (milPMouse.containsMouse ? Theme.hoverBg : "transparent")
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -615,6 +685,8 @@ Rectangle {
                                 : ((milCurRow.foc || milCMouse.containsMouse) ? Theme.controlFillHover : "transparent")
                             border.width: milCurRow.foc ? Theme.activeControlBorderWidth : 0
                             border.color: milCurRow.foc ? root.fileStyle.accent : "transparent"
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Rectangle {
                                 visible: milCurRow.sel || milCurRow.foc
@@ -722,6 +794,7 @@ Rectangle {
                                 height: 24
                                 radius: Theme.r(5)
                                 color: milKMouse.containsMouse ? Theme.hoverBg : "transparent"
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     anchors.fill: parent

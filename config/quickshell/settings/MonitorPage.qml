@@ -333,6 +333,9 @@ ColumnLayout {
                             : (sortMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                         border.width: sortPill.selected ? Theme.activeControlBorderWidth : 0
                         border.color: Theme.primary
+                        scale: sortMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: sortTxt
@@ -562,6 +565,9 @@ ColumnLayout {
                             : (svcFiltMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                         border.width: svcFiltPill.selected ? Theme.activeControlBorderWidth : 0
                         border.color: Theme.secondary
+                        scale: svcFiltMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: svcFiltTxt

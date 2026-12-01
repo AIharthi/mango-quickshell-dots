@@ -25,6 +25,7 @@ PanelWindow {
             contextOpen = false;
             promptOpen = false;
             pathEditOpen = false;
+            lightboxPath = "";
         }
     }
 
@@ -111,13 +112,19 @@ PanelWindow {
     property real contextY: 0
     property var contextEntry: null
 
-    // Path Edit / Prompt Modal State
+    // Path Edit / Prompt / Undo / Lightbox State
     property bool pathEditOpen: false
     property bool promptOpen: false
     property string promptKind: ""     // "mkdir" | "touch" | "rename" | "compress" | "delete" | "empty_trash"
     property string promptTitle: ""
     property string promptText: ""
     property var promptTarget: null
+    property string compressFormat: "tar.gz"
+    property var undoStack: []
+    property bool toastUndoable: false
+    property string lightboxPath: ""
+    property string lightboxName: ""
+    property string _lastLightboxPath: ""
 
     Timer {
         id: toastTimer
@@ -126,13 +133,155 @@ PanelWindow {
         onTriggered: {
             root.statusToast = "";
             root.isErrorToast = false;
+            root.toastUndoable = false;
         }
     }
 
     function showToast(msg: string, isErr: bool): void {
         root.statusToast = msg;
         root.isErrorToast = !!isErr;
+        root.toastUndoable = false;
         toastTimer.restart();
+    }
+
+    function showUndoToast(msg: string): void {
+        root.statusToast = msg;
+        root.isErrorToast = false;
+        root.toastUndoable = true;
+        toastTimer.restart();
+    }
+
+    function dirOf(p: string): string {
+        const s = String(p || "");
+        const idx = s.lastIndexOf("/");
+        if (idx <= 0) return "/";
+        return s.slice(0, idx);
+    }
+
+    function baseName(p: string): string {
+        const s = String(p || "").replace(/\/+$/, "");
+        const idx = s.lastIndexOf("/");
+        return idx === -1 ? s : s.slice(idx + 1);
+    }
+
+    function pushUndo(item: var): void {
+        const next = root.undoStack.concat([item]);
+        if (next.length > 15)
+            next.shift();
+        root.undoStack = next;
+    }
+
+    function undoLast(): void {
+        if (root.undoStack.length === 0) {
+            root.showToast("Nothing to undo", false);
+            return;
+        }
+        const next = root.undoStack.slice();
+        const op = next.pop();
+        root.undoStack = next;
+        root.toastUndoable = false;
+
+        if (op.kind === "rename") {
+            backend.renameItem(String(op.newPath || ""), String(op.oldName || ""), (ok, data, err) => {
+                if (ok) {
+                    root.reloadBothActivePanes(false);
+                    root.showToast("Undid rename", false);
+                } else {
+                    root.showToast(err || "Undo rename failed", true);
+                }
+            });
+        } else if (op.kind === "move") {
+            const byDir = ({});
+            const dirs = [];
+            const moves = op.moves || [];
+            for (let i = 0; i < moves.length; i++) {
+                const mv = moves[i];
+                if (!mv || !mv.path || !mv.origDir)
+                    continue;
+                if (!byDir[mv.origDir]) {
+                    byDir[mv.origDir] = [];
+                    dirs.push(mv.origDir);
+                }
+                byDir[mv.origDir].push(mv.path);
+            }
+            if (dirs.length === 0)
+                return;
+            let failMsg = "";
+            function stepMove(idx: int): void {
+                if (idx >= dirs.length) {
+                    root.reloadBothActivePanes(false);
+                    if (failMsg.length > 0)
+                        root.showToast(failMsg, true);
+                    else
+                        root.showToast("Undid move", false);
+                    return;
+                }
+                const dst = dirs[idx];
+                backend.movePaths(byDir[dst], dst, (ok, data, err) => {
+                    if (!ok && err && failMsg.length === 0)
+                        failMsg = err;
+                    stepMove(idx + 1);
+                });
+            }
+            stepMove(0);
+        } else if (op.kind === "trash") {
+            backend.trashList((ok, data, err) => {
+                if (!ok || !data || !Array.isArray(data.entries)) {
+                    root.showToast(err || "Undo trash failed", true);
+                    return;
+                }
+                const entries = data.entries;
+                const matched = [];
+                const used = ({});
+                const origPaths = op.origPaths || [];
+                for (let i = 0; i < origPaths.length; i++) {
+                    const orig = String(origPaths[i] || "");
+                    let bestName = "";
+                    let bestDate = "";
+                    for (let j = 0; j < entries.length; j++) {
+                        const e = entries[j];
+                        if (!e || String(e.originalPath || "") !== orig)
+                            continue;
+                        const tn = String(e.trashName || "");
+                        if (tn.length === 0 || used[tn])
+                            continue;
+                        const dt = String(e.deletionDate || "");
+                        if (bestName.length === 0 || dt > bestDate) {
+                            bestName = tn;
+                            bestDate = dt;
+                        }
+                    }
+                    if (bestName.length > 0) {
+                        used[bestName] = true;
+                        matched.push(bestName);
+                    }
+                }
+                if (matched.length === 0) {
+                    root.showToast("Trashed item(s) no longer in Trash", true);
+                    return;
+                }
+                let failMsg = "";
+                let restoredCount = 0;
+                function stepRestore(idx: int): void {
+                    if (idx >= matched.length) {
+                        root.reloadBothActivePanes(false);
+                        if (failMsg.length > 0 && restoredCount === 0)
+                            root.showToast(failMsg, true);
+                        else
+                            root.showToast("Restored " + restoredCount + (restoredCount === 1 ? " item" : " items"), false);
+                        return;
+                    }
+                    backend.trashRestore(matched[idx], (rOk, rData, rErr) => {
+                        if (rOk)
+                            restoredCount += 1;
+                        else if (rErr && failMsg.length === 0)
+                            failMsg = rErr;
+                        stepRestore(idx + 1);
+                    });
+                }
+                stepRestore(0);
+            });
+        }
     }
 
     function currentTab(): var {
@@ -581,19 +730,61 @@ PanelWindow {
         root.showToast((cutMode ? "Cut " : "Copied ") + paths.length + (paths.length === 1 ? " item" : " items"), false);
     }
 
+    function duplicateSelected(): void {
+        const p = activePane();
+        if (!p || p.isTrashView)
+            return;
+        const paths = activeSelectionPaths();
+        if (paths.length === 0)
+            return;
+        backend.copyPaths(paths, p.path, (ok, data, err) => {
+            if (ok) {
+                root.reloadBothActivePanes(false);
+                root.showToast("Duplicated " + paths.length + (paths.length === 1 ? " item" : " items"), false);
+            } else {
+                root.showToast(err || "Duplicate failed", true);
+            }
+        });
+    }
+
+    function moveFocusBy(delta: int, shift: bool): void {
+        const ti = root.activeTabIndex;
+        const t = root.currentTab();
+        const p = root.activePane();
+        if (!t || !p || !p.filteredEntries || p.filteredEntries.length === 0)
+            return;
+        const baseIdx = p.focusedIndex < 0 ? 0 : p.focusedIndex;
+        const nextIdx = Math.max(0, Math.min(p.filteredEntries.length - 1, baseIdx + delta));
+        const targetEntry = p.filteredEntries[nextIdx];
+        root.handleSelection(ti, t.activePane, String(targetEntry.path || ""), false, shift);
+        const paneRef = t.activePane === 0 ? primaryPaneView : secondaryPaneView;
+        paneRef.ensureVisibleIndex(nextIdx);
+        root.inspectEntry(targetEntry);
+    }
+
     function pasteIntoActive(): void {
         const p = activePane();
         if (!p || p.isTrashView || root.clipboardPaths.length === 0) return;
         const isCut = root.clipboardOp === "cut";
+        const srcPaths = root.clipboardPaths.slice();
         const fn = isCut ? backend.movePaths : backend.copyPaths;
-        fn(root.clipboardPaths, p.path, (ok, data, err) => {
+        fn(srcPaths, p.path, (ok, data, err) => {
             if (ok) {
                 if (isCut) {
+                    const created = (data && Array.isArray(data.created)) ? data.created : [];
+                    const moves = [];
+                    for (let i = 0; i < created.length && i < srcPaths.length; i++)
+                        moves.push({ path: String(created[i]), origDir: root.dirOf(String(srcPaths[i])) });
+                    if (moves.length > 0)
+                        root.pushUndo({ kind: "move", moves: moves });
                     root.clipboardPaths = [];
                     root.clipboardOp = "";
                 }
                 root.reloadBothActivePanes(false);
-                root.showToast(isCut ? "Moved items" : "Pasted items", false);
+                if (isCut)
+                    root.showUndoToast("Moved items");
+                else
+                    root.showToast("Pasted items", false);
             } else {
                 root.showToast(err || "Paste failed", true);
             }
@@ -606,11 +797,23 @@ PanelWindow {
         const dstPane = getPane(root.activeTabIndex, root.otherPaneIndex());
         const paths = activeSelectionPaths();
         if (!dstPane || dstPane.isTrashView || paths.length === 0) return;
+        const srcPaths = paths.slice();
         const fn = isMove ? backend.movePaths : backend.copyPaths;
-        fn(paths, dstPane.path, (ok, data, err) => {
+        fn(srcPaths, dstPane.path, (ok, data, err) => {
             if (ok) {
+                if (isMove) {
+                    const created = (data && Array.isArray(data.created)) ? data.created : [];
+                    const moves = [];
+                    for (let i = 0; i < created.length && i < srcPaths.length; i++)
+                        moves.push({ path: String(created[i]), origDir: root.dirOf(String(srcPaths[i])) });
+                    if (moves.length > 0)
+                        root.pushUndo({ kind: "move", moves: moves });
+                }
                 root.reloadBothActivePanes(false);
-                root.showToast((isMove ? "Moved " : "Copied ") + paths.length + " to other pane", false);
+                if (isMove)
+                    root.showUndoToast("Moved " + srcPaths.length + " to other pane");
+                else
+                    root.showToast("Copied " + srcPaths.length + " to other pane", false);
             } else {
                 root.showToast(err || "Transfer failed", true);
             }
@@ -622,10 +825,12 @@ PanelWindow {
         if (!p || p.isTrashView) return;
         const paths = activeSelectionPaths();
         if (paths.length === 0) return;
-        backend.trashPaths(paths, (ok, data, err) => {
+        const orig = paths.slice();
+        backend.trashPaths(orig, (ok, data, err) => {
             if (ok) {
+                root.pushUndo({ kind: "trash", origPaths: orig });
                 root.reloadBothActivePanes(false);
-                root.showToast("Moved " + paths.length + " to Trash", false);
+                root.showUndoToast("Moved " + orig.length + " to Trash");
             } else {
                 root.showToast(err || "Trash failed", true);
             }
@@ -659,13 +864,24 @@ PanelWindow {
                 else root.showToast(err || "Failed to create file", true);
             });
         } else if (kind === "rename" && txt.length > 0 && root.promptTarget) {
-            backend.renameItem(String(root.promptTarget.path || ""), txt, (ok, data, err) => {
-                if (ok) { root.reloadBothActivePanes(false); root.showToast("Renamed to " + txt, false); }
-                else root.showToast(err || "Rename failed", true);
+            const oldPath = String(root.promptTarget.path || "");
+            const oldName = root.baseName(oldPath);
+            const oldDir = root.dirOf(oldPath);
+            backend.renameItem(oldPath, txt, (ok, data, err) => {
+                if (ok) {
+                    const newPath = String((data && data.path) || (oldDir + "/" + txt));
+                    root.pushUndo({ kind: "rename", newPath: newPath, oldName: oldName });
+                    root.reloadBothActivePanes(false);
+                    root.showUndoToast("Renamed to " + txt);
+                } else {
+                    root.showToast(err || "Rename failed", true);
+                }
             });
         } else if (kind === "compress" && txt.length > 0 && pane && root.promptTarget) {
-            backend.compressPaths(root.promptTarget, pane.path, txt, "tar.gz", (ok, data, err) => {
-                if (ok) { root.reloadBothActivePanes(false); root.showToast("Archive created", false); }
+            const cleanName = txt.replace(/\.(tar\.gz|zip)$/i, "");
+            const fmt = root.compressFormat === "zip" ? "zip" : "tar.gz";
+            backend.compressPaths(root.promptTarget, pane.path, cleanName.length > 0 ? cleanName : txt, fmt, (ok, data, err) => {
+                if (ok) { root.reloadBothActivePanes(false); root.showToast("Created ." + fmt + " archive", false); }
                 else root.showToast(err || "Compress failed", true);
             });
         } else if (kind === "delete" && root.promptTarget) {
@@ -775,6 +991,7 @@ PanelWindow {
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {
+                if (root.lightboxPath.length > 0) { root.lightboxPath = ""; event.accepted = true; return; }
                 if (root.contextOpen) { root.contextOpen = false; event.accepted = true; return; }
                 if (root.promptOpen) { root.promptOpen = false; event.accepted = true; return; }
                 if (root.pathEditOpen) { root.pathEditOpen = false; event.accepted = true; return; }
@@ -785,14 +1002,20 @@ PanelWindow {
                 return;
             }
 
-            if (root.promptOpen || root.pathEditOpen || filterInput.activeFocus)
+            if (root.lightboxPath.length > 0 || root.promptOpen || root.pathEditOpen || filterInput.activeFocus)
                 return;
 
             const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
             const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
             const alt = (event.modifiers & Qt.AltModifier) !== 0;
 
-            if (ctrl && event.key === Qt.Key_L) {
+            if (ctrl && event.key === Qt.Key_Z) {
+                root.undoLast();
+                event.accepted = true;
+            } else if (ctrl && event.key === Qt.Key_D) {
+                root.duplicateSelected();
+                event.accepted = true;
+            } else if (ctrl && event.key === Qt.Key_L) {
                 const p = root.activePane();
                 pathInput.text = p ? p.path : "~";
                 root.pathEditOpen = true;
@@ -864,17 +1087,40 @@ PanelWindow {
                 root.goForward();
                 event.accepted = true;
             } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
-                const ti = root.activeTabIndex;
                 const t = root.currentTab();
                 const p = root.activePane();
                 if (!t || !p || p.filteredEntries.length === 0) return;
-                const delta = event.key === Qt.Key_Down ? 1 : -1;
-                const nextIdx = Math.max(0, Math.min(p.filteredEntries.length - 1, (p.focusedIndex < 0 ? 0 : p.focusedIndex + delta)));
-                const targetEntry = p.filteredEntries[nextIdx];
-                root.handleSelection(ti, t.activePane, String(targetEntry.path || ""), false, shift);
                 const paneRef = t.activePane === 0 ? primaryPaneView : secondaryPaneView;
-                paneRef.ensureVisibleIndex(nextIdx);
-                root.inspectEntry(targetEntry);
+                const isGrid = ShellState.fmViewMode === "grid" && !p.isTrashView && !((p.searchQuery || "").trim().length > 0 && p.recursiveSearch);
+                const step = isGrid ? paneRef.gridColumns : 1;
+                root.moveFocusBy(event.key === Qt.Key_Down ? step : -step, shift);
+                event.accepted = true;
+            } else if (!alt && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+                const t = root.currentTab();
+                const p = root.activePane();
+                if (!t || !p) return;
+                const isGrid = ShellState.fmViewMode === "grid" && !p.isTrashView && !((p.searchQuery || "").trim().length > 0 && p.recursiveSearch);
+                if (isGrid) {
+                    root.moveFocusBy(event.key === Qt.Key_Right ? 1 : -1, shift);
+                } else if (event.key === Qt.Key_Left) {
+                    root.goUp();
+                } else {
+                    const foc = root.focusedEntry();
+                    if (foc && foc.isDir && !p.isTrashView)
+                        root.activateEntry(foc, t.activePane);
+                }
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Home) {
+                root.moveFocusBy(-1000000, shift);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_End) {
+                root.moveFocusBy(1000000, shift);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_PageUp) {
+                root.moveFocusBy(-10, shift);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_PageDown) {
+                root.moveFocusBy(10, shift);
                 event.accepted = true;
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 const foc = root.focusedEntry();
@@ -937,15 +1183,22 @@ PanelWindow {
             clip: true
 
             opacity: root.shown ? 1.0 : 0.0
-            scale: (Theme.reducedMotion || root.shown) ? 1.0 : 0.97
+            scale: (Theme.reducedMotion || root.shown) ? 1.0 : 0.94
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    duration: root.shown ? Theme.animNormal : Theme.animFast
+                    easing.type: root.shown ? Easing.OutCubic : Easing.InCubic
+                }
             }
             Behavior on scale {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    duration: root.shown ? Theme.animNormal : Theme.animFast
+                    easing.type: root.shown ? Theme.m3Springy : Easing.InCubic
+                    easing.overshoot: 1.2
+                }
             }
 
             // Consume clicks inside dialog so scrim doesn't close
@@ -1111,6 +1364,10 @@ PanelWindow {
                                     implicitHeight: 30
                                     radius: Theme.r(qvmBtn.sel ? 10 : 15)
                                     color: qvmBtn.sel ? Theme.m3Primary : (qvmMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                                    scale: qvmMouse.pressed ? 0.94 : 1.0
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                     Text { anchors.centerIn: parent; text: qvmBtn.modelData.icon; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: qvmBtn.sel ? Theme.m3OnPrimary : Theme.m3InkDim }
                                     MouseArea { id: qvmMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmViewMode", qvmBtn.modelData.id) }
                                 }
@@ -1123,6 +1380,10 @@ PanelWindow {
                             implicitHeight: 30
                             radius: Theme.r(ShellState.fmDualPane ? 10 : 15)
                             color: ShellState.fmDualPane ? Theme.m3Primary : (dpMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                            scale: dpMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰤼"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: ShellState.fmDualPane ? Theme.m3OnPrimary : Theme.m3InkDim }
                             MouseArea { id: dpMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmDualPane", !ShellState.fmDualPane) }
                         }
@@ -1133,6 +1394,10 @@ PanelWindow {
                             implicitHeight: 30
                             radius: Theme.r(ShellState.fmPreviewVisible ? 10 : 15)
                             color: ShellState.fmPreviewVisible ? Theme.m3Primary : (pvMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                            scale: pvMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰈙"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: ShellState.fmPreviewVisible ? Theme.m3OnPrimary : Theme.m3InkDim }
                             MouseArea { id: pvMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmPreviewVisible", !ShellState.fmPreviewVisible) }
                         }
@@ -1143,6 +1408,10 @@ PanelWindow {
                             implicitWidth: custLbl.implicitWidth + 18
                             radius: Theme.r(root.customizeOpen ? 10 : 15)
                             color: root.customizeOpen ? Theme.m3Primary : (custMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer)
+                            scale: custMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: custLbl
@@ -1168,6 +1437,9 @@ PanelWindow {
                             implicitHeight: 30
                             radius: Theme.r(15)
                             color: stgMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                            scale: stgMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3InkDim }
                             MouseArea {
                                 id: stgMouse
@@ -1187,6 +1459,9 @@ PanelWindow {
                             implicitHeight: 30
                             radius: Theme.r(15)
                             color: clsWinMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceHigh
+                            scale: clsWinMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: clsWinMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim }
                             MouseArea { id: clsWinMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.closeRequested() }
                         }
@@ -1202,28 +1477,40 @@ PanelWindow {
 
                     // Back / Forward / Up / Refresh
                     Rectangle {
-                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(bkMouse.pressed ? 11 : 17)
                         color: bkMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: 1; border.color: Theme.m3Line
                         opacity: (parent.ap && parent.ap.histIndex > 0) ? 1.0 : 0.45
+                        scale: bkMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰁍"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: bkMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.goBack() }
                     }
 
                     Rectangle {
-                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(fwMouse.pressed ? 11 : 17)
                         color: fwMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: 1; border.color: Theme.m3Line
                         opacity: (parent.ap && parent.ap.histIndex + 1 < parent.ap.history.length) ? 1.0 : 0.45
+                        scale: fwMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰁔"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: fwMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.goForward() }
                     }
 
                     Rectangle {
-                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(upBtnMouse.pressed ? 11 : 17)
                         color: upBtnMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: 1; border.color: Theme.m3Line
                         opacity: (parent.ap && !parent.ap.isTrashView && parent.ap.parent.length > 0) ? 1.0 : 0.45
+                        scale: upBtnMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰁝"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: upBtnMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.goUp() }
                     }
@@ -1449,26 +1736,38 @@ PanelWindow {
 
                     // Action Icons: New Folder | New File | Sort | Hidden | Terminal
                     Rectangle {
-                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(mkdMouse.pressed ? 11 : 17)
                         color: mkdMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: 1; border.color: Theme.m3Line
+                        scale: mkdMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰉖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: mkdMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openPrompt("mkdir", "New Folder Name", "New Folder", null) }
                     }
 
                     Rectangle {
-                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(mkfMouse.pressed ? 11 : 17)
                         color: mkfMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: 1; border.color: Theme.m3Line
+                        scale: mkfMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰈤"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: mkfMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openPrompt("touch", "New File Name", "notes.txt", null) }
                     }
 
                     // Sort Button
                     Rectangle {
-                        implicitHeight: 34; implicitWidth: sortLbl.implicitWidth + 18; radius: Theme.r(17)
+                        implicitHeight: 34; implicitWidth: sortLbl.implicitWidth + 18; radius: Theme.r(srtMouse.pressed ? 11 : 17)
                         color: srtMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: 1; border.color: Theme.m3Line
+                        scale: srtMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: sortLbl
@@ -1505,14 +1804,22 @@ PanelWindow {
                         implicitWidth: 34; implicitHeight: 34; radius: Theme.r(ShellState.fmShowHidden ? 11 : 17)
                         color: ShellState.fmShowHidden ? Theme.m3Primary : (hidMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC)
                         border.width: ShellState.fmShowHidden ? 0 : 1; border.color: Theme.m3Line
+                        scale: hidMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: ShellState.fmShowHidden ? "󰈈" : "󰈉"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: ShellState.fmShowHidden ? Theme.m3OnPrimary : Theme.m3InkDim }
                         MouseArea { id: hidMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmShowHidden", !ShellState.fmShowHidden) }
                     }
 
                     Rectangle {
-                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                        implicitWidth: 34; implicitHeight: 34; radius: Theme.r(trmMouse.pressed ? 11 : 17)
                         color: trmMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: 1; border.color: Theme.m3Line
+                        scale: trmMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰆍"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea {
                             id: trmMouse
@@ -1582,6 +1889,7 @@ PanelWindow {
                                         implicitHeight: 34
                                         radius: Theme.r(17)
                                         color: cur ? Theme.m3SecondaryContainer : (spMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -1630,6 +1938,7 @@ PanelWindow {
                                     implicitHeight: 34
                                     radius: Theme.r(17)
                                     color: cur ? Theme.m3ErrorContainer : (stMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                     RowLayout {
                                         anchors.fill: parent
@@ -1718,6 +2027,7 @@ PanelWindow {
                                         implicitHeight: 26
                                         radius: Theme.r(7)
                                         color: cur ? Theme.withAlpha(fstyle.accent, 0.22) : (bmRowMouse.containsMouse ? Theme.hoverBg : "transparent")
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -1794,6 +2104,7 @@ PanelWindow {
                                         implicitHeight: sbDrive.iconMode ? 28 : 40
                                         radius: Theme.r(8)
                                         color: cur ? Theme.withAlpha(fstyle.accent, 0.20) : (drMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg)
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                         ColumnLayout {
                                             anchors.fill: parent
@@ -1904,6 +2215,7 @@ PanelWindow {
                                 onEntryActivated: entry => root.activateEntry(entry, 0)
                                 onSelectionToggled: (path, ctrl, shift) => root.handleSelection(root.activeTabIndex, 0, path, ctrl, shift)
                                 onNavigatePathRequested: p => root.navigateTo(p, 0)
+                                onSortRequested: field => root.toggleSort(field)
                                 onTrashRestoreRequested: tn => {
                                     backend.trashRestore(tn, (ok, d, err) => {
                                         if (ok) { root.reloadBothActivePanes(false); root.showToast("Restored item", false); }
@@ -1957,6 +2269,7 @@ PanelWindow {
                                 onEntryActivated: entry => root.activateEntry(entry, 1)
                                 onSelectionToggled: (path, ctrl, shift) => root.handleSelection(root.activeTabIndex, 1, path, ctrl, shift)
                                 onNavigatePathRequested: p => root.navigateTo(p, 1)
+                                onSortRequested: field => root.toggleSort(field)
                                 onContextMenuRequested: (entry, gx, gy) => {
                                     root.contextEntry = entry;
                                     root.contextX = Math.max(16, Math.min(keyScope.width - 210, gx));
@@ -2093,6 +2406,11 @@ PanelWindow {
                         onWallpaperApplied: (p, dyn) => {
                             root.showToast(dyn ? "Applied Matugen dynamic theme" : "Applied wallpaper", false);
                         }
+                        onImageZoomRequested: (p, n) => {
+                            root._lastLightboxPath = p;
+                            root.lightboxName = n;
+                            root.lightboxPath = p;
+                        }
                     }
 
                     // INLINE CUSTOMIZE DRAWER
@@ -2188,7 +2506,7 @@ PanelWindow {
                             }
                         }
 
-                        // Toast Status
+                        // Toast Status + Undo Action
                         Text {
                             visible: root.statusToast.length > 0
                             text: root.statusToast
@@ -2198,9 +2516,39 @@ PanelWindow {
                             color: root.isErrorToast ? Theme.error : Theme.success
                         }
 
+                        Rectangle {
+                            visible: root.toastUndoable && root.undoStack.length > 0 && !root.isErrorToast
+                            implicitHeight: 22
+                            implicitWidth: undoLbl.implicitWidth + 14
+                            radius: Theme.r(11)
+                            color: undoBtnMouse.containsMouse ? Theme.m3Primary : Theme.m3SecondaryContainer
+                            scale: undoBtnMouse.pressed ? 0.94 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                id: undoLbl
+                                anchors.centerIn: parent
+                                text: "Undo (Ctrl+Z)"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(9)
+                                font.weight: Font.Bold
+                                color: undoBtnMouse.containsMouse ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
+                            }
+
+                            MouseArea {
+                                id: undoBtnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.undoLast()
+                            }
+                        }
+
                         Text {
                             visible: root.statusToast.length === 0 && !ShellState.fmOpActive
-                            text: "Ctrl+L Path · / Filter · F3 Split · Space Preview · Del Trash"
+                            text: "Ctrl+L Path · / Filter · F3 Split · Ctrl+D Dup · Ctrl+Z Undo · Del Trash"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(9)
                             color: Theme.outline
@@ -2213,7 +2561,10 @@ PanelWindow {
         // Floating Context Menu
         Rectangle {
             id: ctxMenu
-            visible: root.contextOpen
+            opacity: root.contextOpen ? 1.0 : 0.0
+            visible: opacity > 0.01
+            scale: root.contextOpen ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+            transformOrigin: Item.TopLeft
             x: root.contextX
             y: root.contextY
             width: 204
@@ -2223,6 +2574,9 @@ PanelWindow {
             border.width: 1
             border.color: fstyle.borderCol
             z: 20
+
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.contextOpen ? Easing.OutCubic : Easing.InCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.contextOpen ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
 
             readonly property var ce: root.contextEntry
 
@@ -2246,9 +2600,10 @@ PanelWindow {
                             if (String(e.category || "") === "image") items.push({ act: "wallpaper", label: "Set as Wallpaper", icon: "󰸉" });
                             if (String(e.category || "") === "archive") items.push({ act: "extract", label: "Extract Here", icon: "󰗄" });
                             items.push({ act: "copy", label: "Copy (Ctrl+C)", icon: "󰆏" });
+                            items.push({ act: "duplicate", label: "Duplicate (Ctrl+D)", icon: "󰆏" });
                             items.push({ act: "cut", label: "Cut (Ctrl+X)", icon: "󰆐" });
                             items.push({ act: "rename", label: "Rename (F2)", icon: "󰑕" });
-                            items.push({ act: "compress", label: "Compress (.tar.gz)", icon: "󰗄" });
+                            items.push({ act: "compress", label: "Compress...", icon: "󰗄" });
                             items.push({ act: "copypath", label: "Copy Path", icon: "󰌷" });
                             items.push({ act: "trash", label: "Move to Trash", icon: "󰩹" });
                         } else if (!inTrash) {
@@ -2268,6 +2623,8 @@ PanelWindow {
                         implicitHeight: 26
                         radius: Theme.r(6)
                         color: ctxBMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             anchors.fill: parent
@@ -2305,9 +2662,10 @@ PanelWindow {
                                 else if (act === "wallpaper") { Theme.applyWallpaperWithCurrentMode(String(e.path)); root.showToast("Applied wallpaper", false); }
                                 else if (act === "extract" && ap) backend.extractArchive(String(e.path), ap.path, (ok) => { if (ok) { root.reloadBothActivePanes(false); root.showToast("Extracted", false); } });
                                 else if (act === "copy") root.copySelected(false);
+                                else if (act === "duplicate") root.duplicateSelected();
                                 else if (act === "cut") root.copySelected(true);
                                 else if (act === "rename") root.openPrompt("rename", "Rename Item", String(e.name || ""), e);
-                                else if (act === "compress") root.openPrompt("compress", "Archive Name (.tar.gz)", String(e.name || "archive"), root.activeSelectionPaths());
+                                else if (act === "compress") root.openPrompt("compress", "Compress Archive", String(e.name || "archive"), root.activeSelectionPaths());
                                 else if (act === "copypath") { backend.copyText(String(e.path), null); root.showToast("Path copied", false); }
                                 else if (act === "trash") root.trashSelected();
                                 else if (act === "mkdir") root.openPrompt("mkdir", "New Folder Name", "New Folder", null);
@@ -2323,10 +2681,13 @@ PanelWindow {
 
         // Inline Modal Prompt (Mkdir / Touch / Rename / Compress / Delete Confirm)
         Rectangle {
-            visible: root.promptOpen
+            opacity: root.promptOpen ? 1.0 : 0.0
+            visible: opacity > 0.01
             anchors.fill: parent
             color: Qt.rgba(0, 0, 0, 0.45)
             z: 30
+
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.promptOpen ? Easing.OutCubic : Easing.InCubic } }
 
             MouseArea { anchors.fill: parent; onClicked: root.promptOpen = false }
 
@@ -2338,6 +2699,11 @@ PanelWindow {
                 color: Theme.isSimple ? Theme.surface : Theme.notchBg
                 border.width: 1
                 border.color: fstyle.accent
+                scale: root.promptOpen ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: root.promptOpen ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
+
+                MouseArea { anchors.fill: parent }
 
                 ColumnLayout {
                     id: prCol
@@ -2381,22 +2747,219 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        visible: root.promptKind === "compress"
+                        spacing: 6
+
+                        Text {
+                            text: "Format"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            font.weight: Font.Bold
+                            color: Theme.fgSurfaceVariant
+                        }
+
+                        Repeater {
+                            model: [
+                                { id: "tar.gz", label: ".tar.gz" },
+                                { id: "zip",    label: ".zip" }
+                            ]
+
+                            delegate: Rectangle {
+                                id: fmtChip
+                                required property var modelData
+                                readonly property bool sel: root.compressFormat === fmtChip.modelData.id
+                                Layout.fillWidth: true
+                                implicitHeight: 26
+                                radius: Theme.r(fmtChip.sel ? 8 : 13)
+                                color: fmtChip.sel ? fstyle.accent : (fmtMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
+                                border.width: fmtChip.sel ? Theme.activeControlBorderWidth : 0
+                                border.color: fstyle.accent
+                                scale: fmtMouse.pressed ? 0.95 : 1.0
+
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: fmtChip.modelData.label
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: fmtChip.sel ? Font.Bold : Font.Medium
+                                    color: fmtChip.sel ? Theme.contrastInk(fstyle.accent) : Theme.fgSurface
+                                }
+
+                                MouseArea {
+                                    id: fmtMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.compressFormat = fmtChip.modelData.id
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
                         spacing: 8
                         Item { Layout.fillWidth: true }
 
                         Rectangle {
                             implicitHeight: 28; implicitWidth: 74; radius: Theme.r(8)
-                            color: Theme.subCardBg; border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
+                            color: prCancelMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
+                            border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
+                            scale: prCancelMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.promptOpen = false }
+                            MouseArea { id: prCancelMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.promptOpen = false }
                         }
 
                         Rectangle {
                             implicitHeight: 28; implicitWidth: 86; radius: Theme.r(8)
                             readonly property bool danger: root.promptKind === "delete" || root.promptKind === "empty_trash"
                             color: danger ? Theme.error : fstyle.accent
+                            scale: prApplyMouse.pressed ? 0.95 : 1.0
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: parent.danger ? "Confirm" : "Apply"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: parent.danger ? Theme.fgError : fstyle.onAccent }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.submitPrompt() }
+                            MouseArea { id: prApplyMouse; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.submitPrompt() }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Click-to-Zoom Image Lightbox Overlay
+        Rectangle {
+            id: lightboxOverlay
+            opacity: root.lightboxPath.length > 0 ? 1.0 : 0.0
+            visible: opacity > 0.01
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.76)
+            z: 40
+
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: root.lightboxPath.length > 0 ? Easing.OutCubic : Easing.InCubic } }
+
+            MouseArea { anchors.fill: parent; onClicked: root.lightboxPath = "" }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 72, 980)
+                height: Math.min(parent.height - 72, 660)
+                radius: Theme.r(24)
+                color: Theme.m3PanelBg
+                border.width: 1
+                border.color: Theme.m3Line
+                clip: true
+                scale: root.lightboxPath.length > 0 ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: root.lightboxPath.length > 0 ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
+
+                MouseArea { anchors.fill: parent }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideMiddle
+                            text: root.lightboxName.length > 0 ? root.lightboxName : root.baseName(root._lastLightboxPath)
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(13)
+                            font.weight: Font.Bold
+                            color: Theme.m3Ink
+                        }
+
+                        Rectangle {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            radius: Theme.r(lbWinClsMouse.pressed ? 9 : 15)
+                            color: lbWinClsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
+                            scale: lbWinClsMouse.pressed ? 0.92 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰅖"
+                                font.family: Theme.iconFont
+                                font.pixelSize: Theme.fs(12)
+                                color: lbWinClsMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
+                            }
+
+                            MouseArea {
+                                id: lbWinClsMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.lightboxPath = ""
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Theme.r(16)
+                        color: Theme.m3SurfaceLowest
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            asynchronous: true
+                            cache: false
+                            fillMode: Image.PreserveAspectFit
+                            source: root._lastLightboxPath.length > 0 ? fstyle.fileUrl(root._lastLightboxPath) : ""
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        M3Btn {
+                            text: "Set Wallpaper"
+                            icon: "󰸉"
+                            primary: true
+                            compact: true
+                            onClicked: {
+                                const p = root.lightboxPath.length > 0 ? root.lightboxPath : root._lastLightboxPath;
+                                if (p.length > 0) {
+                                    Theme.applyWallpaperWithCurrentMode(p);
+                                    root.showToast("Applied wallpaper", false);
+                                }
+                            }
+                        }
+
+                        M3Btn {
+                            text: "Open"
+                            icon: "󰏌"
+                            variant: "tonal"
+                            compact: true
+                            onClicked: {
+                                const p = root.lightboxPath.length > 0 ? root.lightboxPath : root._lastLightboxPath;
+                                if (p.length > 0)
+                                    backend.openPath(p, null);
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        M3Btn {
+                            text: "Close"
+                            variant: "outlined"
+                            compact: true
+                            onClicked: root.lightboxPath = ""
                         }
                     }
                 }

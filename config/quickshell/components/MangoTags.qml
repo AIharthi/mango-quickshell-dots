@@ -43,8 +43,12 @@ Rectangle {
             Rectangle {
                 implicitHeight: 24
                 implicitWidth: layoutLabel.implicitWidth + 16
-                radius: Theme.r(12)
+                radius: Theme.r(layoutArea.pressed ? 8 : 12)
                 color: layoutArea.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                scale: layoutArea.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: layoutLabel
@@ -114,13 +118,16 @@ Rectangle {
 
                     Column {
                         anchors.centerIn: parent
+                        width: Math.max(16, parent.width - 8)
                         spacing: 1
+
+                        readonly property string customLabel: ShellState.workspaceNameFor(tagBtn.modelData.index)
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: tagBtn.modelData.index
                             font.family: Theme.monoFont
-                            font.pixelSize: Theme.fs(13)
+                            font.pixelSize: Theme.fs(parent.customLabel.length > 0 ? 11 : 13)
                             font.weight: Font.Bold
                             color: {
                                 if (tagBtn.isUrgent) return Theme.m3OnErrorContainer;
@@ -129,8 +136,25 @@ Rectangle {
                             }
                         }
 
+                        Text {
+                            visible: parent.customLabel.length > 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: parent.customLabel
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(8)
+                            font.weight: Font.Medium
+                            color: {
+                                if (tagBtn.isUrgent) return Theme.m3OnErrorContainer;
+                                if (tagBtn.isActive) return Theme.m3OnPrimary;
+                                return tagBtn.isOccupied ? Theme.m3OnSecondaryContainer : Theme.m3InkDim;
+                            }
+                        }
+
                         Rectangle {
-                            visible: tagBtn.isOccupied && !tagBtn.isActive
+                            visible: tagBtn.isOccupied && !tagBtn.isActive && parent.customLabel.length === 0
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 12
                             height: 3

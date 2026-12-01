@@ -13,6 +13,8 @@ PanelWindow {
 
     property bool isOpen: false
     property bool _entered: false
+    property bool _closing: false
+    property bool _needsDefaultPick: false
     readonly property bool shown: root.isOpen && root._entered
     property string query: ""
     property int selectedIndex: 0
@@ -26,8 +28,18 @@ PanelWindow {
 
     signal closeRequested()
 
-    visible: root.isOpen
+    visible: root.isOpen || root._closing
     color: "transparent"
+
+    Timer {
+        id: hideWinTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen)
+                root._closing = false;
+        }
+    }
 
     anchors {
         top: true
@@ -98,6 +110,9 @@ PanelWindow {
 
     onIsOpenChanged: {
         if (isOpen) {
+            hideWinTimer.stop();
+            root._closing = false;
+            root._needsDefaultPick = true;
             searchInput.text = "";
             root.query = "";
             root.selectedIndex = 0;
@@ -106,6 +121,13 @@ PanelWindow {
             root.sessionsError = "";
             refresh();
             focusTimer.restart();
+        } else {
+            if (!Theme.reducedMotion) {
+                root._closing = true;
+                hideWinTimer.restart();
+            } else {
+                root._closing = false;
+            }
         }
     }
 
@@ -212,11 +234,17 @@ PanelWindow {
     }
 
     onFilteredClientsChanged: {
-        if (root.selectedIndex >= filteredClients.length)
+        if (root._needsDefaultPick && root.query.trim().length === 0 && filteredClients.length > 0) {
+            root.selectedIndex = filteredClients.length > 1 ? 1 : 0;
+            root._needsDefaultPick = false;
+            winList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+        } else if (root.selectedIndex >= filteredClients.length) {
             root.selectedIndex = Math.max(0, filteredClients.length - 1);
+        }
     }
 
     function moveSelection(delta: int): void {
+        root._needsDefaultPick = false;
         const cnt = root.filteredClients.length;
         if (cnt === 0)
             return;
@@ -242,6 +270,19 @@ PanelWindow {
         root.closeRequested();
     }
 
+    function toggleClientState(c: var, action: string): void {
+        if (!c)
+            return;
+        const cid = parseInt(c.id, 10);
+        if (isNaN(cid) || cid <= 0)
+            return;
+        Quickshell.execDetached([
+            "sh", "-c",
+            "mmsg dispatch focusid," + cid + " >/dev/null 2>&1; mmsg dispatch " + action + " >/dev/null 2>&1"
+        ]);
+        refreshDelay.restart();
+    }
+
     function closeClient(c: var): void {
         if (!c)
             return;
@@ -260,7 +301,7 @@ PanelWindow {
 
         Behavior on opacity {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animFast; easing.type: root.isOpen ? Easing.OutCubic : Easing.InCubic }
         }
 
         MouseArea {
@@ -274,10 +315,10 @@ PanelWindow {
         id: dialog
         anchors.centerIn: parent
         width: Math.min(720, Math.max(400, root.width - 64))
-        height: Math.min(560, Math.max(280, 224 + Math.max(1, root.filteredClients.length) * 60))
+        height: Math.min(580, Math.max(300, 248 + Math.max(1, root.filteredClients.length) * 60))
         Behavior on height {
-            enabled: !Theme.reducedMotion && !Theme.isSimple
-            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
         radius: Theme.r(30)
         color: Theme.m3PanelBg
@@ -290,11 +331,11 @@ PanelWindow {
 
         Behavior on opacity {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: root.isOpen ? Theme.animNormal : Theme.animFast; easing.type: root.isOpen ? Easing.OutCubic : Easing.InCubic }
         }
         Behavior on scale {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: root.isOpen ? Theme.animNormal : Theme.animFast; easing.type: root.isOpen ? Theme.m3Springy : Easing.InCubic }
         }
 
         MouseArea {
@@ -360,9 +401,12 @@ PanelWindow {
                 Rectangle {
                     implicitWidth: 36
                     implicitHeight: 36
-                    radius: Theme.r(18)
+                    radius: Theme.r(clsBtnMouse.pressed ? 11 : 18)
+                    scale: clsBtnMouse.pressed ? 0.92 : 1.0
                     color: clsBtnMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -389,8 +433,9 @@ PanelWindow {
                 radius: Theme.r(24)
                 color: searchInput.activeFocus ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                 border.width: 1
-                border.color: Theme.m3Line
-                Behavior on color { ColorAnimation { duration: 150 } }
+                border.color: searchInput.activeFocus ? Theme.m3Primary : Theme.m3Line
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -506,10 +551,14 @@ PanelWindow {
                         Rectangle {
                             implicitHeight: 28
                             implicitWidth: saveWsTxt.implicitWidth + 18
-                            radius: Theme.r(14)
+                            radius: Theme.r(saveWsMouse.pressed ? 9 : 14)
+                            scale: saveWsMouse.pressed ? 0.93 : 1.0
                             color: root.saveSessionOpen
                                 ? Theme.m3Primary
                                 : (saveWsMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer)
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: saveWsTxt
@@ -540,72 +589,87 @@ PanelWindow {
                         }
                     }
 
-                    RowLayout {
-                        visible: root.saveSessionOpen
+                    Item {
                         Layout.fillWidth: true
-                        spacing: 8
+                        Layout.preferredHeight: root.saveSessionOpen ? 36 : 0
+                        opacity: root.saveSessionOpen ? 1.0 : 0.0
+                        visible: opacity > 0.01
+                        clip: true
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 34
-                            radius: Theme.r(17)
-                            color: Theme.m3SurfaceHigh
-                            border.width: sessionNameInput.activeFocus ? 1 : 0
-                            border.color: Theme.m3Primary
+                        Behavior on Layout.preferredHeight { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
-                                anchors.leftMargin: 12
-                                visible: sessionNameInput.text.length === 0
-                                text: "Session name, e.g. Dev"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fs(10)
-                                color: Theme.m3InkDim
-                            }
+                        RowLayout {
+                            anchors.fill: parent
+                            spacing: 8
 
-                            TextInput {
-                                id: sessionNameInput
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                verticalAlignment: TextInput.AlignVCenter
-                                color: Theme.m3Ink
-                                selectionColor: Theme.m3Primary
-                                selectedTextColor: Theme.m3OnPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fs(10)
-                                clip: true
-                                Keys.onReturnPressed: root.saveCurrentSession()
-                                Keys.onEnterPressed: root.saveCurrentSession()
-                                Keys.onEscapePressed: {
-                                    root.saveSessionOpen = false;
-                                    searchInput.forceActiveFocus();
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                radius: Theme.r(17)
+                                color: Theme.m3SurfaceHigh
+                                border.width: sessionNameInput.activeFocus ? 1 : 0
+                                border.color: Theme.m3Primary
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    visible: sessionNameInput.text.length === 0
+                                    text: "Session name, e.g. Dev"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(10)
+                                    color: Theme.m3InkDim
+                                }
+
+                                TextInput {
+                                    id: sessionNameInput
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    color: Theme.m3Ink
+                                    selectionColor: Theme.m3Primary
+                                    selectedTextColor: Theme.m3OnPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(10)
+                                    clip: true
+                                    Keys.onReturnPressed: root.saveCurrentSession()
+                                    Keys.onEnterPressed: root.saveCurrentSession()
+                                    Keys.onEscapePressed: {
+                                        root.saveSessionOpen = false;
+                                        searchInput.forceActiveFocus();
+                                    }
                                 }
                             }
-                        }
 
-                        Rectangle {
-                            implicitHeight: 34
-                            implicitWidth: commitWsTxt.implicitWidth + 20
-                            radius: Theme.r(17)
-                            color: Theme.m3Primary
+                            Rectangle {
+                                implicitHeight: 34
+                                implicitWidth: commitWsTxt.implicitWidth + 20
+                                radius: Theme.r(commitWsMouse.pressed ? 11 : 17)
+                                scale: commitWsMouse.pressed ? 0.94 : 1.0
+                                color: commitWsMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-                            Text {
-                                id: commitWsTxt
-                                anchors.centerIn: parent
-                                text: "Save"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fs(10)
-                                font.weight: Font.Bold
-                                color: Theme.m3OnPrimary
-                            }
+                                Text {
+                                    id: commitWsTxt
+                                    anchors.centerIn: parent
+                                    text: "Save"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: Font.Bold
+                                    color: Theme.m3OnPrimary
+                                }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.saveCurrentSession()
+                                MouseArea {
+                                    id: commitWsMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.saveCurrentSession()
+                                }
                             }
                         }
                     }
@@ -630,8 +694,12 @@ PanelWindow {
                                     required property var modelData
                                     implicitHeight: 30
                                     implicitWidth: wsPillInner.implicitWidth + 18
-                                    radius: Theme.r(15)
+                                    radius: Theme.r(wsOpenMouse.pressed ? 10 : 15)
+                                    scale: wsOpenMouse.pressed ? 0.95 : 1.0
                                     color: wsOpenMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                     RowLayout {
                                         id: wsPillInner
@@ -650,7 +718,10 @@ PanelWindow {
                                             implicitWidth: 18
                                             implicitHeight: 18
                                             radius: Theme.r(9)
+                                            scale: wsDelMouse.pressed ? 0.88 : 1.0
                                             color: wsDelMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                             Text {
                                                 anchors.centerIn: parent
@@ -703,6 +774,18 @@ PanelWindow {
                     clip: true
                     model: root.filteredClients
 
+                    remove: Transition {
+                        enabled: !Theme.reducedMotion
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; to: 0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; to: 0.94; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                        }
+                    }
+                    displaced: Transition {
+                        enabled: !Theme.reducedMotion
+                        NumberAnimation { property: "y"; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                    }
+
                     delegate: Rectangle {
                         id: winRow
                         required property var modelData
@@ -716,11 +799,14 @@ PanelWindow {
 
                         width: winList.width
                         height: 54
-                        radius: Theme.r(20)
+                        radius: Theme.r(rowMouse.pressed ? 14 : 20)
+                        scale: rowMouse.pressed ? 0.985 : 1.0
                         color: winRow.isSelected
                             ? Theme.m3PrimaryContainer
                             : (rowMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         MouseArea {
                             id: rowMouse
@@ -735,7 +821,7 @@ PanelWindow {
                             anchors.fill: parent
                             anchors.leftMargin: 12
                             anchors.rightMargin: 12
-                            spacing: 12
+                            spacing: 8
 
                             Rectangle {
                                 implicitWidth: 34
@@ -822,11 +908,75 @@ PanelWindow {
                                 }
                             }
 
+                            // Inline Float Toggle
                             Rectangle {
                                 implicitWidth: 28
                                 implicitHeight: 28
-                                radius: Theme.r(14)
+                                radius: Theme.r(floatMouse.pressed ? 9 : 14)
+                                scale: floatMouse.pressed ? 0.90 : 1.0
+                                color: winRow.modelData.is_floating
+                                    ? Theme.m3Primary
+                                    : (floatMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰒄"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: Theme.fs(11)
+                                    color: winRow.modelData.is_floating ? Theme.m3OnPrimary : Theme.m3InkDim
+                                }
+
+                                MouseArea {
+                                    id: floatMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleClientState(winRow.modelData, "togglefloating")
+                                }
+                            }
+
+                            // Inline Fullscreen Toggle
+                            Rectangle {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Theme.r(fullMouse.pressed ? 9 : 14)
+                                scale: fullMouse.pressed ? 0.90 : 1.0
+                                color: winRow.modelData.is_fullscreen
+                                    ? Theme.m3Primary
+                                    : (fullMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰊓"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: Theme.fs(11)
+                                    color: winRow.modelData.is_fullscreen ? Theme.m3OnPrimary : Theme.m3InkDim
+                                }
+
+                                MouseArea {
+                                    id: fullMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleClientState(winRow.modelData, "togglefullscreen")
+                                }
+                            }
+
+                            Rectangle {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Theme.r(killMouse.pressed ? 9 : 14)
+                                scale: killMouse.pressed ? 0.90 : 1.0
                                 color: killMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceHigh
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -854,6 +1004,28 @@ PanelWindow {
                     text: "No open windows found"
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(12)
+                    color: Theme.m3InkDim
+                }
+            }
+
+            // Compact Footer Hints
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Text {
+                    text: "Enter Focus  ·  Tab Next  ·  Del Close  ·  Esc Exit"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    color: Theme.m3InkDim
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Text {
+                    text: root.filteredClients.length + (root.filteredClients.length === 1 ? " window" : " windows")
+                    font.family: Theme.monoFont
+                    font.pixelSize: Theme.fs(10)
                     color: Theme.m3InkDim
                 }
             }

@@ -15,6 +15,7 @@ Item {
     property var player: null
 
     signal openSettingsRequested(string page)
+    signal openMonitorRequested()
     signal controlInteractionChanged(bool interacting)
 
     // --- Shared Live MangoWC Tag State (via MangoState) ---
@@ -592,16 +593,28 @@ Item {
                 Layout.maximumHeight: 46
             }
 
-            // M3 Wavy Activity Rings Telemetry Platter
+            // M3 Wavy Activity Rings Telemetry Platter (clickable -> Monitor settings)
             Rectangle {
+                id: cupertinoRingsCard
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 118
                 radius: Theme.r(26)
-                color: Theme.m3SurfaceC
+                color: cupertinoRingsMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                 border.width: 1
                 border.color: Theme.m3Line
                 clip: true
+                scale: cupertinoRingsMouse.pressed ? 0.985 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                MouseArea {
+                    id: cupertinoRingsMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openMonitorRequested()
+                }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1207,6 +1220,7 @@ Item {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 active: root.active && root.layoutMode === "cockpit"
+                onOpenMonitorRequested: root.openMonitorRequested()
             }
 
             QuickControls {

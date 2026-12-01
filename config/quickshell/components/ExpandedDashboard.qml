@@ -20,6 +20,7 @@ ColumnLayout {
     signal togglePinRequested()
     signal togglePowerMenuRequested()
     signal openSettingsRequested(string page)
+    signal openMonitorRequested()
     signal openFilesRequested(string path)
     signal openKeybindsRequested()
     signal openCaptureHubRequested()
@@ -30,7 +31,7 @@ ColumnLayout {
 
     Behavior on opacity {
         enabled: !Theme.reducedMotion
-        NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
     }
 
     spacing: 10
@@ -109,14 +110,23 @@ ColumnLayout {
 
                         implicitHeight: 28
                         implicitWidth: tabContent.implicitWidth + 14
-                        radius: Theme.r(14)
+                        radius: Theme.r(tabArea.pressed ? 10 : 14)
+                        scale: tabArea.pressed ? 0.94 : 1.0
                         color: tabBtn.isCurrent
                             ? Theme.m3Primary
                             : (tabArea.containsMouse ? Theme.m3SurfaceHigh : "transparent")
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+                        }
+                        Behavior on radius {
+                            enabled: !Theme.reducedMotion
+                            NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy }
+                        }
+                        Behavior on scale {
+                            enabled: !Theme.reducedMotion
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         RowLayout {
@@ -180,7 +190,8 @@ ColumnLayout {
                 visible: root.activeTab === "overview"
                 scale: hubSwitchMouse.pressed ? 0.92 : 1.0
 
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 readonly property var curHubObj: {
                     const arr = ShellState.availableHubStyles;
@@ -197,6 +208,7 @@ ColumnLayout {
                     font.family: Theme.iconFont
                     font.pixelSize: 13
                     color: hubSwitchMouse.containsMouse ? Theme.m3Primary : Theme.m3Ink
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 }
 
                 MouseArea {
@@ -224,7 +236,8 @@ ColumnLayout {
                 border.color: Theme.m3Line
                 scale: storeArea.pressed ? 0.92 : 1.0
 
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -253,6 +266,9 @@ ColumnLayout {
                 implicitHeight: 30
                 radius: Theme.r(15)
                 color: dndHeaderArea.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                scale: dndHeaderArea.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -277,6 +293,9 @@ ColumnLayout {
                 implicitHeight: 30
                 radius: Theme.r(15)
                 color: awakeHeaderArea.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                scale: awakeHeaderArea.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -451,26 +470,26 @@ ColumnLayout {
 
     // --- Collapsible Animated Power Action Strip ---
     Item {
+        id: powerStrip
         Layout.fillWidth: true
         Layout.fillHeight: false
-        Layout.preferredHeight: root.powerMenuOpen ? 36 : 0
-        Layout.maximumHeight: root.powerMenuOpen ? 36 : 0
+        Layout.preferredHeight: root.powerMenuOpen ? 40 : 0
         opacity: root.powerMenuOpen ? 1.0 : 0.0
         visible: opacity > 0.01
         clip: true
 
         Behavior on Layout.preferredHeight {
-            enabled: !Theme.isSimple
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on opacity {
-            enabled: !Theme.isSimple
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
 
         Loader {
             anchors.fill: parent
-            active: root.powerMenuOpen
+            active: root.powerMenuOpen || powerStrip.opacity > 0.01
             source: "PowerMenu.qml"
             onLoaded: {
                 if (item)
@@ -518,9 +537,14 @@ ColumnLayout {
             opacity: root.activeTab === "overview" ? 1.0 : 0.0
             source: "OverviewHub.qml"
 
+            transform: Translate {
+                y: (root.activeTab === "overview" || Theme.reducedMotion) ? 0 : 8
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            }
+
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
 
             onLoaded: {
@@ -530,6 +554,7 @@ ColumnLayout {
                 item.screenName = Qt.binding(() => root.screenName);
                 item.player = Qt.binding(() => root.player);
                 item.openSettingsRequested.connect(page => root.openSettingsRequested(page));
+                item.openMonitorRequested.connect(() => root.openMonitorRequested());
                 item.controlInteractionChanged.connect(interacting => root.controlInteractionChanged(interacting));
             }
         }
@@ -543,9 +568,14 @@ ColumnLayout {
             opacity: root.activeTab === "files" ? 1.0 : 0.0
             source: "../files/QuickFilesTab.qml"
 
+            transform: Translate {
+                y: (root.activeTab === "files" || Theme.reducedMotion) ? 0 : 8
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            }
+
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
 
             onLoaded: {
@@ -569,9 +599,14 @@ ColumnLayout {
             opacity: root.activeTab === "themes" ? 1.0 : 0.0
             source: "ThemeSwitcher.qml"
 
+            transform: Translate {
+                y: (root.activeTab === "themes" || Theme.reducedMotion) ? 0 : 8
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            }
+
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
 
             onLoaded: {
@@ -591,9 +626,14 @@ ColumnLayout {
             opacity: root.activeTab === "launcher" ? 1.0 : 0.0
             source: "AppLauncher.qml"
 
+            transform: Translate {
+                y: (root.activeTab === "launcher" || Theme.reducedMotion) ? 0 : 8
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            }
+
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
 
             onLoaded: {
@@ -620,9 +660,14 @@ ColumnLayout {
             opacity: root.activeTab === "notifications" ? 1.0 : 0.0
             source: "NotificationsTab.qml"
 
+            transform: Translate {
+                y: (root.activeTab === "notifications" || Theme.reducedMotion) ? 0 : 8
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            }
+
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
 
             onLoaded: {

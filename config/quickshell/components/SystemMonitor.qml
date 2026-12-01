@@ -10,6 +10,8 @@ Rectangle {
 
     property bool active: false
 
+    signal openMonitorRequested()
+
     readonly property real cpuPercent: SystemTelemetry.cpuPercent
     readonly property var cpuHistory: SystemTelemetry.cpuHistory
     readonly property real ramPercent: SystemTelemetry.memPercent
@@ -85,7 +87,7 @@ Rectangle {
             }
         }
 
-        // DarkShadowShell Overview M3Blob Resource Trio (pentagon CPU, cookie RAM, circle Disk/Temp)
+        // DarkShadowShell Overview M3Blob Resource Trio + M3WavyArc Progress Rings (clickable -> Settings Monitor)
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -97,6 +99,7 @@ Rectangle {
                         shape: "pentagon",
                         label: "CPU",
                         val: Math.round(root.cpuPercent) + "%",
+                        ratio: Math.max(0.0, Math.min(1.0, root.cpuPercent / 100.0)),
                         sub: root.cpuTempC > 0 ? (root.cpuTempC + "°C") : ("Load " + root.loadAvgLabel),
                         hot: root.cpuPercent > 85
                     },
@@ -104,6 +107,7 @@ Rectangle {
                         shape: "cookie",
                         label: "RAM",
                         val: Math.round(root.ramPercent) + "%",
+                        ratio: Math.max(0.0, Math.min(1.0, root.ramPercent / 100.0)),
                         sub: root.ramUsedGb.toFixed(1) + "/" + root.ramTotalGb.toFixed(0) + "G",
                         hot: root.ramPercent > 85
                     },
@@ -111,6 +115,7 @@ Rectangle {
                         shape: DeviceCaps.hasBattery ? "flower" : "circle",
                         label: DeviceCaps.hasBattery ? "Battery" : "Disk",
                         val: DeviceCaps.hasBattery ? (DeviceCaps.batteryPercent + "%") : (Math.round(root.diskPercent) + "%"),
+                        ratio: Math.max(0.0, Math.min(1.0, (DeviceCaps.hasBattery ? DeviceCaps.batteryPercent : root.diskPercent) / 100.0)),
                         sub: DeviceCaps.hasBattery ? DeviceCaps.batteryStatus : root.diskUsedLabel,
                         hot: DeviceCaps.hasBattery ? DeviceCaps.batteryLow : (root.diskPercent > 90)
                     }
@@ -122,9 +127,14 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredWidth: 1
-                    implicitHeight: 94
-                    radius: Theme.r(20)
-                    color: Theme.m3SurfaceHigh
+                    implicitHeight: 98
+                    radius: Theme.r(metricMouse.pressed ? 14 : 20)
+                    color: metricMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                    scale: metricMouse.pressed ? 0.96 : 1.0
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -132,20 +142,33 @@ Rectangle {
 
                         Item {
                             Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: 54
-                            implicitHeight: 54
+                            implicitWidth: 58
+                            implicitHeight: 58
+
+                            M3WavyArc {
+                                anchors.fill: parent
+                                value: metricTile.modelData.ratio
+                                moving: root.active
+                                wavy: ShellState.m3WavyProgress && !Theme.isSimple
+                                thick: 2.5
+                                color: metricTile.modelData.hot ? Theme.m3Error : Theme.m3Primary
+                                track: Theme.m3Track
+                            }
 
                             M3Blob {
-                                anchors.fill: parent
+                                anchors.centerIn: parent
+                                width: 42
+                                height: 42
                                 kind: metricTile.modelData.shape
                                 color: metricTile.modelData.hot ? Theme.m3ErrorContainer : Theme.m3PrimaryContainer
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
                             }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: metricTile.modelData.val
                                 font.family: Theme.monoFont
-                                font.pixelSize: Theme.fs(12)
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                                 color: metricTile.modelData.hot ? Theme.m3OnErrorContainer : Theme.m3OnPrimaryContainer
                             }
@@ -159,11 +182,19 @@ Rectangle {
                             color: Theme.m3InkDim
                         }
                     }
+
+                    MouseArea {
+                        id: metricMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openMonitorRequested()
+                    }
                 }
             }
         }
 
-        // Live CPU Sparkline
+        // Live CPU Sparkline (smooth quadratic Bezier curve)
         Canvas {
             id: cpuSpark
             Layout.fillWidth: true
@@ -185,12 +216,20 @@ Rectangle {
                 const padY = 2;
                 const usableH = height - padY * 2;
                 const stepX = width / Math.max(1, pts.length - 1);
+                const getX = idx => idx * stepX;
+                const getY = idx => height - padY - (Math.max(0, Math.min(100, pts[idx])) / 100.0) * usableH;
 
                 ctx.beginPath();
-                for (let i = 0; i < pts.length; i++) {
-                    const x = i * stepX;
-                    const y = height - padY - (Math.max(0, Math.min(100, pts[i])) / 100.0) * usableH;
-                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                ctx.moveTo(getX(0), getY(0));
+                if (pts.length === 2) {
+                    ctx.lineTo(getX(1), getY(1));
+                } else {
+                    for (let i = 1; i < pts.length - 1; i++) {
+                        const xc = (getX(i) + getX(i + 1)) * 0.5;
+                        const yc = (getY(i) + getY(i + 1)) * 0.5;
+                        ctx.quadraticCurveTo(getX(i), getY(i), xc, yc);
+                    }
+                    ctx.lineTo(getX(pts.length - 1), getY(pts.length - 1));
                 }
                 ctx.strokeStyle = strokeCol;
                 ctx.lineWidth = 2.0;

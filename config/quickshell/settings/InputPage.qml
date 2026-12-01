@@ -548,11 +548,11 @@ ColumnLayout {
                         scale: layMouse.pressed ? 0.95 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -616,11 +616,11 @@ ColumnLayout {
                     scale: applyLayMouse.pressed ? 0.95 : 1.0
 
                     Behavior on color {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                     }
 
@@ -680,11 +680,11 @@ ColumnLayout {
                         scale: optMouse.pressed ? 0.95 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -740,11 +740,11 @@ ColumnLayout {
                         scale: rateMouse.pressed ? 0.95 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -800,11 +800,11 @@ ColumnLayout {
                         scale: delayMouse.pressed ? 0.95 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -1000,11 +1000,11 @@ ColumnLayout {
                         scale: mProfMouse.pressed ? 0.96 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -1187,11 +1187,11 @@ ColumnLayout {
                         scale: tpProfMouse.pressed ? 0.96 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 

@@ -22,6 +22,7 @@ ColumnLayout {
     property string snippetsError: ""
     property bool composerOpen: false
     property bool _composerClipboardMode: false
+    property var calcHistory: []
 
     property var hiddenConfig: ({
         hiddenIds: [
@@ -497,6 +498,34 @@ ColumnLayout {
         return picked;
     }
 
+    readonly property string webSearchQuery: {
+        if (root.effectiveMode !== "apps")
+            return "";
+        const m = /^\?\s+(.+)$/.exec(root.cleanQuery);
+        return m ? m[1].trim() : "";
+    }
+
+    function launchWebSearch(q: string): void {
+        const clean = String(q || "").trim();
+        if (clean.length === 0)
+            return;
+        Quickshell.execDetached([
+            Quickshell.shellPath("scripts/launch-app.sh"),
+            "browser",
+            "https://duckduckgo.com/?q=" + encodeURIComponent(clean)
+        ]);
+        root.closeRequested();
+    }
+
+    function recordCalcHistory(exprText: string, valText: string): void {
+        const e = String(exprText || "").trim();
+        const r = String(valText || "").trim();
+        if (e.length === 0 || r.length === 0)
+            return;
+        const filtered = (root.calcHistory || []).filter(it => !(it.expr === e && it.result === r));
+        root.calcHistory = [{ expr: e, result: r }].concat(filtered).slice(0, 8);
+    }
+
     readonly property bool inAppGrid: root.effectiveMode === "apps" && root.cleanQuery.length === 0
 
     readonly property var filteredApps: {
@@ -510,6 +539,8 @@ ColumnLayout {
                 plain.push(list[k].entry);
             return plain;
         }
+        if (root.webSearchQuery.length > 0)
+            return [];
 
         const scored = [];
         for (let i = 0; i < list.length; i++) {
@@ -519,8 +550,11 @@ ColumnLayout {
             const commentScore = fuzzyScore(item.commentL, q);
             const kwScore = fuzzyScore(item.kwL, q);
             const best = Math.max(nameScore, genericScore, commentScore, kwScore);
-            if (best > 0)
-                scored.push({ entry: item.entry, score: best });
+            if (best > 0) {
+                const rank = ShellState.recentAppRank(item.entry.id || item.entry.name || "");
+                const recencyBoost = rank < 16 ? (16 - rank) * 25 : 0;
+                scored.push({ entry: item.entry, score: best + recencyBoost });
+            }
         }
 
         scored.sort((a, b) => {
@@ -543,7 +577,10 @@ ColumnLayout {
         const items = root.clipboardItems || [];
         if (q.length === 0)
             return items;
-        return items.filter(it => String(it.text || "").toLowerCase().indexOf(q) !== -1);
+        return items.filter(it => {
+            const hay = (String(it.text || "") + " " + String(it.preview || "") + " " + String(it.kind || "")).toLowerCase();
+            return hay.indexOf(q) !== -1;
+        });
     }
 
     // --- Snippets Model ---
@@ -812,6 +849,13 @@ ColumnLayout {
                 if (tk.v === "pi") return Math.PI;
                 if (tk.v === "e") return Math.E;
                 if (tk.v === "tau") return Math.PI * 2.0;
+                if (tk.v === "ans") {
+                    if (root.calcHistory && root.calcHistory.length > 0) {
+                        const av = parseFloat(root.calcHistory[0].result);
+                        return isNaN(av) ? NaN : av;
+                    }
+                    return 0;
+                }
                 return NaN;
             }
             if (tk.t === "(") {
@@ -953,7 +997,16 @@ ColumnLayout {
     readonly property var calcResults: {
         if (root.effectiveMode !== "calc")
             return [];
-        return evalExpression(root.cleanQuery);
+        if (root.cleanQuery.length > 0)
+            return evalExpression(root.cleanQuery);
+        return (root.calcHistory || []).map(h => ({
+            title: h.result,
+            sub: h.expr + " · History (Enter to copy, ans ready)",
+            copyVal: h.result,
+            exprText: h.expr,
+            isHistory: true,
+            icon: "󰋚"
+        }));
     }
 
     // --- Quick Shell Commands Model ---
@@ -972,7 +1025,7 @@ ColumnLayout {
         { id: "vibe-aurora", title: "Vibe: Aurora Glass",           sub: "Blur + Catppuccin Mocha glass",      icon: "󰏘", kw: "vibe aurora glass" },
         { id: "vibe-oled",   title: "Vibe: OLED Stealth",           sub: "Pitch black notch layout",           icon: "󰽥", kw: "vibe oled stealth dark" },
         { id: "vibe-neon",   title: "Vibe: Neon Cyber",             sub: "Glowing cyberpunk blur theme",       icon: "󱐋", kw: "vibe neon cyberpunk" },
-        { id: "dnd",         title: "Toggle Do Not Disturb",        sub: "Silence desktop banners & sounds",   icon: "󰂛", kw: "dnd notifications silence" },
+        { id: "dnd",         title: "Toggle Do Not Disturb",        sub: "Silence desktop banners & sounds",   icon: "󰂛", kw: "dnd notifications silence focus" },
         { id: "awake",       title: "Toggle Keep Awake",            sub: "Inhibit screen idle & auto-lock",    icon: "󰅶", kw: "caffeine awake idle inhibit" },
         { id: "shot-area",   title: "Screenshot: Area Selection",   sub: "Select region with slurp",           icon: "󰹑", kw: "screenshot capture area" },
         { id: "shot-win",    title: "Screenshot: Focused Window",   sub: "Capture active window geometry",     icon: "󰖯", kw: "screenshot window capture" },
@@ -994,11 +1047,15 @@ ColumnLayout {
         { id: "seq-set",     title: "Configure Sequoia Bar",        sub: "Customize macOS menu bar & Control Center", icon: "󰘔", kw: "sequoia menubar settings control center" },
         { id: "files",       title: "Open Dynamic File Manager",    sub: "Launch Rust-backed aurora-fm",        icon: "󰉋", kw: "files manager explorer" },
         { id: "settings",    title: "Open Aurora Settings",         sub: "21-page configuration studio",       icon: "󰒓", kw: "settings preferences config" },
+        { id: "open-display",   title: "Settings: Display & Night Light", sub: "Monitors, brightness & warmth",   icon: "󰍹", kw: "settings display brightness night light monitor" },
+        { id: "open-audio",     title: "Settings: Audio & Mixer",         sub: "Outputs, volume & app streams",   icon: "󰕾", kw: "settings audio volume mixer output mic" },
+        { id: "open-shortcuts", title: "Settings: Keyboard Shortcuts",    sub: "Edit MangoWC binds & gestures",   icon: "󰌌", kw: "settings shortcuts keybinds hotkeys" },
+        { id: "open-monitor",   title: "Settings: System Monitor",        sub: "CPU, RAM, GPU & sensor telemetry",icon: "󰍛", kw: "settings monitor telemetry sensors cpu" },
+        { id: "open-appearance",title: "Settings: Appearance & Theme",    sub: "Modes, Matugen, fonts & borders", icon: "󰏘", kw: "settings appearance theme matugen fonts" },
+        { id: "open-windows",   title: "Settings: Workspaces & Windows",  sub: "Gaps, borders & workspace names", icon: "󰖯", kw: "settings windows workspaces tags names gaps" },
         { id: "doctor",      title: "Run Aurora Doctor Health Check",sub: "Inspect compositor, portals, audio & theme health", icon: "󰋼", kw: "doctor health check diagnostics system" },
         { id: "toggle-mute", title: "Toggle Audio Mute",            sub: "Mute or unmute default PipeWire output", icon: "󰝟", kw: "mute audio volume sound" },
         { id: "cycle-sink",  title: "Cycle Audio Output Device",    sub: "Switch speakers / headphones sink",  icon: "󰋋", kw: "audio sink headphones speakers output" },
-        { id: "dnd-toggle",  title: "Toggle Do Not Disturb",        sub: "Silence popup notification banners", icon: "󰂛", kw: "dnd do not disturb focus notifications" },
-        { id: "awake-toggle",title: "Toggle Keep Screen Awake",     sub: "Pause automatic idle screen lock",   icon: "󰅶", kw: "keep awake caffeine idle lock" },
         { id: "night-light", title: "Toggle Night Light Filter",    sub: "Warm screen color temperature",      icon: "󰌵", kw: "night light wlsunset redshift blue light" },
         { id: "net-speed",   title: "Toggle Network Speed in Bar",  sub: "Show or hide live ↓/↑ throughput in top bar", icon: "󰇚", kw: "network speed bandwidth bar" },
         { id: "eth-share",   title: "Toggle Ethernet Wi-Fi Share",  sub: "Share laptop Wi-Fi to PC over Ethernet or connect", icon: "󰈀", kw: "ethernet share wifi bridge tether pc laptop lan internet" },
@@ -1141,7 +1198,18 @@ ColumnLayout {
         root.closeRequested();
     }
 
+    function cycleMode(delta: int): void {
+        const order = ["apps", "clip", "snippets", "calc", "cmds", "emoji"];
+        const idx = Math.max(0, order.indexOf(root.effectiveMode));
+        const next = order[(idx + delta + order.length) % order.length];
+        root.openInMode(next);
+    }
+
     function runQuickCommand(cmdId: string): void {
+        if (cmdId === "snippets") {
+            root.openInMode("snippets");
+            return;
+        }
         root.closeRequested();
         if (cmdId === "lock") {
             Quickshell.execDetached([Quickshell.shellPath("scripts/lock.sh")]);
@@ -1183,9 +1251,6 @@ ColumnLayout {
             Quickshell.execDetached([Quickshell.shellPath("scripts/screenshot.sh"), "--full"]);
         } else if (cmdId === "captures") {
             root.openCaptureHubRequested();
-        } else if (cmdId === "snippets") {
-            root.openInMode("snippets");
-            return;
         } else if (cmdId === "distro-stat") {
             root.openSettingsRequested("system");
         } else if (cmdId === "color-pick") {
@@ -1214,18 +1279,24 @@ ColumnLayout {
             root.openSettingsRequested("sequoia");
         } else if (cmdId === "files") {
             root.openFilesRequested("");
-        } else if (cmdId === "settings") {
+        } else if (cmdId === "settings" || cmdId === "open-appearance") {
             root.openSettingsRequested("appearance");
+        } else if (cmdId === "open-display") {
+            root.openSettingsRequested("displays");
+        } else if (cmdId === "open-audio") {
+            root.openSettingsRequested("audio");
+        } else if (cmdId === "open-shortcuts") {
+            root.openSettingsRequested("shortcuts");
+        } else if (cmdId === "open-monitor") {
+            root.openSettingsRequested("monitor");
+        } else if (cmdId === "open-windows") {
+            root.openSettingsRequested("windows");
         } else if (cmdId === "doctor") {
             root.openSettingsRequested("system");
         } else if (cmdId === "toggle-mute") {
             MangoState.toggleMute();
         } else if (cmdId === "cycle-sink") {
             MangoState.cycleAudioSink();
-        } else if (cmdId === "dnd-toggle") {
-            ShellState.toggleDnd();
-        } else if (cmdId === "awake-toggle") {
-            ShellState.toggleKeepAwake();
         } else if (cmdId === "night-light") {
             ShellState.setNightLight(!ShellState.nightLightEnabled, ShellState.nightLightTemp);
         } else if (cmdId === "net-speed") {
@@ -1246,6 +1317,10 @@ ColumnLayout {
     }
 
     function activateSelected(): void {
+        if (root.effectiveMode === "apps" && root.webSearchQuery.length > 0) {
+            root.launchWebSearch(root.webSearchQuery);
+            return;
+        }
         const idx = root.selectedIndex;
         if (root.effectiveMode === "apps" && idx < root.filteredApps.length) {
             launchEntry(root.filteredApps[idx]);
@@ -1254,7 +1329,10 @@ ColumnLayout {
         } else if (root.effectiveMode === "snippets" && idx < root.filteredSnippets.length) {
             runSnippetAction("copy", root.filteredSnippets[idx].id);
         } else if (root.effectiveMode === "calc" && idx < root.calcResults.length) {
-            copyPlainText(root.calcResults[idx].copyVal);
+            const item = root.calcResults[idx];
+            if (!item.isHistory && root.cleanQuery.length > 0)
+                root.recordCalcHistory(root.cleanQuery, item.copyVal);
+            copyPlainText(item.copyVal);
             root.closeRequested();
         } else if (root.effectiveMode === "cmds" && idx < root.filteredCommands.length) {
             runQuickCommand(root.filteredCommands[idx].id);
@@ -1316,7 +1394,7 @@ ColumnLayout {
                         if (root.effectiveMode === "calc") return "Math (1920*1080), units (100f to c, 2 gib to mb), or #hex...";
                         if (root.effectiveMode === "cmds") return "Search desktop commands...";
                         if (root.effectiveMode === "emoji") return "Search emojis & Nerd Font icons...";
-                        return "Search apps, > commands, ; snippets, = math, #hex...";
+                        return "Search apps, ? web, > cmds, ; snippets, = math...";
                     }
                     elide: Text.ElideRight
                     width: parent.width
@@ -1341,6 +1419,28 @@ ColumnLayout {
                         root.selectedIndex = 0;
                     }
 
+                    Keys.onPressed: event => {
+                        if (event.modifiers & Qt.AltModifier) {
+                            const modes = ["apps", "clip", "snippets", "calc", "cmds", "emoji"];
+                            let mIdx = -1;
+                            if (event.key === Qt.Key_1) mIdx = 0;
+                            else if (event.key === Qt.Key_2) mIdx = 1;
+                            else if (event.key === Qt.Key_3) mIdx = 2;
+                            else if (event.key === Qt.Key_4) mIdx = 3;
+                            else if (event.key === Qt.Key_5) mIdx = 4;
+                            else if (event.key === Qt.Key_6) mIdx = 5;
+                            if (mIdx >= 0) {
+                                root.openInMode(modes[mIdx]);
+                                event.accepted = true;
+                                return;
+                            }
+                        }
+                        if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)) {
+                            root.cycleMode(event.key === Qt.Key_Backtab ? -1 : 1);
+                            event.accepted = true;
+                        }
+                    }
+
                     Keys.onLeftPressed: event => {
                         if (text.length === 0 && (root.inAppGrid || root.effectiveMode === "emoji")) {
                             root.moveSelection(-1);
@@ -1361,8 +1461,22 @@ ColumnLayout {
                         const step = root.inAppGrid ? appGrid.gridCols : (root.effectiveMode === "emoji" ? emojiGrid.gridCols : 1);
                         root.moveSelection(step);
                     }
-                    Keys.onTabPressed: root.moveSelection(1)
-                    Keys.onBacktabPressed: root.moveSelection(-1)
+                    Keys.onTabPressed: event => {
+                        if (event.modifiers & Qt.ControlModifier) {
+                            root.cycleMode(1);
+                            event.accepted = true;
+                        } else {
+                            root.moveSelection(1);
+                        }
+                    }
+                    Keys.onBacktabPressed: event => {
+                        if (event.modifiers & Qt.ControlModifier) {
+                            root.cycleMode(-1);
+                            event.accepted = true;
+                        } else {
+                            root.moveSelection(-1);
+                        }
+                    }
                     Keys.onReturnPressed: root.activateSelected()
                     Keys.onEnterPressed: root.activateSelected()
                     Keys.onEscapePressed: {
@@ -1378,8 +1492,12 @@ ColumnLayout {
                 visible: searchInput.text.length > 0
                 implicitWidth: 30
                 implicitHeight: 30
-                radius: Theme.r(15)
+                radius: Theme.r(clrSearchMouse.pressed ? 10 : 15)
+                scale: clrSearchMouse.pressed ? 0.90 : 1.0
                 color: clrSearchMouse.containsMouse ? Theme.m3SurfaceC : Theme.m3SurfaceHigh
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -1442,15 +1560,17 @@ ColumnLayout {
 
                         implicitHeight: 32
                         implicitWidth: modeContent.implicitWidth + 20
-                        radius: Theme.r(modeBtn.selected ? 10 : 16)
+                        radius: Theme.r(modeMouse.pressed ? 8 : (modeBtn.selected ? 10 : 16))
+                        scale: modeMouse.pressed ? 0.94 : 1.0
                         color: modeBtn.selected
                             ? Theme.m3PrimaryContainer
                             : (modeMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
                         border.width: modeBtn.selected ? 0 : 1
                         border.color: Theme.m3Line
 
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: modeContent
@@ -1494,9 +1614,13 @@ ColumnLayout {
             implicitHeight: 32
             implicitWidth: clrClipLbl.implicitWidth + 18
             radius: Theme.r(clrClipMouse.pressed ? 10 : 16)
+            scale: clrClipMouse.pressed ? 0.94 : 1.0
             color: clrClipMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
             border.width: 1
             border.color: clrClipMouse.containsMouse ? Theme.m3Error : Theme.m3Line
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             Text {
                 id: clrClipLbl
@@ -1525,10 +1649,14 @@ ColumnLayout {
             Rectangle {
                 implicitHeight: 32
                 implicitWidth: newSnipLbl.implicitWidth + 18
-                radius: Theme.r(16)
+                radius: Theme.r(newSnipMouse.pressed ? 10 : 16)
+                scale: newSnipMouse.pressed ? 0.94 : 1.0
                 color: (root.composerOpen && !root._composerClipboardMode)
                     ? Theme.m3Primary
                     : (newSnipMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: newSnipLbl
@@ -1559,10 +1687,14 @@ ColumnLayout {
             Rectangle {
                 implicitHeight: 32
                 implicitWidth: clipSnipLbl.implicitWidth + 18
-                radius: Theme.r(16)
+                radius: Theme.r(clipSnipMouse.pressed ? 10 : 16)
+                scale: clipSnipMouse.pressed ? 0.94 : 1.0
                 color: (root.composerOpen && root._composerClipboardMode)
                     ? Theme.m3Primary
                     : (clipSnipMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: clipSnipLbl
@@ -1589,6 +1721,70 @@ ColumnLayout {
                     }
                 }
             }
+        }
+    }
+
+    // --- Quick Web Search Card (? query) ---
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.fillHeight: false
+        visible: root.effectiveMode === "apps" && root.webSearchQuery.length > 0
+        implicitHeight: 62
+        radius: Theme.r(webSearchMouse.pressed ? 16 : 22)
+        scale: webSearchMouse.pressed ? 0.985 : 1.0
+        color: Theme.m3PrimaryContainer
+        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            spacing: 12
+
+            Rectangle {
+                implicitWidth: 38
+                implicitHeight: 38
+                radius: Theme.r(19)
+                color: Theme.m3Primary
+                Text { anchors.centerIn: parent; text: "󰖟"; font.family: Theme.iconFont; font.pixelSize: 18; color: Theme.m3OnPrimary }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: "Search web for \"" + root.webSearchQuery + "\""
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
+                    color: Theme.m3OnPrimaryContainer
+                }
+                Text {
+                    text: "DuckDuckGo · Press Enter to open in browser"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    color: Theme.m3OnPrimaryContainer
+                }
+            }
+
+            Rectangle {
+                implicitHeight: 26
+                implicitWidth: webGoLbl.implicitWidth + 16
+                radius: Theme.r(13)
+                color: Theme.m3Primary
+                Text { id: webGoLbl; anchors.centerIn: parent; text: "Search"; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.m3OnPrimary }
+            }
+        }
+
+        MouseArea {
+            id: webSearchMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.launchWebSearch(root.webSearchQuery)
         }
     }
 
@@ -1702,7 +1898,10 @@ ColumnLayout {
         GridView {
             id: appGrid
             readonly property int gridCols: Math.max(4, Math.min(6, Math.floor(Math.max(400, width) / 118)))
-            visible: root.inAppGrid && root.filteredApps.length > 0
+            readonly property bool shownMode: root.inAppGrid && root.filteredApps.length > 0
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             cellWidth: Math.floor(width / gridCols)
             cellHeight: 88
@@ -1719,11 +1918,14 @@ ColumnLayout {
                 width: Math.max(88, appGrid.cellWidth - 4)
                 height: 84
                 radius: Theme.r(gridMouse.pressed ? 16 : 22)
+                scale: gridMouse.pressed ? 0.94 : 1.0
                 color: gridTile.isSelected
                     ? Theme.m3PrimaryContainer
                     : (gridMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
 
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Column {
                     anchors.centerIn: parent
@@ -1787,7 +1989,10 @@ ColumnLayout {
         // 1B. Applications Spotlight List (when searching)
         ListView {
             id: appList
-            visible: root.effectiveMode === "apps" && !root.inAppGrid
+            readonly property bool shownMode: root.effectiveMode === "apps" && !root.inAppGrid && root.webSearchQuery.length === 0
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             spacing: 4
             clip: true
@@ -1803,12 +2008,15 @@ ColumnLayout {
 
                 width: appList.width
                 height: 58
-                radius: Theme.r(22)
+                radius: Theme.r(rowMouse.pressed ? 16 : 22)
+                scale: rowMouse.pressed ? 0.985 : 1.0
                 color: appRow.isSelected
                     ? Theme.m3PrimaryContainer
                     : (rowMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
 
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1910,7 +2118,10 @@ ColumnLayout {
         // 2. Clipboard History List
         ListView {
             id: clipList
-            visible: root.effectiveMode === "clip"
+            readonly property bool shownMode: root.effectiveMode === "clip"
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             spacing: 4
             clip: true
@@ -1923,13 +2134,19 @@ ColumnLayout {
                 required property int index
 
                 readonly property bool isSelected: clipRow.index === root.selectedIndex
+                readonly property bool isImage: String(clipRow.modelData.kind || "text") === "image"
+                    && String(clipRow.modelData.imagePath || "").length > 0
 
                 width: clipList.width
-                height: 54
-                radius: Theme.r(20)
+                height: clipRow.isImage ? 64 : 54
+                radius: Theme.r(clipMouse.pressed ? 14 : 20)
+                scale: clipMouse.pressed ? 0.985 : 1.0
                 color: clipRow.isSelected
                     ? Theme.m3PrimaryContainer
                     : (clipMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 MouseArea {
                     id: clipMouse
@@ -1949,10 +2166,14 @@ ColumnLayout {
                     Rectangle {
                         implicitWidth: 28
                         implicitHeight: 28
-                        radius: Theme.r(14)
+                        radius: Theme.r(pinMouse.pressed ? 9 : 14)
+                        scale: pinMouse.pressed ? 0.90 : 1.0
                         color: clipRow.modelData.pinned
                             ? Theme.m3Primary
                             : (pinMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -1971,23 +2192,66 @@ ColumnLayout {
                         }
                     }
 
+                    ClippingRectangle {
+                        visible: clipRow.isImage
+                        implicitWidth: 56
+                        implicitHeight: 46
+                        radius: Theme.r(10)
+                        color: Theme.m3SurfaceHigh
+                        border.width: 1
+                        border.color: Theme.m3Line
+
+                        Image {
+                            anchors.fill: parent
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize: Qt.size(112, 92)
+                            source: clipRow.isImage ? ("file://" + clipRow.modelData.imagePath) : ""
+                        }
+                    }
+
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 1
+                        spacing: 2
 
-                        Text {
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: clipRow.modelData.preview || ""
-                            elide: Text.ElideRight
-                            maximumLineCount: 1
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.weight: clipRow.isSelected ? Font.Bold : Font.Medium
-                            color: clipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3Ink
+                            spacing: 6
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: clipRow.modelData.preview || (clipRow.isImage ? "Copied image" : "")
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.weight: clipRow.isSelected ? Font.Bold : Font.Medium
+                                color: clipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3Ink
+                            }
+
+                            Rectangle {
+                                visible: clipRow.isImage && Number(clipRow.modelData.width || 0) > 0 && Number(clipRow.modelData.height || 0) > 0
+                                implicitHeight: 18
+                                implicitWidth: imgDimLbl.implicitWidth + 10
+                                radius: Theme.r(9)
+                                color: clipRow.isSelected ? Theme.m3Primary : Theme.m3SecondaryContainer
+
+                                Text {
+                                    id: imgDimLbl
+                                    anchors.centerIn: parent
+                                    text: Number(clipRow.modelData.width || 0) + "×" + Number(clipRow.modelData.height || 0)
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                    color: clipRow.isSelected ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
+                                }
+                            }
                         }
 
                         Text {
-                            text: (clipRow.modelData.pinned ? "Pinned · " : "") + (clipRow.modelData.time || "")
+                            text: (clipRow.isImage ? "PNG image · " : "")
+                                + (clipRow.modelData.pinned ? "Pinned · " : "")
+                                + (clipRow.modelData.time || "")
                             font.family: Theme.fontFamily
                             font.pixelSize: 9
                             color: clipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
@@ -1997,8 +2261,12 @@ ColumnLayout {
                     Rectangle {
                         implicitWidth: 28
                         implicitHeight: 28
-                        radius: Theme.r(14)
+                        radius: Theme.r(delMouse.pressed ? 9 : 14)
+                        scale: delMouse.pressed ? 0.90 : 1.0
                         color: delMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -2020,10 +2288,13 @@ ColumnLayout {
             }
         }
 
-        // 3. Calculator Results
+        // 3. Calculator Results & History
         ListView {
             id: calcList
-            visible: root.effectiveMode === "calc"
+            readonly property bool shownMode: root.effectiveMode === "calc"
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             spacing: 4
             clip: true
@@ -2039,10 +2310,14 @@ ColumnLayout {
 
                 width: calcList.width
                 height: 62
-                radius: Theme.r(22)
+                radius: Theme.r(calcMouse.pressed ? 16 : 22)
+                scale: calcMouse.pressed ? 0.985 : 1.0
                 color: calcRow.isSelected
                     ? Theme.m3PrimaryContainer
                     : (calcMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -2092,6 +2367,38 @@ ColumnLayout {
                     }
 
                     Rectangle {
+                        visible: !!calcRow.modelData.isHistory
+                        implicitHeight: 26
+                        implicitWidth: useHistLbl.implicitWidth + 14
+                        radius: Theme.r(13)
+                        scale: useHistMouse.pressed ? 0.93 : 1.0
+                        color: useHistMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        Text {
+                            id: useHistLbl
+                            anchors.centerIn: parent
+                            text: "Use"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            color: Theme.m3Ink
+                        }
+
+                        MouseArea {
+                            id: useHistMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                searchInput.text = "= " + String(calcRow.modelData.copyVal || "");
+                                searchInput.forceActiveFocus();
+                            }
+                        }
+                    }
+
+                    Rectangle {
                         implicitHeight: 26
                         implicitWidth: copyHintLbl.implicitWidth + 16
                         radius: Theme.r(13)
@@ -2116,6 +2423,8 @@ ColumnLayout {
                     cursorShape: Qt.PointingHandCursor
                     onEntered: root.selectedIndex = calcRow.index
                     onClicked: {
+                        if (!calcRow.modelData.isHistory && root.cleanQuery.length > 0)
+                            root.recordCalcHistory(root.cleanQuery, calcRow.modelData.copyVal);
                         root.copyPlainText(calcRow.modelData.copyVal);
                         root.closeRequested();
                     }
@@ -2126,7 +2435,10 @@ ColumnLayout {
         // 4. Quick Desktop Commands
         ListView {
             id: cmdsList
-            visible: root.effectiveMode === "cmds"
+            readonly property bool shownMode: root.effectiveMode === "cmds"
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             spacing: 4
             clip: true
@@ -2142,10 +2454,14 @@ ColumnLayout {
 
                 width: cmdsList.width
                 height: 54
-                radius: Theme.r(20)
+                radius: Theme.r(cmdMouse.pressed ? 14 : 20)
+                scale: cmdMouse.pressed ? 0.985 : 1.0
                 color: cmdRow.isSelected
                     ? Theme.m3PrimaryContainer
                     : (cmdMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -2226,7 +2542,10 @@ ColumnLayout {
         GridView {
             id: emojiGrid
             readonly property int gridCols: Math.max(6, Math.floor(Math.max(360, width) / 60))
-            visible: root.effectiveMode === "emoji"
+            readonly property bool shownMode: root.effectiveMode === "emoji"
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             cellWidth: Math.floor(width / gridCols)
             cellHeight: 56
@@ -2246,9 +2565,11 @@ ColumnLayout {
                 color: emojiCell.isSelected
                     ? Theme.m3PrimaryContainer
                     : (emojiMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
-                scale: emojiMouse.containsMouse ? 1.06 : 1.0
+                scale: emojiMouse.pressed ? 0.92 : (emojiMouse.containsMouse ? 1.06 : 1.0)
 
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -2274,7 +2595,11 @@ ColumnLayout {
 
         // 6. Snippets Vault List + Inline Composer
         ColumnLayout {
-            visible: root.effectiveMode === "snippets"
+            id: snippetsWrap
+            readonly property bool shownMode: root.effectiveMode === "snippets"
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             anchors.margins: 10
             spacing: 8
@@ -2518,10 +2843,14 @@ ColumnLayout {
 
                     width: snipList.width
                     height: 54
-                    radius: Theme.r(20)
+                    radius: Theme.r(snipMouse.pressed ? 14 : 20)
+                    scale: snipMouse.pressed ? 0.985 : 1.0
                     color: snipRow.isSelected
                         ? Theme.m3PrimaryContainer
                         : (snipMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     MouseArea {
                         id: snipMouse
@@ -2541,10 +2870,13 @@ ColumnLayout {
                         Rectangle {
                             implicitWidth: 28
                             implicitHeight: 28
-                            radius: Theme.r(14)
+                            radius: Theme.r(snipPinMouse.pressed ? 9 : 14)
+                            scale: snipPinMouse.pressed ? 0.90 : 1.0
                             color: snipRow.modelData.pinned
                                 ? Theme.m3Primary
                                 : (snipPinMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -2612,8 +2944,11 @@ ColumnLayout {
                         Rectangle {
                             implicitWidth: 28
                             implicitHeight: 28
-                            radius: Theme.r(14)
+                            radius: Theme.r(snipDelMouse.pressed ? 9 : 14)
+                            scale: snipDelMouse.pressed ? 0.90 : 1.0
                             color: snipDelMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -2639,9 +2974,11 @@ ColumnLayout {
         // Empty / Loading / Error State Text
         ColumnLayout {
             anchors.centerIn: parent
-            visible: root.effectiveMode === "snippets"
-                ? (!root.composerOpen && (root.snippetsLoading || root.snippetsError.length > 0 || root.filteredSnippets.length === 0))
-                : (root.currentCount === 0)
+            visible: (root.effectiveMode === "apps" && root.webSearchQuery.length > 0)
+                ? false
+                : (root.effectiveMode === "snippets"
+                    ? (!root.composerOpen && (root.snippetsLoading || root.snippetsError.length > 0 || root.filteredSnippets.length === 0))
+                    : (root.currentCount === 0))
             spacing: 10
 
             Item {
@@ -2684,7 +3021,7 @@ ColumnLayout {
                             : "No saved snippets yet. Click + New or + Clipboard above.";
                     }
                     if (root.effectiveMode === "calc")
-                        return "Enter an arithmetic, hex (0xff), or Math expression";
+                        return "Enter math, hex (0xff), units (100f to c), #hex, or use ans";
                     if (root.effectiveMode === "cmds")
                         return "No matching commands";
                     if (root.effectiveMode === "emoji")

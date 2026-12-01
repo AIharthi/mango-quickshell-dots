@@ -117,61 +117,89 @@ Item {
         onRelativeSwitchRequested: delta => root.switchTagRelative(delta)
     }
 
-    component MediaMiniGroup : RowLayout {
+    component MediaMiniGroup : Item {
         id: mmg
         property int maxTitleWidth: 165
-        spacing: 6
+        implicitWidth: mmgRow.implicitWidth
+        implicitHeight: mmgRow.implicitHeight
 
-        M3ShapeImage {
-            Layout.alignment: Qt.AlignVCenter
-            implicitWidth: Math.max(20, ShellState.pillHeight - 10)
-            implicitHeight: Math.max(20, ShellState.pillHeight - 10)
-            kind: "circle"
-            source: root.artUrl
-            empty: Theme.m3PrimaryContainer
-            fallbackGlyph: "󰎈"
-            fallbackColor: Theme.m3OnPrimaryContainer
-            spinning: root.active && root.isPlaying && root.visible && ShellState.pillSpinArt
-            spinDurationMs: 14000
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: mouse => {
+                if (mouse.button === Qt.MiddleButton) {
+                    if (root.player && typeof root.player.togglePlaying === "function")
+                        root.player.togglePlaying();
+                } else {
+                    root.expandRequested();
+                }
+            }
+            onWheel: wheel => {
+                if (!root.player) return;
+                if (wheel.angleDelta.y > 0 && root.player.canGoNext)
+                    root.player.next();
+                else if (wheel.angleDelta.y < 0 && root.player.canGoPrevious)
+                    root.player.previous();
+            }
         }
 
-        Text {
-            Layout.alignment: Qt.AlignVCenter
-            Layout.maximumWidth: mmg.maxTitleWidth
-            text: root.mediaLabel
-            elide: Text.ElideRight
-            maximumLineCount: 1
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fs(11)
-            font.weight: Font.Medium
-            color: root.isPlaying ? Theme.m3Ink : Theme.m3InkDim
-        }
+        RowLayout {
+            id: mmgRow
+            anchors.fill: parent
+            spacing: 6
 
-        Row {
-            Layout.alignment: Qt.AlignVCenter
-            spacing: 2
-            visible: root.isPlaying && ShellState.pillShowEqualizer && !Theme.reducedMotion
+            M3ShapeImage {
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: Math.max(20, ShellState.pillHeight - 10)
+                implicitHeight: Math.max(20, ShellState.pillHeight - 10)
+                kind: "circle"
+                source: root.artUrl
+                empty: Theme.m3PrimaryContainer
+                fallbackGlyph: "󰎈"
+                fallbackColor: Theme.m3OnPrimaryContainer
+                spinning: root.active && root.isPlaying && root.visible && ShellState.pillSpinArt
+                spinDurationMs: 14000
+            }
 
-            Repeater {
-                model: [
-                    { minH: 4, maxH: 13, dur: 420 },
-                    { minH: 6, maxH: 15, dur: 310 },
-                    { minH: 3, maxH: 11, dur: 480 }
-                ]
-                delegate: Rectangle {
-                    id: eqBarM
-                    required property var modelData
-                    width: 2.5
-                    height: eqBarM.modelData.minH
-                    radius: 1.25
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.m3Primary
+            Text {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.maximumWidth: mmg.maxTitleWidth
+                text: root.mediaLabel
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fs(11)
+                font.weight: Font.Medium
+                color: root.isPlaying ? Theme.m3Ink : Theme.m3InkDim
+            }
 
-                    SequentialAnimation on height {
-                        running: root.active && root.isPlaying && root.visible && ShellState.pillShowEqualizer && !Theme.reducedMotion
-                        loops: Animation.Infinite
-                        NumberAnimation { to: eqBarM.modelData.maxH; duration: eqBarM.modelData.dur; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: eqBarM.modelData.minH; duration: eqBarM.modelData.dur; easing.type: Easing.InOutSine }
+            Row {
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 2
+                visible: root.isPlaying && ShellState.pillShowEqualizer && !Theme.reducedMotion
+
+                Repeater {
+                    model: [
+                        { minH: 4, maxH: 13, dur: 420 },
+                        { minH: 6, maxH: 15, dur: 310 },
+                        { minH: 3, maxH: 11, dur: 480 }
+                    ]
+                    delegate: Rectangle {
+                        id: eqBarM
+                        required property var modelData
+                        width: 2.5
+                        height: eqBarM.modelData.minH
+                        radius: 1.25
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Theme.m3Primary
+
+                        SequentialAnimation on height {
+                            running: root.active && root.isPlaying && root.visible && ShellState.pillShowEqualizer && !Theme.reducedMotion
+                            loops: Animation.Infinite
+                            NumberAnimation { to: eqBarM.modelData.maxH; duration: eqBarM.modelData.dur; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: eqBarM.modelData.minH; duration: eqBarM.modelData.dur; easing.type: Easing.InOutSine }
+                        }
                     }
                 }
             }
@@ -184,6 +212,9 @@ Item {
         implicitWidth: vpRow.implicitWidth + 10
         radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
         color: vpMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+        scale: vpMouse.pressed ? 0.94 : 1.0
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
         RowLayout {
             id: vpRow
@@ -232,6 +263,9 @@ Item {
             implicitWidth: gmPillRowC.implicitWidth + 10
             radius: Theme.isSimple ? 0 : 10
             color: gmPillMouseC.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+            scale: gmPillMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: gmPillRowC
@@ -251,6 +285,9 @@ Item {
             implicitWidth: ethPillRowC.implicitWidth + 10
             radius: Theme.isSimple ? 0 : 10
             color: ethPillMouseC.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+            scale: ethPillMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: ethPillRowC
@@ -270,6 +307,9 @@ Item {
             implicitWidth: swPillRowC.implicitWidth + 10
             radius: Theme.isSimple ? 0 : 10
             color: swPillMouseC.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+            scale: swPillMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: swPillRowC
@@ -289,6 +329,9 @@ Item {
             implicitWidth: wPillRowC.implicitWidth + 8
             radius: Theme.isSimple ? 0 : 10
             color: wPillMouseC.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+            scale: wPillMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: wPillRowC
@@ -313,7 +356,19 @@ Item {
                 id: recRowC
                 anchors.centerIn: parent
                 spacing: 4
-                Text { text: "󰑊"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.m3Error }
+                Text {
+                    id: recDotC
+                    text: "󰑊"
+                    font.family: Theme.iconFont
+                    font.pixelSize: Theme.fs(9)
+                    color: Theme.m3Error
+                    SequentialAnimation on opacity {
+                        running: root.active && ShellState.recordingActive && root.visible && !Theme.reducedMotion
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.35; duration: 650; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1.0; duration: 650; easing.type: Easing.InOutSine }
+                    }
+                }
                 Text { text: "REC " + ShellState.formatTimer(ShellState.recordingElapsedSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.m3OnErrorContainer }
             }
 
@@ -327,6 +382,9 @@ Item {
             implicitWidth: tmRowC.implicitWidth + 8
             radius: Theme.isSimple ? 0 : 10
             color: tmMouseC.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+            scale: tmMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: tmRowC
@@ -346,6 +404,9 @@ Item {
             implicitWidth: unrRowC.implicitWidth + 8
             radius: Theme.isSimple ? 0 : 10
             color: unrMouseC.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+            scale: unrMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: unrRowC
@@ -365,6 +426,9 @@ Item {
             implicitWidth: fmRowC.implicitWidth + 8
             radius: Theme.isSimple ? 0 : 10
             color: fmOpMouseC.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+            scale: fmOpMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: fmRowC
@@ -402,6 +466,9 @@ Item {
                 visible: ShellState.barShowQuickIcons
                 implicitWidth: 20; implicitHeight: 20; radius: Theme.isSimple ? 0 : 10
                 color: apLaunchMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: apLaunchMouse.pressed ? 0.90 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰀻"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: apLaunchMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: apLaunchMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.launcherClicked() }
             }
@@ -435,6 +502,9 @@ Item {
                 visible: ShellState.barShowLayout
                 implicitHeight: 18; implicitWidth: apLayLbl.implicitWidth + 8; radius: Theme.isSimple ? 0 : 9
                 color: apLayMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: apLayMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { id: apLayLbl; anchors.centerIn: parent; text: "[" + root.currentLayout + "]"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.DemiBold; color: apLayMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: apLayMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["mmsg", "dispatch", "switch_layout"]) }
             }
@@ -486,8 +556,10 @@ Item {
 
             MediaMiniGroup {
                 Layout.alignment: Qt.AlignVCenter
-                visible: root.hasMedia
+                opacity: root.hasMedia ? 1.0 : 0.0
+                visible: opacity > 0.01
                 maxTitleWidth: root.barMode ? 200 : 160
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
             }
 
             Item { Layout.fillWidth: true; visible: root.barMode }
@@ -517,13 +589,17 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 visible: ShellState.barShowKbLayout && root.kbLayoutShort.length > 0
                 implicitHeight: 18; implicitWidth: kbPillRowAp.implicitWidth + 8; radius: Theme.isSimple ? 0 : 9
-                color: Theme.m3SurfaceC
+                color: apKbMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                scale: apKbMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 RowLayout {
                     id: kbPillRowAp
                     anchors.centerIn: parent; spacing: 3
                     Text { text: "󰌌"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3InkDim }
                     Text { text: root.kbLayoutShort; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.DemiBold; color: Theme.m3Ink }
                 }
+                MouseArea { id: apKbMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MangoState.switchKeyboardLayout() }
             }
 
             LiveActivityChips {
@@ -559,6 +635,9 @@ Item {
                 visible: ShellState.barShowFiles || ShellState.barShowQuickIcons
                 implicitWidth: 20; implicitHeight: 20; radius: Theme.isSimple ? 0 : 10
                 color: apFilesMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: apFilesMouse.pressed ? 0.90 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰉋"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: apFilesMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: apFilesMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.filesClicked() }
             }
@@ -568,6 +647,9 @@ Item {
                 visible: ShellState.barShowQuickIcons
                 implicitWidth: 20; implicitHeight: 20; radius: Theme.isSimple ? 0 : 10
                 color: apGearMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: apGearMouse.pressed ? 0.90 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: apGearMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: apGearMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.settingsClicked() }
             }
@@ -588,6 +670,9 @@ Item {
                 visible: ShellState.barShowQuickIcons
                 implicitWidth: 22; implicitHeight: 22; radius: Theme.isSimple ? 0 : 11
                 color: clLaunchMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: clLaunchMouse.pressed ? 0.90 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰀻"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: clLaunchMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: clLaunchMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.launcherClicked() }
             }
@@ -599,6 +684,9 @@ Item {
                 visible: ShellState.barShowLayout
                 implicitHeight: 18; implicitWidth: clLayLbl.implicitWidth + 8; radius: Theme.isSimple ? 0 : 9
                 color: clLayMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: clLayMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { id: clLayLbl; anchors.centerIn: parent; text: "[" + root.currentLayout + "]"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(10); font.weight: Font.DemiBold; color: clLayMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: clLayMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["mmsg", "dispatch", "switch_layout"]) }
             }
@@ -633,8 +721,10 @@ Item {
 
             MediaMiniGroup {
                 Layout.alignment: Qt.AlignVCenter
-                visible: root.hasMedia
+                opacity: root.hasMedia ? 1.0 : 0.0
+                visible: opacity > 0.01
                 maxTitleWidth: root.barMode ? 210 : 175
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
             }
 
             Item { Layout.fillWidth: true; visible: root.barMode }
@@ -661,13 +751,17 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 visible: ShellState.barShowKbLayout && root.kbLayoutShort.length > 0
                 implicitHeight: 18; implicitWidth: kbPillRowCl.implicitWidth + 8; radius: Theme.isSimple ? 0 : 9
-                color: Theme.m3SurfaceC
+                color: clKbMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                scale: clKbMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 RowLayout {
                     id: kbPillRowCl
                     anchors.centerIn: parent; spacing: 3
                     Text { text: "󰌌"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3InkDim }
                     Text { text: root.kbLayoutShort; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.DemiBold; color: Theme.m3Ink }
                 }
+                MouseArea { id: clKbMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MangoState.switchKeyboardLayout() }
             }
 
             Text { Layout.alignment: Qt.AlignVCenter; visible: ShellState.dnd; text: "󰂛"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: Theme.m3Primary }
@@ -698,6 +792,9 @@ Item {
                 visible: ShellState.barShowFiles || ShellState.barShowQuickIcons
                 implicitWidth: 22; implicitHeight: 22; radius: Theme.isSimple ? 0 : 11
                 color: filesBtnMouseCl.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: filesBtnMouseCl.pressed ? 0.90 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰉋"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: filesBtnMouseCl.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: filesBtnMouseCl; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.filesClicked() }
             }
@@ -707,6 +804,9 @@ Item {
                 visible: ShellState.barShowQuickIcons
                 implicitWidth: 22; implicitHeight: 22; radius: Theme.isSimple ? 0 : 11
                 color: gearBtnMouseCl.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: gearBtnMouseCl.pressed ? 0.90 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: gearBtnMouseCl.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: gearBtnMouseCl; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.settingsClicked() }
             }

@@ -125,11 +125,11 @@ ColumnLayout {
                             scale: durMouse.pressed ? 0.95 : 1.0
 
                             Behavior on color {
-                                enabled: !Theme.isSimple
+                                enabled: !Theme.reducedMotion
                                 ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                             }
                             Behavior on scale {
-                                enabled: !Theme.isSimple
+                                enabled: !Theme.reducedMotion
                                 NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                             }
 
@@ -265,11 +265,11 @@ ColumnLayout {
                     scale: testMouse.pressed ? 0.96 : 1.0
 
                     Behavior on color {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                     }
 

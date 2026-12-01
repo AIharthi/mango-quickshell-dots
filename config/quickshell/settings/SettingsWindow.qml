@@ -19,12 +19,14 @@ PanelWindow {
     signal openStoreRequested()
 
     property string searchQuery: ""
+    property int searchSelectedIndex: 0
     property bool resetMenuOpen: false
     property bool confirmFactoryReset: false
     property var pageHistory: []
     property var lastInGroup: ({})
     property int railTipIdx: -1
     property real railTipY: 0
+    property string _lastTipLabel: ""
 
     Timer {
         id: drawerConfirmTimer
@@ -134,6 +136,7 @@ PanelWindow {
         { label: "Picture-in-Picture (PiP)",   pageId: "windows",       keywords: "pip picture in picture video youtube float sticky global overlay corner bottom right top left firefox helium chrome discord popout" },
         { label: "Tiling, Hotarea & Overview", pageId: "windows",       keywords: "tiling scroller master gaps snap floating focus warp monocle hotarea tearing overview" },
         { label: "Per-Tag & Window Rules",     pageId: "windows",       keywords: "tag_rule window_rule workspace default layout floating rule app_id" },
+        { label: "Custom Workspace Names",     pageId: "windows",       keywords: "workspace tag names rename label 1 9 bar" },
         { label: "Output, Mic & 150% Boost",   pageId: "audio",         keywords: "audio sound volume mute speaker headphone microphone sink over amplification boost" },
         { label: "Card Profiles & Speaker Test",pageId: "audio",        keywords: "card profile hdmi analog left right stereo speaker test" },
         { label: "Per-App Volume Mixer",       pageId: "audio",         keywords: "app application mixer stream sink-input firefox mpv spotify" },
@@ -176,6 +179,8 @@ PanelWindow {
         }
         return hits;
     }
+
+    onSearchMatchesChanged: root.searchSelectedIndex = 0
 
     readonly property int railW: 80
 
@@ -259,6 +264,14 @@ PanelWindow {
         anchors.fill: parent
         focus: root.isOpen
 
+        Keys.onPressed: event => {
+            if ((event.modifiers & Qt.ControlModifier) !== 0 && (event.key === Qt.Key_K || event.key === Qt.Key_F)) {
+                searchInput.forceActiveFocus();
+                searchInput.selectAll();
+                event.accepted = true;
+            }
+        }
+
         Keys.onEscapePressed: {
             if (root.resetMenuOpen)
                 root.resetMenuOpen = false;
@@ -299,15 +312,15 @@ PanelWindow {
             border.color: Theme.m3Line
 
             opacity: root.shown ? 1.0 : 0.0
-            scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.965)
+            scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.shown ? Theme.animNormal : Theme.animFast; easing.type: root.shown ? Easing.OutCubic : Easing.InCubic }
             }
             Behavior on scale {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.shown ? Theme.animNormal : Theme.animFast; easing.type: root.shown ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 }
             }
 
             // Eat clicks inside dialog and dismiss transient popovers
@@ -445,6 +458,7 @@ PanelWindow {
                                     }
                                     onContainsMouseChanged: {
                                         if (containsMouse) {
+                                            root._lastTipLabel = railItem.modelData.label;
                                             root.railTipIdx = railItem.index;
                                             root.railTipY = railItem.mapToItem(dialog, 0, 8).y;
                                         } else if (root.railTipIdx === railItem.index) {
@@ -470,6 +484,7 @@ PanelWindow {
                         ? Theme.m3ErrorContainer
                         : (railRstMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                     Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160 } }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -498,7 +513,9 @@ PanelWindow {
                 readonly property var hoveredGroup: (root.railTipIdx >= 0 && root.railTipIdx < root.railGroups.length)
                     ? root.railGroups[root.railTipIdx]
                     : null
-                visible: hoveredGroup !== null && !root.resetMenuOpen
+                readonly property bool tipShown: hoveredGroup !== null && !root.resetMenuOpen
+                opacity: tipShown ? 1.0 : 0.0
+                visible: opacity > 0.01
                 x: root.railW - 4
                 y: root.railTipY
                 z: 55
@@ -507,10 +524,13 @@ PanelWindow {
                 radius: Theme.r(17)
                 color: Theme.m3InverseSurface
 
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: parent.tipShown ? Easing.OutCubic : Easing.InCubic } }
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
                 Text {
                     id: railTipTxt
                     anchors.centerIn: parent
-                    text: parent.hoveredGroup ? parent.hoveredGroup.label : ""
+                    text: parent.hoveredGroup ? parent.hoveredGroup.label : root._lastTipLabel
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
@@ -520,7 +540,10 @@ PanelWindow {
 
             // Floating Reset Menu Popover
             Rectangle {
-                visible: root.resetMenuOpen
+                opacity: root.resetMenuOpen ? 1.0 : 0.0
+                visible: opacity > 0.01
+                scale: root.resetMenuOpen ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+                transformOrigin: Item.BottomLeft
                 x: root.railW + 4
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 14
@@ -531,6 +554,9 @@ PanelWindow {
                 color: Theme.m3PanelBg
                 border.width: 1
                 border.color: Theme.m3Line
+
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.resetMenuOpen ? Easing.OutCubic : Easing.InCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.resetMenuOpen ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
 
                 MouseArea { anchors.fill: parent }
 
@@ -554,6 +580,7 @@ PanelWindow {
                         implicitHeight: 32
                         radius: Theme.r(16)
                         color: sbRstAppMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -581,6 +608,7 @@ PanelWindow {
                         implicitHeight: 32
                         radius: Theme.r(16)
                         color: sbRstBarMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -610,6 +638,7 @@ PanelWindow {
                         color: root.confirmFactoryReset
                             ? Theme.m3Error
                             : (sbRstAllMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC)
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -790,6 +819,14 @@ PanelWindow {
                             clip: true
                             selectByMouse: true
                             onTextEdited: root.searchQuery = text
+                            Keys.onUpPressed: {
+                                if (root.searchMatches.length > 0)
+                                    root.searchSelectedIndex = (root.searchSelectedIndex - 1 + root.searchMatches.length) % root.searchMatches.length;
+                            }
+                            Keys.onDownPressed: {
+                                if (root.searchMatches.length > 0)
+                                    root.searchSelectedIndex = (root.searchSelectedIndex + 1) % root.searchMatches.length;
+                            }
                             Keys.onEscapePressed: event => {
                                 if (text.length > 0) {
                                     root.searchQuery = "";
@@ -801,7 +838,8 @@ PanelWindow {
                             }
                             Keys.onReturnPressed: {
                                 if (root.searchMatches.length > 0) {
-                                    root.navigateTo(root.searchMatches[0].pageId);
+                                    const idx = Math.max(0, Math.min(root.searchMatches.length - 1, root.searchSelectedIndex));
+                                    root.navigateTo(root.searchMatches[idx].pageId);
                                     root.searchQuery = "";
                                 }
                             }
@@ -870,7 +908,11 @@ PanelWindow {
 
             // Floating Search Results Dropdown
             Rectangle {
-                visible: root.searchQuery.trim().length > 0
+                readonly property bool hitsShown: root.searchQuery.trim().length > 0
+                opacity: hitsShown ? 1.0 : 0.0
+                visible: opacity > 0.01
+                scale: hitsShown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
+                transformOrigin: Item.TopRight
                 anchors.right: parent.right
                 anchors.rightMargin: 18
                 y: 80
@@ -882,6 +924,9 @@ PanelWindow {
                 border.width: 1
                 border.color: Theme.m3Line
                 clip: true
+
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: parent.hitsShown ? Easing.OutCubic : Easing.InCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: parent.hitsShown ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
 
                 Flickable {
                     anchors.fill: parent
@@ -911,10 +956,16 @@ PanelWindow {
                             delegate: Rectangle {
                                 id: hitBtn
                                 required property var modelData
+                                required property int index
+                                readonly property bool selectedHit: root.searchSelectedIndex === hitBtn.index
                                 Layout.fillWidth: true
                                 implicitHeight: 44
                                 radius: Theme.r(16)
-                                color: hitMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                                color: (hitMouse.containsMouse || hitBtn.selectedHit) ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                                border.width: hitBtn.selectedHit ? 1 : 0
+                                border.color: Theme.m3Primary
+
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                 ColumnLayout {
                                     anchors.fill: parent
@@ -1126,22 +1177,34 @@ PanelWindow {
                                 width: scrollFlick.width
                                 source: root.pageSource
 
-                                NumberAnimation {
+                                ParallelAnimation {
                                     id: pageEnterAnim
-                                    target: pageLoader
-                                    property: "opacity"
-                                    from: 0.0
-                                    to: 1.0
-                                    duration: 120
-                                    easing.type: Easing.OutCubic
+                                    NumberAnimation {
+                                        target: pageLoader
+                                        property: "opacity"
+                                        from: 0.0
+                                        to: 1.0
+                                        duration: Theme.animFast
+                                        easing.type: Easing.OutCubic
+                                    }
+                                    NumberAnimation {
+                                        target: pageLoader
+                                        property: "y"
+                                        from: 8
+                                        to: 0
+                                        duration: Theme.animFast
+                                        easing.type: Easing.OutCubic
+                                    }
                                 }
 
                                 onLoaded: {
                                     scrollFlick.contentY = 0;
                                     if (!Theme.reducedMotion)
                                         pageEnterAnim.restart();
-                                    else
+                                    else {
                                         pageLoader.opacity = 1.0;
+                                        pageLoader.y = 0;
+                                    }
                                 }
                             }
 

@@ -58,7 +58,7 @@ PanelWindow {
 
     Timer {
         id: hideWinTimer
-        interval: 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.isOpen)
@@ -203,6 +203,21 @@ PanelWindow {
         Qt.callLater(() => { root._entered = true; });
     }
 
+    readonly property var targetScreen: {
+        const screens = Quickshell.screens;
+        if (!screens || screens.length === 0)
+            return null;
+        if (root.screenName && root.screenName.length > 0) {
+            for (let i = 0; i < screens.length; i++) {
+                if (screens[i] && screens[i].name === root.screenName)
+                    return screens[i];
+            }
+        }
+        return screens[0];
+    }
+
+    screen: root.targetScreen
+
     anchors {
         top: true
         bottom: true
@@ -257,7 +272,9 @@ PanelWindow {
     // ==================== 1. TOP-RIGHT M3 CONTROL CENTER DRAWER ====================
     Rectangle {
         id: controlsCard
-        visible: root.panelMode === "controls"
+        readonly property bool cardShown: root.shown && root.panelMode === "controls"
+        readonly property bool isMediaStyle: ShellState.sequoiaHubStyle === "media"
+        visible: opacity > 0.01
         anchors.top: parent.top
         anchors.topMargin: root.topBarOffset + 8
         anchors.right: parent.right
@@ -275,13 +292,14 @@ PanelWindow {
         border.color: Theme.m3Line
         clip: true
 
-        opacity: root.shown ? 1.0 : 0.0
-        scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
+        opacity: controlsCard.cardShown ? 1.0 : 0.0
+        scale: controlsCard.cardShown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
         transformOrigin: Item.TopRight
 
-        Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 200; easing.type: Theme.m3Springy } }
+        Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: controlsCard.cardShown ? Theme.animNormal : Theme.animFast; easing.type: controlsCard.cardShown ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: controlsCard.cardShown ? Theme.animNormal : Theme.animFast; easing.type: controlsCard.cardShown ? Theme.m3Springy : Easing.InCubic } }
 
         MouseArea { anchors.fill: parent }
 
@@ -298,8 +316,13 @@ PanelWindow {
                 spacing: 6
 
                 Rectangle {
-                    implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                    implicitWidth: 34; implicitHeight: 34
+                    radius: Theme.r(sqClsMouse.pressed ? 10 : 17)
                     color: sqClsMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    scale: sqClsMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                     MouseArea { id: sqClsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.closeRequested() }
                 }
@@ -325,12 +348,15 @@ PanelWindow {
 
                             implicitHeight: 34
                             implicitWidth: segTxt.implicitWidth + 18
-                            radius: Theme.r(17)
+                            radius: Theme.r(segMouse.pressed ? 11 : 17)
+                            scale: segMouse.pressed ? 0.94 : 1.0
                             color: segBtn.selected
                                 ? Theme.m3Primary
                                 : (segMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
 
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 160 } }
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: segTxt
@@ -356,215 +382,411 @@ PanelWindow {
                 Item { Layout.fillWidth: true }
 
                 Rectangle {
-                    implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                    implicitWidth: 34; implicitHeight: 34
+                    radius: Theme.r(ccSetMouse.pressed ? 10 : 17)
                     color: ccSetMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    scale: ccSetMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                     MouseArea { id: ccSetMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.closeRequested(); root.openSettingsRequested("sequoia"); } }
                 }
 
                 Rectangle {
-                    implicitWidth: 34; implicitHeight: 34; radius: Theme.r(17)
+                    implicitWidth: 34; implicitHeight: 34
+                    radius: Theme.r(ccPwrMouse.pressed ? 10 : 17)
                     color: root.powerMenuOpen ? Theme.m3ErrorContainer : (ccPwrMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
+                    scale: ccPwrMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰐥"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: root.powerMenuOpen ? Theme.m3OnErrorContainer : Theme.m3Error }
                     MouseArea { id: ccPwrMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.togglePowerMenuRequested() }
                 }
             }
 
-            Loader {
+            Item {
+                id: seqPowerSlot
                 Layout.fillWidth: true
-                Layout.preferredHeight: active ? 40 : 0
-                active: root.powerMenuOpen
-                visible: active
-                source: "PowerMenu.qml"
-                onLoaded: {
-                    if (item)
-                        item.actionTriggered.connect(root.closeRequested);
+                Layout.preferredHeight: root.powerMenuOpen ? 40 : 0
+                opacity: root.powerMenuOpen ? 1.0 : 0.0
+                visible: opacity > 0.01
+                clip: true
+
+                Behavior on Layout.preferredHeight { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                Loader {
+                    anchors.fill: parent
+                    active: root.powerMenuOpen || seqPowerSlot.opacity > 0.01
+                    source: "PowerMenu.qml"
+                    onLoaded: {
+                        if (item)
+                            item.actionTriggered.connect(root.closeRequested);
+                    }
                 }
             }
 
-            Flickable {
-                visible: root.controlsTab === "controls"
+            Item {
+                id: controlsStack
                 Layout.fillWidth: true
-                Layout.preferredHeight: visible
-                    ? Math.min(controlsInnerCol.implicitHeight, Math.max(200, controlsCard.maxDrawerH - (root.powerMenuOpen ? 124 : 76)))
-                    : 0
-                contentWidth: width
-                contentHeight: controlsInnerCol.implicitHeight
-                interactive: contentHeight > height
-                boundsBehavior: Flickable.StopAtBounds
+                readonly property int availH: Math.max(200, controlsCard.maxDrawerH - (root.powerMenuOpen ? 124 : 76))
+                Layout.preferredHeight: {
+                    if (root.controlsTab === "controls")
+                        return Math.min(controlsInnerCol.implicitHeight, availH);
+                    if (root.controlsTab === "overview")
+                        return Math.min(seqOverviewTab.implicitHeight, availH);
+                    return controlsCard.tabViewportH;
+                }
                 clip: true
 
-                ColumnLayout {
-                    id: controlsInnerCol
-                    width: parent.width
-                    spacing: 10
+                Behavior on Layout.preferredHeight { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
-                    Loader {
-                        id: qcLoader
-                        Layout.fillWidth: true
-                        readonly property int qcH: 250
-                            + (DeviceCaps.hasBacklight ? 56 : 0)
-                            + ((DeviceCaps.hasWifi || DeviceCaps.hasBluetooth) ? 72 : 0)
-                        readonly property bool showQc: root.panelMode === "controls" && root.controlsTab === "controls"
-                        Layout.preferredHeight: showQc ? (item ? Math.max(120, Math.ceil(item.implicitHeight)) : qcH) : 0
-                        active: root._controlsMainLoaded
-                        visible: showQc
-                        source: "QuickControls.qml"
-                        onLoaded: {
-                            if (item) {
-                                item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "controls");
-                                item.hideHeader = true;
-                                item.hideStyleFooter = true;
-                                item.hideDuplicateToggles = true;
-                                item.tallActionTiles = true;
-                                item.openSettingsRequested.connect(page => {
+                Flickable {
+                    id: seqControlsFlick
+                    anchors.fill: parent
+                    readonly property bool isTab: root.controlsTab === "controls"
+                    opacity: isTab ? 1.0 : 0.0
+                    visible: opacity > 0.01
+                    interactive: isTab && contentHeight > height
+                    contentWidth: width
+                    contentHeight: controlsInnerCol.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+
+                    transform: Translate {
+                        y: (seqControlsFlick.isTab || Theme.reducedMotion) ? 0 : 8
+                        Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    ColumnLayout {
+                        id: controlsInnerCol
+                        width: parent.width
+                        spacing: 10
+
+                        // Media-First Studio Layout Hero Player (when sequoiaHubStyle === "media")
+                        Loader {
+                            Layout.fillWidth: true
+                            readonly property bool showTopMedia: root.panelMode === "controls"
+                                && root.controlsTab === "controls"
+                                && controlsCard.isMediaStyle
+                            Layout.preferredHeight: showTopMedia ? (item ? Math.max(158, Math.ceil(item.implicitHeight)) : 162) : 0
+                            active: root._controlsMainLoaded && controlsCard.isMediaStyle
+                            visible: showTopMedia
+                            source: "MediaCard.qml"
+                            onLoaded: {
+                                if (item) {
+                                    item.player = Qt.binding(() => root.player);
+                                    item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "controls" && controlsCard.isMediaStyle);
+                                }
+                            }
+                        }
+
+                        // Compact WavyArc Telemetry Rings Row (when sequoiaHubStyle === "media")
+                        Rectangle {
+                            id: mediaRingsCard
+                            Layout.fillWidth: true
+                            visible: controlsCard.isMediaStyle
+                            implicitHeight: 92
+                            radius: Theme.r(24)
+                            color: mediaRingsMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                            border.width: 1
+                            border.color: Theme.m3Line
+                            scale: mediaRingsMouse.pressed ? 0.985 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            MouseArea {
+                                id: mediaRingsMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
                                     root.closeRequested();
-                                    root.openSettingsRequested(page);
-                                });
+                                    root.openSettingsRequested("monitor");
+                                }
                             }
-                        }
-                    }
-
-                    Loader {
-                        Layout.fillWidth: true
-                        readonly property bool showMedia: root.panelMode === "controls"
-                            && root.controlsTab === "controls"
-                            && (ShellState.sequoiaHubStyle === "controlcenter" || ShellState.sequoiaHubStyle === "media")
-                        Layout.preferredHeight: showMedia ? (item ? Math.max(158, Math.ceil(item.implicitHeight)) : 162) : 0
-                        active: root._controlsMainLoaded
-                        visible: showMedia
-                        source: "MediaCard.qml"
-                        onLoaded: {
-                            if (item) {
-                                item.player = Qt.binding(() => root.player);
-                                item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "controls");
-                            }
-                        }
-                    }
-
-                    // Spaces + Store Strip
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 42
-                        radius: Theme.r(21)
-                        color: Theme.m3SurfaceC
-                        border.width: 1
-                        border.color: Theme.m3Line
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 4
 
                             RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 3
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 8
 
                                 Repeater {
-                                    model: MangoState.tagsForScreen(root.screenName)
+                                    model: [
+                                        {
+                                            label: "CPU",
+                                            pct: SystemTelemetry.cpuPercent,
+                                            val: Math.round(SystemTelemetry.cpuPercent) + "%",
+                                            hot: SystemTelemetry.cpuPercent > 85
+                                        },
+                                        {
+                                            label: "Memory",
+                                            pct: SystemTelemetry.memPercent,
+                                            val: Math.round(SystemTelemetry.memPercent) + "%",
+                                            hot: SystemTelemetry.memPercent > 85
+                                        },
+                                        {
+                                            label: SystemTelemetry.cpuTempC > 0 ? "Temp" : (DeviceCaps.hasBattery ? "Battery" : "Disk"),
+                                            pct: SystemTelemetry.cpuTempC > 0
+                                                ? Math.min(100, SystemTelemetry.cpuTempC)
+                                                : (DeviceCaps.hasBattery ? DeviceCaps.batteryPercent : SystemTelemetry.diskPercent),
+                                            val: SystemTelemetry.cpuTempC > 0
+                                                ? (SystemTelemetry.cpuTempC + "°C")
+                                                : ((DeviceCaps.hasBattery ? DeviceCaps.batteryPercent : Math.round(SystemTelemetry.diskPercent)) + "%"),
+                                            hot: SystemTelemetry.cpuTempC >= 85
+                                        }
+                                    ]
 
-                                    delegate: Rectangle {
-                                        id: spTag
+                                    delegate: ColumnLayout {
+                                        id: mRing
                                         required property var modelData
-                                        readonly property bool isActive: spTag.modelData.is_active
-                                        readonly property bool isUrgent: spTag.modelData.is_urgent
-                                        readonly property bool isOccupied: spTag.modelData.client_count > 0
-
                                         Layout.fillWidth: true
-                                        implicitHeight: 26
-                                        radius: Theme.r(spTag.isActive ? 13 : 9)
-                                        color: {
-                                            if (spTag.isUrgent) return Theme.m3Error;
-                                            if (spTag.isActive) return Theme.m3Primary;
-                                            if (spTagMouse.containsMouse) return Theme.m3SurfaceHighest;
-                                            return spTag.isOccupied ? Theme.m3SecondaryContainer : "transparent";
+                                        spacing: 2
+
+                                        Item {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            implicitWidth: 52
+                                            implicitHeight: 52
+
+                                            M3WavyArc {
+                                                anchors.fill: parent
+                                                value: Math.max(0.0, Math.min(1.0, mRing.modelData.pct / 100.0))
+                                                moving: root.isOpen && controlsCard.isMediaStyle && root.panelMode === "controls" && root.controlsTab === "controls"
+                                                wavy: ShellState.m3WavyProgress && !Theme.isSimple
+                                                thick: 3.0
+                                                color: mRing.modelData.hot ? Theme.m3Error : Theme.m3Primary
+                                                track: Theme.m3Track
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: mRing.modelData.val
+                                                font.family: Theme.monoFont
+                                                font.pixelSize: Theme.fs(10)
+                                                font.weight: Font.Bold
+                                                color: Theme.m3Ink
+                                            }
                                         }
 
                                         Text {
-                                            anchors.centerIn: parent
-                                            text: spTag.modelData.index
-                                            font.family: Theme.monoFont
-                                            font.pixelSize: Theme.fs(10)
-                                            font.weight: spTag.isActive ? Font.Bold : Font.Medium
-                                            color: spTag.isUrgent ? Theme.m3OnErrorContainer : (spTag.isActive ? Theme.m3OnPrimary : (spTag.isOccupied ? Theme.m3OnSecondaryContainer : Theme.m3InkDim))
-                                        }
-
-                                        MouseArea {
-                                            id: spTagMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: Quickshell.execDetached(["mmsg", "dispatch", "view," + spTag.modelData.index + ",0"])
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: mRing.modelData.label
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fs(9)
+                                            font.weight: Font.Medium
+                                            color: Theme.m3InkDim
                                         }
                                     }
                                 }
                             }
+                        }
 
-                            Rectangle {
-                                implicitWidth: 28; implicitHeight: 28; radius: Theme.r(14)
-                                color: ccStM.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
-                                Text { anchors.centerIn: parent; text: "󰏖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: Theme.m3OnSecondaryContainer }
-                                MouseArea { id: ccStM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.closeRequested(); root.openStoreRequested(); } }
+                        Loader {
+                            id: qcLoader
+                            Layout.fillWidth: true
+                            readonly property int qcH: 250
+                                + (DeviceCaps.hasBacklight ? 56 : 0)
+                                + ((DeviceCaps.hasWifi || DeviceCaps.hasBluetooth) ? 72 : 0)
+                            readonly property bool showQc: root.panelMode === "controls" && root.controlsTab === "controls"
+                            Layout.preferredHeight: showQc ? (item ? Math.max(120, Math.ceil(item.implicitHeight)) : qcH) : 0
+                            active: root._controlsMainLoaded
+                            visible: showQc
+                            source: "QuickControls.qml"
+                            onLoaded: {
+                                if (item) {
+                                    item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "controls");
+                                    item.compactLayout = Qt.binding(() => controlsCard.isMediaStyle);
+                                    item.hideHeader = true;
+                                    item.hideStyleFooter = true;
+                                    item.hideDuplicateToggles = true;
+                                    item.tallActionTiles = true;
+                                    item.openSettingsRequested.connect(page => {
+                                        root.closeRequested();
+                                        root.openSettingsRequested(page);
+                                    });
+                                }
+                            }
+                        }
+
+                        Loader {
+                            Layout.fillWidth: true
+                            readonly property bool showMedia: root.panelMode === "controls"
+                                && root.controlsTab === "controls"
+                                && ShellState.sequoiaHubStyle === "controlcenter"
+                            Layout.preferredHeight: showMedia ? (item ? Math.max(158, Math.ceil(item.implicitHeight)) : 162) : 0
+                            active: root._controlsMainLoaded && ShellState.sequoiaHubStyle === "controlcenter"
+                            visible: showMedia
+                            source: "MediaCard.qml"
+                            onLoaded: {
+                                if (item) {
+                                    item.player = Qt.binding(() => root.player);
+                                    item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "controls");
+                                }
+                            }
+                        }
+
+                        // Spaces + Store Strip
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 42
+                            radius: Theme.r(21)
+                            color: Theme.m3SurfaceC
+                            border.width: 1
+                            border.color: Theme.m3Line
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 4
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
+
+                                    Repeater {
+                                        model: MangoState.tagsForScreen(root.screenName)
+
+                                        delegate: Rectangle {
+                                            id: spTag
+                                            required property var modelData
+                                            readonly property bool isActive: spTag.modelData.is_active
+                                            readonly property bool isUrgent: spTag.modelData.is_urgent
+                                            readonly property bool isOccupied: spTag.modelData.client_count > 0
+
+                                            Layout.fillWidth: true
+                                            implicitHeight: 26
+                                            radius: Theme.r(spTagMouse.pressed ? 8 : (spTag.isActive ? 13 : 9))
+                                            scale: spTagMouse.pressed ? 0.92 : 1.0
+                                            color: {
+                                                if (spTag.isUrgent) return Theme.m3Error;
+                                                if (spTag.isActive) return Theme.m3Primary;
+                                                if (spTagMouse.containsMouse) return Theme.m3SurfaceHighest;
+                                                return spTag.isOccupied ? Theme.m3SecondaryContainer : "transparent";
+                                            }
+                                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: spTag.modelData.index
+                                                font.family: Theme.monoFont
+                                                font.pixelSize: Theme.fs(10)
+                                                font.weight: spTag.isActive ? Font.Bold : Font.Medium
+                                                color: spTag.isUrgent ? Theme.m3OnErrorContainer : (spTag.isActive ? Theme.m3OnPrimary : (spTag.isOccupied ? Theme.m3OnSecondaryContainer : Theme.m3InkDim))
+                                            }
+
+                                            MouseArea {
+                                                id: spTagMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: Quickshell.execDetached(["mmsg", "dispatch", "view," + spTag.modelData.index + ",0"])
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 28; implicitHeight: 28
+                                    radius: Theme.r(ccStM.pressed ? 9 : 14)
+                                    scale: ccStM.pressed ? 0.92 : 1.0
+                                    color: ccStM.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Text { anchors.centerIn: parent; text: "󰏖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: Theme.m3OnSecondaryContainer }
+                                    MouseArea { id: ccStM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.closeRequested(); root.openStoreRequested(); } }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            Flickable {
-                visible: root.controlsTab === "overview"
-                Layout.fillWidth: true
-                Layout.preferredHeight: visible
-                    ? Math.min(seqOverviewTab.implicitHeight, Math.max(200, controlsCard.maxDrawerH - (root.powerMenuOpen ? 124 : 76)))
-                    : 0
-                contentWidth: width
-                contentHeight: seqOverviewTab.implicitHeight
-                interactive: contentHeight > height
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
+                Flickable {
+                    id: seqOverviewFlick
+                    anchors.fill: parent
+                    readonly property bool isTab: root.controlsTab === "overview"
+                    opacity: isTab ? 1.0 : 0.0
+                    visible: opacity > 0.01
+                    interactive: isTab && contentHeight > height
+                    contentWidth: width
+                    contentHeight: seqOverviewTab.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
 
-                M3OverviewTab {
-                    id: seqOverviewTab
-                    width: parent.width
-                    active: root.isOpen && root.panelMode === "controls" && root.controlsTab === "overview"
-                }
-            }
+                    transform: Translate {
+                        y: (seqOverviewFlick.isTab || Theme.reducedMotion) ? 0 : 8
+                        Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-            // Sub-Tab 2: Theme & Wallpaper Switcher (sticky warm loader)
-            Loader {
-                Layout.fillWidth: true
-                readonly property bool showThemes: root.panelMode === "controls" && root.controlsTab === "themes"
-                Layout.preferredHeight: showThemes ? controlsCard.tabViewportH : 0
-                active: root._themesTabLoaded
-                visible: showThemes
-                source: "ThemeSwitcher.qml"
-                onLoaded: {
-                    if (item) {
-                        item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "themes");
-                        item.openSettingsRequested.connect(page => {
+                    M3OverviewTab {
+                        id: seqOverviewTab
+                        width: parent.width
+                        active: root.isOpen && root.panelMode === "controls" && root.controlsTab === "overview"
+                        onOpenMonitorRequested: {
                             root.closeRequested();
-                            root.openSettingsRequested(page);
-                        });
+                            root.openSettingsRequested("monitor");
+                        }
                     }
                 }
-            }
 
-            // Sub-Tab 3: Quick Files Browser (sticky warm loader)
-            Loader {
-                Layout.fillWidth: true
-                readonly property bool showFiles: root.panelMode === "controls" && root.controlsTab === "files"
-                Layout.preferredHeight: showFiles ? controlsCard.tabViewportH : 0
-                active: root._filesTabLoaded
-                visible: showFiles
-                source: "../files/QuickFilesTab.qml"
-                onLoaded: {
-                    if (item) {
-                        item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "files");
-                        item.openFullManagerRequested.connect(path => {
-                            root.closeRequested();
-                            root.openFilesRequested(path);
-                        });
+                // Sub-Tab 2: Theme & Wallpaper Switcher (sticky warm loader)
+                Loader {
+                    id: seqThemesLoader
+                    anchors.fill: parent
+                    readonly property bool isTab: root.panelMode === "controls" && root.controlsTab === "themes"
+                    opacity: isTab ? 1.0 : 0.0
+                    visible: opacity > 0.01
+                    active: root._themesTabLoaded
+                    source: "ThemeSwitcher.qml"
+
+                    transform: Translate {
+                        y: (seqThemesLoader.isTab || Theme.reducedMotion) ? 0 : 8
+                        Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    onLoaded: {
+                        if (item) {
+                            item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "themes");
+                            item.openSettingsRequested.connect(page => {
+                                root.closeRequested();
+                                root.openSettingsRequested(page);
+                            });
+                        }
+                    }
+                }
+
+                // Sub-Tab 3: Quick Files Browser (sticky warm loader)
+                Loader {
+                    id: seqFilesLoader
+                    anchors.fill: parent
+                    readonly property bool isTab: root.panelMode === "controls" && root.controlsTab === "files"
+                    opacity: isTab ? 1.0 : 0.0
+                    visible: opacity > 0.01
+                    active: root._filesTabLoaded
+                    source: "../files/QuickFilesTab.qml"
+
+                    transform: Translate {
+                        y: (seqFilesLoader.isTab || Theme.reducedMotion) ? 0 : 8
+                        Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    onLoaded: {
+                        if (item) {
+                            item.active = Qt.binding(() => root.isOpen && root.panelMode === "controls" && root.controlsTab === "files");
+                            item.openFullManagerRequested.connect(path => {
+                                root.closeRequested();
+                                root.openFilesRequested(path);
+                            });
+                        }
                     }
                 }
             }
@@ -573,7 +795,9 @@ PanelWindow {
 
     // ==================== 2. TOP-RIGHT NOTIFICATION & CALENDAR CENTER ====================
     Rectangle {
-        visible: root.panelMode === "notifications"
+        id: notifsCard
+        readonly property bool cardShown: root.shown && root.panelMode === "notifications"
+        visible: opacity > 0.01
         anchors.top: parent.top
         anchors.topMargin: root.topBarOffset + 8
         anchors.right: parent.right
@@ -586,12 +810,12 @@ PanelWindow {
         border.color: Theme.m3Line
         clip: true
 
-        opacity: root.shown ? 1.0 : 0.0
-        scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
+        opacity: notifsCard.cardShown ? 1.0 : 0.0
+        scale: notifsCard.cardShown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
         transformOrigin: Item.TopRight
 
-        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 190; easing.type: Theme.m3Springy } }
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: notifsCard.cardShown ? Theme.animNormal : Theme.animFast; easing.type: notifsCard.cardShown ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: notifsCard.cardShown ? Theme.animNormal : Theme.animFast; easing.type: notifsCard.cardShown ? Theme.m3Springy : Easing.InCubic } }
 
         MouseArea { anchors.fill: parent }
 
@@ -610,7 +834,9 @@ PanelWindow {
 
     // ==================== 3. CENTERED FLOATING M3 LAUNCHER ====================
     Rectangle {
-        visible: root.panelMode === "launcher"
+        id: launcherCard
+        readonly property bool cardShown: root.shown && root.panelMode === "launcher"
+        visible: opacity > 0.01
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: Math.max(52, root.topBarOffset + 28)
@@ -622,11 +848,11 @@ PanelWindow {
         border.color: Theme.m3Line
         clip: true
 
-        opacity: root.shown ? 1.0 : 0.0
-        scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
+        opacity: launcherCard.cardShown ? 1.0 : 0.0
+        scale: launcherCard.cardShown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
 
-        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 190; easing.type: Theme.m3Springy } }
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: launcherCard.cardShown ? Theme.animNormal : Theme.animFast; easing.type: launcherCard.cardShown ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: launcherCard.cardShown ? Theme.animNormal : Theme.animFast; easing.type: launcherCard.cardShown ? Theme.m3Springy : Easing.InCubic } }
 
         MouseArea { anchors.fill: parent }
 
@@ -669,7 +895,8 @@ PanelWindow {
     // ==================== 4. PASSIVE SEQUOIA TOAST NOTIFICATION & HUD OSD ====================
     Item {
         id: toastContainer
-        visible: root.isPassive
+        readonly property bool toastShown: root.shown && root.isPassive
+        visible: toastRect.opacity > 0.01 || (root.isOpen && root.isPassive)
         anchors.top: parent.top
         anchors.topMargin: root.topBarOffset + 8
         anchors.right: root.panelMode === "notification" ? parent.right : undefined
@@ -692,6 +919,7 @@ PanelWindow {
         }
 
         Rectangle {
+            id: toastRect
             anchors.fill: parent
             radius: Theme.r(28)
             color: Theme.m3PanelBg
@@ -699,8 +927,14 @@ PanelWindow {
             border.color: (root.panelMode === "notification" && osdOverlay.isUrgent) ? Theme.m3Error : Theme.m3Line
             clip: true
 
-            opacity: root.shown ? 1.0 : 0.0
-            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            opacity: toastContainer.toastShown ? 1.0 : 0.0
+            scale: toastContainer.toastShown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+            transform: Translate {
+                y: (toastContainer.toastShown || Theme.reducedMotion) ? 0 : -10
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.shown ? Easing.OutCubic : Easing.InCubic } }
+            }
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.shown ? Easing.OutCubic : Easing.InCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: toastContainer.toastShown ? Theme.animNormal : Theme.animFast; easing.type: toastContainer.toastShown ? Theme.m3Springy : Easing.InCubic } }
 
             OsdOverlay {
                 id: osdOverlay

@@ -337,6 +337,9 @@ ColumnLayout {
                             : (frameMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg)
                         border.width: 1
                         border.color: frameBtn.selected ? Theme.primary : Theme.cardBorder
+                        scale: frameMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: frameTxt
@@ -404,6 +407,10 @@ ColumnLayout {
                             : (glyphMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg)
                         border.width: glyphChip.selected ? 2 : Theme.subBorderWidth
                         border.color: glyphChip.selected ? Theme.primary : Theme.cardBorder
+                        scale: glyphMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         ColumnLayout {
                             id: glyphCol

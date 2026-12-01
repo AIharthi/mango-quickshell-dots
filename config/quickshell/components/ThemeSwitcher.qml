@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import Qt.labs.folderlistmodel
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import ".."
 import "../m3"
@@ -11,9 +12,47 @@ ColumnLayout {
     id: root
 
     property bool active: false
+    property bool _browseCustom: Theme.themeMode === "custom"
+    property var customThemes: []
     readonly property bool narrowLayout: root.width < (modeBar.implicitWidth + 245)
     signal openSettingsRequested(string page)
     spacing: 10
+
+    function refreshCustomThemes(): void {
+        if (!customListProc.running)
+            customListProc.running = true;
+    }
+
+    onActiveChanged: {
+        if (active)
+            refreshCustomThemes();
+    }
+
+    Connections {
+        target: Theme
+        function onThemeModeChanged(): void {
+            if (Theme.themeMode === "custom")
+                root._browseCustom = true;
+            else
+                root._browseCustom = false;
+        }
+    }
+
+    Process {
+        id: customListProc
+        command: [Quickshell.shellPath("scripts/manage-themes.sh"), "custom-list"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse((text || "").trim());
+                    if (Array.isArray(d.themes))
+                        root.customThemes = d.themes;
+                } catch (err) {}
+            }
+        }
+    }
+
+    Component.onCompleted: refreshCustomThemes()
 
     function formatWallpaperName(fname: string): string {
         const clean = String(fname || "")
@@ -55,13 +94,16 @@ ColumnLayout {
                         model: [
                             { id: "dynamic", label: "Dynamic", icon: "󰚰" },
                             { id: "preset",  label: "Presets", icon: "󰏘" },
-                            { id: "accent",  label: "Accent",  icon: "󰌁" }
+                            { id: "accent",  label: "Accent",  icon: "󰌁" },
+                            { id: "custom",  label: "Custom",  icon: "󰣆" }
                         ]
 
                         delegate: Rectangle {
                             id: modeBtn
                             required property var modelData
-                            readonly property bool selected: Theme.themeMode === modeBtn.modelData.id
+                            readonly property bool selected: modeBtn.modelData.id === "custom"
+                                ? (Theme.themeMode === "custom" || root._browseCustom)
+                                : (Theme.themeMode === modeBtn.modelData.id && !root._browseCustom)
 
                             implicitHeight: 28
                             implicitWidth: modeContent.implicitWidth + 14
@@ -69,9 +111,11 @@ ColumnLayout {
                             color: modeBtn.selected
                                 ? Theme.m3Primary
                                 : (modeMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                            scale: modeMouse.pressed ? 0.95 : 1.0
 
                             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 id: modeContent
@@ -98,7 +142,17 @@ ColumnLayout {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Theme.setMode(modeBtn.modelData.id)
+                                onClicked: {
+                                    if (modeBtn.modelData.id === "custom") {
+                                        root._browseCustom = true;
+                                        root.refreshCustomThemes();
+                                        if (Theme.customTheme.length > 0)
+                                            Theme.setMode("custom");
+                                    } else {
+                                        root._browseCustom = false;
+                                        Theme.setMode(modeBtn.modelData.id);
+                                    }
+                                }
                             }
                         }
                     }
@@ -114,6 +168,7 @@ ColumnLayout {
                 color: rndMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                 scale: rndMouse.pressed ? 0.96 : 1.0
 
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
 
@@ -145,6 +200,7 @@ ColumnLayout {
                 color: stuMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                 scale: stuMouse.pressed ? 0.96 : 1.0
 
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
 
@@ -179,6 +235,13 @@ ColumnLayout {
                 font.pixelSize: 9
                 font.weight: Font.Medium
                 color: Theme.applyingTheme ? Theme.m3Primary : Theme.m3Error
+
+                SequentialAnimation on opacity {
+                    running: !root.narrowLayout && Theme.applyingTheme && !Theme.reducedMotion
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.42; duration: 520; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 1.0; duration: 520; easing.type: Easing.InOutQuad }
+                }
             }
 
             // Dark / Light Appearance Toggle Capsule
@@ -189,6 +252,7 @@ ColumnLayout {
                 color: schemeArea.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
                 scale: schemeArea.pressed ? 0.96 : 1.0
 
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
 
@@ -238,6 +302,7 @@ ColumnLayout {
                 color: rndMouseNarrow.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                 scale: rndMouseNarrow.pressed ? 0.96 : 1.0
 
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
 
@@ -267,6 +332,7 @@ ColumnLayout {
                 color: stuMouseNarrow.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                 scale: stuMouseNarrow.pressed ? 0.96 : 1.0
 
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
 
@@ -300,13 +366,20 @@ ColumnLayout {
                 font.pixelSize: 9
                 font.weight: Font.Medium
                 color: Theme.applyingTheme ? Theme.m3Primary : Theme.m3Error
+
+                SequentialAnimation on opacity {
+                    running: root.narrowLayout && Theme.applyingTheme && !Theme.reducedMotion
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.42; duration: 520; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 1.0; duration: 520; easing.type: Easing.InOutQuad }
+                }
             }
         }
     }
 
     // --- 16 Presets Card (shown cleanly in Presets mode) ---
     Rectangle {
-        visible: Theme.themeMode === "preset"
+        visible: Theme.themeMode === "preset" && !root._browseCustom
         Layout.fillWidth: true
         Layout.fillHeight: false
         Layout.preferredHeight: Math.min(126, Math.max(74, presetFlow.implicitHeight + 18))
@@ -344,7 +417,11 @@ ColumnLayout {
                         color: presetChip.isSelected
                             ? Theme.m3Primary
                             : (presetMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                        scale: presetMouse.pressed ? 0.96 : 1.0
+
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: presetChipRow
@@ -382,9 +459,140 @@ ColumnLayout {
         }
     }
 
+    // --- Saved Custom Themes Card (shown in Custom mode) ---
+    Rectangle {
+        visible: Theme.themeMode === "custom" || root._browseCustom
+        Layout.fillWidth: true
+        Layout.fillHeight: false
+        Layout.preferredHeight: root.customThemes.length > 0
+            ? Math.min(118, Math.max(66, custFlow.implicitHeight + 22))
+            : 58
+        Layout.minimumHeight: 54
+        radius: Theme.r(24)
+        color: Theme.m3SurfaceC
+        border.width: 1
+        border.color: Theme.m3Line
+        clip: true
+
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: 10
+            visible: root.customThemes.length > 0
+            contentWidth: width
+            contentHeight: custFlow.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Flow {
+                id: custFlow
+                width: parent.width
+                spacing: 6
+
+                Repeater {
+                    model: root.customThemes
+
+                    delegate: Rectangle {
+                        id: custChip
+                        required property var modelData
+                        readonly property bool isSelected: Theme.themeMode === "custom" && Theme.customTheme === custChip.modelData.slug
+
+                        implicitHeight: 28
+                        implicitWidth: custChipRow.implicitWidth + 14
+                        radius: Theme.r(custChip.isSelected ? 11 : 14)
+                        color: custChip.isSelected
+                            ? Theme.m3Primary
+                            : (custMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                        scale: custMouse.pressed ? 0.96 : 1.0
+
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                        RowLayout {
+                            id: custChipRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Rectangle {
+                                implicitWidth: 10
+                                implicitHeight: 10
+                                radius: 5
+                                color: custChip.modelData.primary ? custChip.modelData.primary : Theme.primary
+                                border.width: custChip.isSelected ? 1 : 0
+                                border.color: custChip.isSelected ? Theme.m3OnPrimary : "transparent"
+                            }
+
+                            Text {
+                                text: String(custChip.modelData.name || custChip.modelData.slug || "")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 10
+                                font.weight: custChip.isSelected ? Font.Bold : Font.Medium
+                                color: custChip.isSelected ? Theme.m3OnPrimary : Theme.m3Ink
+                            }
+                        }
+
+                        MouseArea {
+                            id: custMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Theme.applyCustomTheme(custChip.modelData.slug)
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            visible: root.customThemes.length === 0
+            spacing: 10
+
+            Text {
+                Layout.fillWidth: true
+                text: "No saved custom themes yet"
+                font.family: Theme.fontFamily
+                font.pixelSize: 10
+                color: Theme.m3InkDim
+                elide: Text.ElideRight
+            }
+
+            Rectangle {
+                implicitHeight: 28
+                implicitWidth: mkCustLbl.implicitWidth + 16
+                radius: Theme.r(mkCustMouse.pressed ? 10 : 14)
+                color: mkCustMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
+                scale: mkCustMouse.pressed ? 0.95 : 1.0
+
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                Text {
+                    id: mkCustLbl
+                    anchors.centerIn: parent
+                    text: "Create in Studio"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    color: Theme.m3OnPrimary
+                }
+
+                MouseArea {
+                    id: mkCustMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openSettingsRequested("themes")
+                }
+            }
+        }
+    }
+
     // --- Quick Apple Color Droplets (shown cleanly in Accent mode) ---
     Rectangle {
-        visible: Theme.themeMode === "accent"
+        visible: Theme.themeMode === "accent" && !root._browseCustom
         Layout.fillWidth: true
         Layout.fillHeight: false
         Layout.preferredHeight: Math.max(52, accOuter.implicitHeight + 20)
@@ -476,7 +684,7 @@ ColumnLayout {
                 ? (Quickshell.env("HOME") + rawDir.slice(1))
                 : (rawDir === "~" ? Quickshell.env("HOME") : rawDir)
             folder: "file://" + expandedDir.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")
-            nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.PNG", "*.JPG", "*.JPEG", "*.WEBP"]
+            nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.avif", "*.bmp", "*.PNG", "*.JPG", "*.JPEG", "*.WEBP", "*.AVIF", "*.BMP"]
             showDirs: false
             sortField: FolderListModel.Name
             onStatusChanged: {
@@ -542,6 +750,12 @@ ColumnLayout {
                             asynchronous: true
                             cache: false
                             sourceSize: Qt.size(260, 150)
+                            opacity: status === Image.Ready ? 1.0 : 0.0
+
+                            Behavior on opacity {
+                                enabled: !Theme.reducedMotion
+                                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+                            }
                         }
 
                         // Soft Bottom Gradient Scrim
@@ -573,7 +787,8 @@ ColumnLayout {
 
                         // Floating Circular Checkmark Badge
                         Rectangle {
-                            visible: wallDelegate.isCurrent
+                            opacity: wallDelegate.isCurrent ? 1.0 : 0.0
+                            visible: opacity > 0.01
                             anchors.top: parent.top
                             anchors.right: parent.right
                             anchors.margins: 8
@@ -581,6 +796,20 @@ ColumnLayout {
                             height: 24
                             radius: Theme.r(12)
                             color: Theme.m3Primary
+                            scale: wallDelegate.isCurrent ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.5)
+
+                            Behavior on opacity {
+                                enabled: !Theme.reducedMotion
+                                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+                            }
+                            Behavior on scale {
+                                enabled: !Theme.reducedMotion
+                                NumberAnimation {
+                                    duration: Theme.animNormal
+                                    easing.type: wallDelegate.isCurrent ? Theme.m3Springy : Easing.InCubic
+                                    easing.overshoot: 1.4
+                                }
+                            }
 
                             Text {
                                 anchors.centerIn: parent
@@ -624,7 +853,7 @@ ColumnLayout {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: "No wallpapers found in ~/Pictures/Wallpapers"
+                text: "No wallpapers found in " + wallpaperFolder.rawDir
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 color: Theme.fgSurfaceVariant

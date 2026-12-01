@@ -27,6 +27,7 @@ Rectangle {
     signal wallpaperApplied(string path, bool dynamicMode)
     signal checksumRequested(string path)
     signal dirSizeRequested(string path)
+    signal imageZoomRequested(string path, string name)
 
     radius: Theme.r(24)
     color: root.fileStyle.paneBg
@@ -82,6 +83,13 @@ Rectangle {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fs(9)
                 color: root.fileStyle.accent
+
+                SequentialAnimation on opacity {
+                    running: root.loading && !Theme.reducedMotion
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.45; duration: 500; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 1.0; duration: 500; easing.type: Easing.InOutQuad }
+                }
             }
         }
 
@@ -133,15 +141,53 @@ Rectangle {
                     clip: true
 
                     Image {
+                        id: previewImg
                         anchors.fill: parent
                         anchors.margins: root.pKind === "image" ? 6 : 0
                         visible: root.pKind === "image" && root.pPath.length > 0
+                        opacity: status === Image.Ready ? 1.0 : 0.0
                         source: (root.pKind === "image" && root.pPath.length > 0) ? root.fileStyle.fileUrl(root.pPath) : ""
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: false
                         sourceSize.width: 340
                         sourceSize.height: 240
+
+                        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    }
+
+                    Rectangle {
+                        visible: root.pKind === "image" && previewImg.status === Image.Ready
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 8
+                        width: 24
+                        height: 24
+                        radius: Theme.r(12)
+                        color: stageMouse.containsMouse ? root.fileStyle.accent : Theme.withAlpha(Theme.surfaceContainerLowest, 0.85)
+                        border.width: 1
+                        border.color: Theme.m3Line
+                        opacity: stageMouse.containsMouse ? 1.0 : 0.72
+
+                        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰍉"
+                            font.family: Theme.iconFont
+                            font.pixelSize: Theme.fs(12)
+                            color: stageMouse.containsMouse ? Theme.contrastInk(root.fileStyle.accent) : Theme.fgSurface
+                        }
+                    }
+
+                    MouseArea {
+                        id: stageMouse
+                        anchors.fill: parent
+                        enabled: root.pKind === "image" && root.pPath.length > 0
+                        hoverEnabled: true
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.imageZoomRequested(root.pPath, String(root.d.name || ""))
                     }
 
                     Text {
@@ -206,6 +252,9 @@ Rectangle {
                             color: wpMouse.containsMouse ? Qt.lighter(root.fileStyle.accent, 1.08) : root.fileStyle.accent
                             border.width: Theme.activeControlBorderWidth
                             border.color: root.fileStyle.accent
+                            scale: wpMouse.pressed ? 0.96 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -234,6 +283,9 @@ Rectangle {
                             color: dynMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
                             border.width: Theme.activeControlBorderWidth
                             border.color: Theme.cardBorder
+                            scale: dynMouse.pressed ? 0.96 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -322,6 +374,9 @@ Rectangle {
                             color: opMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
                             border.width: Theme.activeControlBorderWidth
                             border.color: Theme.cardBorder
+                            scale: opMouse.pressed ? 0.96 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -353,6 +408,9 @@ Rectangle {
                             color: tmMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
                             border.width: Theme.activeControlBorderWidth
                             border.color: Theme.cardBorder
+                            scale: tmMouse.pressed ? 0.96 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent

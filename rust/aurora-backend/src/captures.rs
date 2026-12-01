@@ -302,13 +302,8 @@ fn build_list_json(limit: usize) -> String {
         let mut generated = 0usize;
         for e in &mut shown {
             if e.kind == "recording" {
-                e.thumb_path = ensure_video_thumb(
-                    &e.path,
-                    &e.name,
-                    e.mtime_sec,
-                    &thumb_dir,
-                    &mut generated,
-                );
+                e.thumb_path =
+                    ensure_video_thumb(&e.path, &e.name, e.mtime_sec, &thumb_dir, &mut generated);
             }
         }
     }
@@ -598,10 +593,7 @@ pub fn parse_monitors_json(raw: &str) -> Vec<MonitorInfo> {
         if name.is_empty() || width <= 0 || height <= 0 {
             continue;
         }
-        let scale = m
-            .get_f64("scale")
-            .filter(|s| *s > 0.1)
-            .unwrap_or(1.0);
+        let scale = m.get_f64("scale").filter(|s| *s > 0.1).unwrap_or(1.0);
         out.push(MonitorInfo {
             name: name.to_string(),
             x: m.get_i64("x").unwrap_or(0),

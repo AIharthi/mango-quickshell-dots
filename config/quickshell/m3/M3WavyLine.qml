@@ -7,6 +7,7 @@ Item {
     id: wl
 
     property real value: 0.0
+    property real animatedValue: value
     property bool moving: true
     property bool wavy: ShellState.m3WavyProgress && !Theme.isSimple
     property real thick: ShellState.m3WaveThick
@@ -15,9 +16,23 @@ Item {
     property bool handle: true
     property bool seekable: false
     property real phase: 0
+    property real handleScale: drag.pressed ? 1.15 : (drag.containsMouse && seekable ? 1.06 : 1.0)
 
     readonly property bool isDragging: drag.pressed
-    readonly property real shown: drag.pressed ? drag.v : value
+    readonly property real shown: drag.pressed ? drag.v : animatedValue
+
+    Behavior on animatedValue {
+        enabled: !wl.isDragging && !Theme.reducedMotion
+        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+    }
+    Behavior on handleScale {
+        enabled: !Theme.reducedMotion
+        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+    }
+    Behavior on color {
+        enabled: !Theme.reducedMotion
+        ColorAnimation { duration: Theme.animNormal }
+    }
 
     signal moved(real v)
     signal draggingChanged(bool active)
@@ -33,6 +48,7 @@ Item {
 
     onPhaseChanged: cv.requestPaint()
     onShownChanged: cv.requestPaint()
+    onHandleScaleChanged: cv.requestPaint()
     onThickChanged: cv.requestPaint()
     onWavyChanged: cv.requestPaint()
     onColorChanged: cv.requestPaint()
@@ -87,11 +103,12 @@ Item {
 
             // Upright M3 handle bar
             if (wl.handle) {
+                const hh = Math.max(2, (height / 2 - 2) * wl.handleScale);
                 c.strokeStyle = wl.color;
                 c.lineWidth = Math.max(3, t);
                 c.beginPath();
-                c.moveTo(hx, mid - height / 2 + 2);
-                c.lineTo(hx, mid + height / 2 - 2);
+                c.moveTo(hx, mid - hh);
+                c.lineTo(hx, mid + hh);
                 c.stroke();
             }
         }
@@ -103,6 +120,7 @@ Item {
         anchors.topMargin: -6
         anchors.bottomMargin: -6
         enabled: wl.seekable
+        hoverEnabled: wl.seekable
         cursorShape: wl.seekable ? Qt.PointingHandCursor : Qt.ArrowCursor
         property real v: 0
 

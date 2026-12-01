@@ -73,6 +73,9 @@ Item {
         border.color: Theme.m3Line
         clip: true
 
+        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
+
         // Crisp 1px bottom hairline in flush bar mode
         Rectangle {
             visible: !ShellState.sequoiaBarFloating
@@ -98,6 +101,11 @@ Item {
                 implicitHeight: Math.max(22, barSurface.height - 6)
                 radius: Theme.isSimple ? 0 : (menuBtnMouse.pressed ? Theme.r(7) : Math.round(implicitHeight / 2))
                 color: menuBtnMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
+                scale: menuBtnMouse.pressed ? 0.92 : 1.0
+
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -175,6 +183,9 @@ Item {
                 color: mbLayMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
                 border.width: 1
                 border.color: Theme.m3Line
+                scale: mbLayMouse.pressed ? 0.93 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: mbLayTxt
@@ -184,6 +195,7 @@ Item {
                     font.pixelSize: Theme.fs(9)
                     font.weight: Font.Bold
                     color: mbLayMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 }
 
                 MouseArea {
@@ -206,6 +218,11 @@ Item {
             width: Math.min(availWidth, centerMediaRow.implicitWidth + 14)
             radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
             color: centerMediaMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+            scale: centerMediaMouse.pressed ? 0.97 : 1.0
+
+            Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic } }
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: centerMediaRow
@@ -282,6 +299,13 @@ Item {
                         root.toggleControlCenterRequested();
                     }
                 }
+                onWheel: wheel => {
+                    if (!root.player) return;
+                    if (wheel.angleDelta.y > 0 && root.player.canGoNext)
+                        root.player.next();
+                    else if (wheel.angleDelta.y < 0 && root.player.canGoPrevious)
+                        root.player.previous();
+                }
             }
         }
 
@@ -300,18 +324,34 @@ Item {
                 implicitHeight: 19
                 implicitWidth: seqRecRow.implicitWidth + 10
                 radius: Theme.r(8)
-                color: Theme.withAlpha(Theme.error, 0.22)
+                color: seqRecMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.30) : Theme.withAlpha(Theme.error, 0.22)
+                scale: seqRecMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqRecRow
                     anchors.centerIn: parent
                     spacing: 4
-                    Text { text: "󰑊"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.error }
+                    Text {
+                        text: "󰑊"
+                        font.family: Theme.iconFont
+                        font.pixelSize: Theme.fs(9)
+                        color: Theme.error
+                        SequentialAnimation on opacity {
+                            running: ShellState.recordingActive && root.visible && !Theme.reducedMotion
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: 750; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                        }
+                    }
                     Text { text: "REC " + ShellState.formatTimer(ShellState.recordingElapsedSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.error }
                 }
 
                 MouseArea {
+                    id: seqRecMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/record-screen.sh"), "stop"])
                 }
@@ -325,6 +365,9 @@ Item {
                 implicitWidth: seqGmRow.implicitWidth + 10
                 radius: Theme.r(8)
                 color: seqGmMouse.containsMouse ? Theme.tileActiveBg : Theme.controlFillHover
+                scale: seqGmMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqGmRow
@@ -345,6 +388,9 @@ Item {
                 implicitWidth: seqEthRow.implicitWidth + 10
                 radius: Theme.r(10)
                 color: seqEthMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+                scale: seqEthMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqEthRow
@@ -365,6 +411,9 @@ Item {
                 implicitWidth: seqTimerRow.implicitWidth + 10
                 radius: Theme.r(8)
                 color: seqTimerMouse.containsMouse ? Theme.tileActiveBg : Theme.controlFillHover
+                scale: seqTimerMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqTimerRow
@@ -384,6 +433,9 @@ Item {
                 implicitWidth: seqSwRow.implicitWidth + 10
                 radius: Theme.r(8)
                 color: seqSwMouse.containsMouse ? Theme.tileActiveBg : Theme.controlFillHover
+                scale: seqSwMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqSwRow
@@ -403,6 +455,9 @@ Item {
                 implicitWidth: seqFmOpRow.implicitWidth + 10
                 radius: Theme.r(8)
                 color: seqFmOpMouse.containsMouse ? Theme.tileActiveBg : Theme.controlFillHover
+                scale: seqFmOpMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqFmOpRow
@@ -422,6 +477,9 @@ Item {
                 implicitWidth: seqWeatherRow.implicitWidth + 8
                 radius: Theme.r(8)
                 color: seqWeatherMouse.containsMouse ? Theme.controlFillHover : "transparent"
+                scale: seqWeatherMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqWeatherRow
@@ -469,6 +527,9 @@ Item {
                 implicitWidth: seqVolRow.implicitWidth + 10
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: seqVolMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: seqVolMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqVolRow
@@ -505,14 +566,17 @@ Item {
                 }
             }
 
-            // Keyboard Layout Badge
+            // Keyboard Layout Badge (Click to switch layout)
             Rectangle {
                 Layout.alignment: Qt.AlignVCenter
                 visible: ShellState.barShowKbLayout && MangoState.kbLayoutShort.length > 0
                 implicitHeight: Math.max(18, barSurface.height - 8)
                 implicitWidth: seqKbRow.implicitWidth + 10
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
-                color: Theme.m3SurfaceC
+                color: seqKbMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                scale: seqKbMouse.pressed ? 0.93 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqKbRow
@@ -520,6 +584,14 @@ Item {
                     spacing: 3
                     Text { text: "󰌌"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3InkDim }
                     Text { text: MangoState.kbLayoutShort; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.DemiBold; color: Theme.m3Ink }
+                }
+
+                MouseArea {
+                    id: seqKbMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MangoState.switchKeyboardLayout()
                 }
             }
 
@@ -531,6 +603,9 @@ Item {
                 implicitHeight: implicitWidth
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: seqDndMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                scale: seqDndMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰂛"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.m3Primary }
                 MouseArea { id: seqDndMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleDnd() }
             }
@@ -542,6 +617,9 @@ Item {
                 implicitHeight: implicitWidth
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: seqAwakeMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                scale: seqAwakeMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰅶"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.m3Primary }
                 MouseArea { id: seqAwakeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleKeepAwake() }
             }
@@ -563,6 +641,9 @@ Item {
                 implicitHeight: implicitWidth
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: seqStoreMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: seqStoreMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰏖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: seqStoreMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: seqStoreMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openStoreRequested() }
             }
@@ -577,6 +658,9 @@ Item {
                 color: root.openPanelMode === "launcher"
                     ? Theme.m3SecondaryContainer
                     : (seqSpotMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                scale: seqSpotMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰍉"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: root.openPanelMode === "launcher" ? Theme.m3OnSecondaryContainer : Theme.m3Ink }
                 MouseArea { id: seqSpotMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleSpotlightRequested() }
             }
@@ -590,6 +674,9 @@ Item {
                 color: root.openPanelMode === "controls"
                     ? Theme.m3Primary
                     : (seqCcMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC)
+                scale: seqCcMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -623,6 +710,9 @@ Item {
                 color: root.openPanelMode === "notifications"
                     ? Theme.m3SecondaryContainer
                     : (seqDateMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                scale: seqDateMouse.pressed ? 0.96 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: seqDateRow

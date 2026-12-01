@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Mpris
 
 Singleton {
     id: root
@@ -70,13 +71,24 @@ Singleton {
     property bool wallpaperSlideshowEnabled: false
     property int wallpaperSlideshowMinutes: 15
 
-    // --- Session Focus Timer, Stopwatch, Weather, Game Mode & Screen Recording ---
+    // --- Session Focus Timer, Pomodoro, Stopwatch, Weather, Game Mode & Screen Recording ---
     property bool timerActive: false
     property int timerDurationSec: 1500
     property int timerRemainingSec: 1500
+    property bool pomodoroEnabled: false
+    property string pomodoroPhase: "work"        // "work" | "shortBreak" | "longBreak"
+    property int pomodoroSession: 1              // 1..4
+    property int pomodoroCompleted: 0
+    property bool pomodoroAutoDnd: false
+    property int pomodoroWorkMin: 25
+    property int pomodoroShortBreakMin: 5
+    property int pomodoroLongBreakMin: 15
+    property bool _pomodoroPreBreakDnd: false
     property bool stopwatchActive: false
     property int stopwatchElapsedSec: 0
     property var stopwatchLaps: []
+    property var workspaceNames: ({})
+    property string preferredPlayerId: ""
     property bool weatherAvailable: false
     property string weatherTemp: ""
     property string weatherFeelsLike: ""
@@ -476,6 +488,12 @@ Singleton {
             if (d.pipCorner !== undefined && String(d.pipCorner).length > 0) root.pipCorner = String(d.pipCorner);
             if (d.pipWidthPct !== undefined) root.pipWidthPct = Math.max(18, Math.min(45, Number(d.pipWidthPct)));
             if (d.pipMargin !== undefined) root.pipMargin = Math.max(6, Math.min(64, Number(d.pipMargin)));
+            if (Array.isArray(d.recentAppIds)) root.recentAppIds = d.recentAppIds.slice(0, 16);
+            if (d.workspaceNames && typeof d.workspaceNames === "object" && !Array.isArray(d.workspaceNames)) root.workspaceNames = d.workspaceNames;
+            if (d.pomodoroAutoDnd !== undefined) root.pomodoroAutoDnd = !!d.pomodoroAutoDnd;
+            if (d.pomodoroWorkMin !== undefined) root.pomodoroWorkMin = Math.max(5, Math.min(120, Number(d.pomodoroWorkMin)));
+            if (d.pomodoroShortBreakMin !== undefined) root.pomodoroShortBreakMin = Math.max(1, Math.min(45, Number(d.pomodoroShortBreakMin)));
+            if (d.pomodoroLongBreakMin !== undefined) root.pomodoroLongBreakMin = Math.max(5, Math.min(60, Number(d.pomodoroLongBreakMin)));
             root.lastError = "";
         } catch (err) {
             prefsRetryTimer.restart();
@@ -684,6 +702,22 @@ Singleton {
         else if (key === "pipCorner") root.pipCorner = String(value);
         else if (key === "pipWidthPct") root.pipWidthPct = Math.max(18, Math.min(45, Number(value)));
         else if (key === "pipMargin") root.pipMargin = Math.max(6, Math.min(64, Number(value)));
+        else if (key === "recentAppIds") {
+            try {
+                const arr = typeof value === "string" ? JSON.parse(value) : value;
+                if (Array.isArray(arr)) root.recentAppIds = arr.slice(0, 16);
+            } catch (err) {}
+        }
+        else if (key === "workspaceNames") {
+            try {
+                const obj = typeof value === "string" ? JSON.parse(value) : value;
+                if (obj && typeof obj === "object" && !Array.isArray(obj)) root.workspaceNames = obj;
+            } catch (err) {}
+        }
+        else if (key === "pomodoroAutoDnd") root.pomodoroAutoDnd = !!value;
+        else if (key === "pomodoroWorkMin") root.pomodoroWorkMin = Math.max(5, Math.min(120, Number(value)));
+        else if (key === "pomodoroShortBreakMin") root.pomodoroShortBreakMin = Math.max(1, Math.min(45, Number(value)));
+        else if (key === "pomodoroLongBreakMin") root.pomodoroLongBreakMin = Math.max(5, Math.min(60, Number(value)));
     }
 
     function setPref(key: string, value): void {
@@ -1144,6 +1178,7 @@ Singleton {
             summary: String(notif.summary || "Notification"),
             body: String(notif.body || ""),
             appName: String(notif.appName || "System"),
+            appIcon: String(notif.appIcon || ""),
             urgency: Number(notif.urgency || 0),
             timeStr: formatTime(new Date())
         };
@@ -1190,9 +1225,131 @@ Singleton {
         return hrs > 0 ? (hrs + ":" + mm + ":" + ss) : (mm + ":" + ss);
     }
 
+    function workspaceNameFor(idx: int): string {
+        const key = String(idx);
+        const map = root.workspaceNames || ({});
+        return map[key] ? String(map[key]).trim() : "";
+    }
+
+    function setWorkspaceName(idx: int, rawName: string): void {
+        const key = String(idx);
+        if (idx < 1 || idx > 9)
+            return;
+        const clean = String(rawName || "").trim().slice(0, 16);
+        const next = Object.assign({}, root.workspaceNames || ({}));
+        if (clean.length > 0)
+            next[key] = clean;
+        else
+            delete next[key];
+        setPref("workspaceNames", JSON.stringify(next));
+    }
+
+    function playerKey(p): string {
+        if (!p)
+            return "";
+        return String(p.dbusName || p.identity || p.desktopEntry || "");
+    }
+
+    function cycleMprisPlayer(): void {
+        const players = Mpris.players.values;
+        if (!players || players.length < 2)
+            return;
+        const valid = [];
+        for (let i = 0; i < players.length; i++) {
+            const p = players[i];
+            if (p && (p.isPlaying || (p.trackTitle && p.trackTitle.length > 0) || p.identity))
+                valid.push(p);
+        }
+        if (valid.length < 2)
+            return;
+        let curIdx = -1;
+        for (let i = 0; i < valid.length; i++) {
+            if (root.playerKey(valid[i]) === root.preferredPlayerId) {
+                curIdx = i;
+                break;
+            }
+        }
+        const nextIdx = (curIdx + 1) % valid.length;
+        root.preferredPlayerId = root.playerKey(valid[nextIdx]);
+    }
+
+    function setPomodoroEnabled(enabled: bool): void {
+        root.pomodoroEnabled = !!enabled;
+        if (root.pomodoroEnabled) {
+            root.pomodoroPhase = "work";
+            root.pomodoroSession = 1;
+            const sec = root.pomodoroWorkMin * 60;
+            root.timerActive = false;
+            root.timerDurationSec = sec;
+            root.timerRemainingSec = sec;
+        }
+    }
+
+    function togglePomodoroAutoDnd(): void {
+        setPref("pomodoroAutoDnd", !root.pomodoroAutoDnd);
+    }
+
+    function adjustTimerMinutes(deltaMin: int): void {
+        const base = root.timerActive ? root.timerRemainingSec : root.timerDurationSec;
+        const next = Math.max(60, Math.min(7200, base + deltaMin * 60));
+        root.timerRemainingSec = next;
+        if (!root.timerActive)
+            root.timerDurationSec = next;
+    }
+
+    function _applyPomodoroNextPhase(sendAlert: bool): void {
+        let title = "Focus Session Complete";
+        let body = "Time is up. Take a short break.";
+        if (root.pomodoroPhase === "work") {
+            root.pomodoroCompleted += 1;
+            if (root.pomodoroAutoDnd) {
+                root._pomodoroPreBreakDnd = root.dnd;
+                if (root.dnd)
+                    setPref("dnd", false);
+            }
+            if (root.pomodoroSession >= 4) {
+                root.pomodoroPhase = "longBreak";
+                const sec = root.pomodoroLongBreakMin * 60;
+                root.timerDurationSec = sec;
+                root.timerRemainingSec = sec;
+                body = "4 sessions complete. Start your " + root.pomodoroLongBreakMin + "m long break.";
+            } else {
+                root.pomodoroPhase = "shortBreak";
+                const sec = root.pomodoroShortBreakMin * 60;
+                root.timerDurationSec = sec;
+                root.timerRemainingSec = sec;
+                body = "Session " + root.pomodoroSession + "/4 done. Take a " + root.pomodoroShortBreakMin + "m break.";
+            }
+        } else {
+            title = "Break Complete";
+            root.pomodoroSession = (root.pomodoroPhase === "longBreak") ? 1 : (root.pomodoroSession + 1);
+            root.pomodoroPhase = "work";
+            const sec = root.pomodoroWorkMin * 60;
+            root.timerDurationSec = sec;
+            root.timerRemainingSec = sec;
+            body = "Ready for Focus session " + root.pomodoroSession + "/4 (" + root.pomodoroWorkMin + "m).";
+        }
+        if (sendAlert) {
+            Quickshell.execDetached([
+                "sh", "-c",
+                "command -v notify-send >/dev/null 2>&1 && notify-send -a 'Focus Timer' \"$1\" \"$2\" -t 6000",
+                "_", title, body
+            ]);
+        }
+    }
+
+    function skipPomodoroPhase(): void {
+        root.timerActive = false;
+        if (!root.pomodoroEnabled)
+            root.pomodoroEnabled = true;
+        root._applyPomodoroNextPhase(false);
+    }
+
     function startTimer(): void {
         if (root.timerRemainingSec <= 0)
             root.timerRemainingSec = root.timerDurationSec;
+        if (root.pomodoroEnabled && root.pomodoroPhase === "work" && root.pomodoroAutoDnd && !root.dnd)
+            setPref("dnd", true);
         root.timerActive = true;
     }
 
@@ -1230,9 +1387,20 @@ Singleton {
     }
 
     function addStopwatchLap(): void {
-        const lapStr = formatTimer(root.stopwatchElapsedSec);
-        const list = (root.stopwatchLaps || []).slice(0, 7);
-        root.stopwatchLaps = [lapStr].concat(list);
+        const curSec = root.stopwatchElapsedSec;
+        const curList = root.stopwatchLaps || [];
+        let prevTotal = 0;
+        if (curList.length > 0 && curList[0] && typeof curList[0].totalSec === "number")
+            prevTotal = curList[0].totalSec;
+        const delta = Math.max(0, curSec - prevTotal);
+        const entry = {
+            totalSec: curSec,
+            splitSec: delta,
+            text: formatTimer(curSec),
+            splitText: "+" + formatTimer(delta)
+        };
+        const list = curList.slice(0, 19);
+        root.stopwatchLaps = [entry].concat(list);
     }
 
     function refreshWeather(force: bool): void {
@@ -1346,11 +1514,15 @@ Singleton {
                 root.timerRemainingSec -= 1;
             } else {
                 root.timerActive = false;
-                root.timerRemainingSec = root.timerDurationSec;
-                Quickshell.execDetached([
-                    "sh", "-c",
-                    "command -v notify-send >/dev/null 2>&1 && notify-send -a 'Focus Timer' 'Focus Session Complete' 'Time is up. Take a short break.' -t 6000"
-                ]);
+                if (root.pomodoroEnabled) {
+                    root._applyPomodoroNextPhase(true);
+                } else {
+                    root.timerRemainingSec = root.timerDurationSec;
+                    Quickshell.execDetached([
+                        "sh", "-c",
+                        "command -v notify-send >/dev/null 2>&1 && notify-send -a 'Focus Timer' 'Focus Session Complete' 'Time is up. Take a short break.' -t 6000"
+                    ]);
+                }
             }
         }
     }
@@ -1415,18 +1587,27 @@ Singleton {
         return Qt.formatDateTime(dt, root.dateFormat.length > 0 ? root.dateFormat : "ddd d MMM");
     }
 
+    function recentAppRank(appId: string): int {
+        const clean = String(appId || "").replace(/\.desktop$/i, "").toLowerCase().trim();
+        if (clean.length === 0)
+            return 999;
+        const cur = Array.isArray(root.recentAppIds) ? root.recentAppIds : [];
+        const idx = cur.indexOf(clean);
+        return idx >= 0 ? idx : 999;
+    }
+
     function recordAppLaunch(appId: string): void {
         const clean = String(appId || "").replace(/\.desktop$/i, "").toLowerCase().trim();
         if (clean.length === 0)
             return;
         const cur = Array.isArray(root.recentAppIds) ? root.recentAppIds : [];
         const next = [clean];
-        for (let i = 0; i < cur.length && next.length < 12; i++) {
+        for (let i = 0; i < cur.length && next.length < 16; i++) {
             const existing = String(cur[i] || "").replace(/\.desktop$/i, "").toLowerCase().trim();
             if (existing.length > 0 && existing !== clean)
                 next.push(existing);
         }
-        root.recentAppIds = next;
+        setPref("recentAppIds", JSON.stringify(next));
     }
 
     function applyEthShareJson(raw: string): void {

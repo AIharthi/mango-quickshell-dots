@@ -357,7 +357,7 @@ ColumnLayout {
                                 : (root.outVolume > 1.0 ? Theme.warning : Theme.primary)
 
                             Behavior on width {
-                                enabled: !root._dragging && !Theme.isSimple
+                                enabled: !root._dragging && !Theme.reducedMotion
                                 NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                             }
                         }
@@ -487,11 +487,11 @@ ColumnLayout {
                     scale: sinkMouse.pressed ? 0.98 : 1.0
 
                     Behavior on color {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                     }
 
@@ -601,7 +601,7 @@ ColumnLayout {
                             color: root.inMuted ? Theme.outline : Theme.secondary
 
                             Behavior on width {
-                                enabled: !root._dragging && !Theme.isSimple
+                                enabled: !root._dragging && !Theme.reducedMotion
                                 NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                             }
                         }
@@ -665,11 +665,11 @@ ColumnLayout {
                     scale: srcMouse.pressed ? 0.98 : 1.0
 
                     Behavior on color {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
-                        enabled: !Theme.isSimple
+                        enabled: !Theme.reducedMotion
                         NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                     }
 

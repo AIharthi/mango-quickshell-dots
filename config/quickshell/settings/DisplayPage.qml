@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import ".."
+import "../m3"
 
 ColumnLayout {
     id: root
@@ -16,6 +17,7 @@ ColumnLayout {
     property var selectedVrrByOutput: ({})
     property var selectedPosByOutput: ({})
     property int brightnessPct: 80
+    property real _pendingNightTemp: ShellState.nightLightTemp
     property string statusMsg: ""
 
     readonly property int enabledCount: {
@@ -266,6 +268,13 @@ ColumnLayout {
         onTriggered: root.refresh()
     }
 
+    Timer {
+        id: nightLightApplyTimer
+        interval: 140
+        repeat: false
+        onTriggered: ShellState.setNightLight(true, Math.round(root._pendingNightTemp))
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
@@ -286,6 +295,9 @@ ColumnLayout {
             color: refMouse.containsMouse ? Theme.hoverBg : Theme.cardBg
             border.width: Theme.subBorderWidth
             border.color: Theme.cardBorder
+            scale: refMouse.pressed ? 0.96 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: refRow
@@ -441,11 +453,11 @@ ColumnLayout {
                             scale: modePillMouse.pressed ? 0.95 : 1.0
 
                             Behavior on color {
-                                enabled: !Theme.isSimple
+                                enabled: !Theme.reducedMotion
                                 ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                             }
                             Behavior on scale {
-                                enabled: !Theme.isSimple
+                                enabled: !Theme.reducedMotion
                                 NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                             }
 
@@ -501,11 +513,11 @@ ColumnLayout {
                             scale: scaleMouse.pressed ? 0.95 : 1.0
 
                             Behavior on color {
-                                enabled: !Theme.isSimple
+                                enabled: !Theme.reducedMotion
                                 ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                             }
                             Behavior on scale {
-                                enabled: !Theme.isSimple
+                                enabled: !Theme.reducedMotion
                                 NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                             }
 
@@ -558,6 +570,9 @@ ColumnLayout {
                                 : (rotMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: rotPill.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.primary
+                            scale: rotMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: rotTxt
@@ -616,9 +631,12 @@ ColumnLayout {
                                 implicitHeight: 24
                                 implicitWidth: mPosTxt.implicitWidth + 14
                                 radius: Theme.r(7)
-                                color: mPosPill.selected ? Theme.primary : Theme.subCardBg
+                                color: mPosPill.selected ? Theme.primary : (mPosMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                                 border.width: mPosPill.selected ? Theme.activeControlBorderWidth : 0
                                 border.color: Theme.primary
+                                scale: mPosMouse.pressed ? 0.95 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     id: mPosTxt
@@ -631,6 +649,7 @@ ColumnLayout {
                                 }
 
                                 MouseArea {
+                                    id: mPosMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
@@ -686,11 +705,11 @@ ColumnLayout {
                         scale: applyLiveMouse.pressed ? 0.97 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -722,11 +741,11 @@ ColumnLayout {
                         scale: saveRuleMouse.pressed ? 0.97 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -797,9 +816,12 @@ ColumnLayout {
                         Layout.fillWidth: true
                         implicitHeight: 24
                         radius: Theme.r(7)
-                        color: brtPill.selected ? Theme.primary : Theme.subCardBg
+                        color: brtPill.selected ? Theme.primary : (brtMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                         border.width: brtPill.selected ? Theme.activeControlBorderWidth : 0
                         border.color: Theme.primary
+                        scale: brtMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -811,6 +833,7 @@ ColumnLayout {
                         }
 
                         MouseArea {
+                            id: brtMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
@@ -862,7 +885,7 @@ ColumnLayout {
                     }
 
                     Text {
-                        text: "Reduce blue light emission at " + ShellState.nightLightTemp + "K"
+                        text: "Reduce blue light emission at " + Math.round(nlSlider.shown) + "K"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(11)
                         color: Theme.fgSurface
@@ -873,6 +896,24 @@ ColumnLayout {
                     checked: ShellState.nightLightEnabled
                     activeColor: Theme.warning
                     onToggled: ShellState.setNightLight(!ShellState.nightLightEnabled, ShellState.nightLightTemp)
+                }
+            }
+
+            M3Slider {
+                id: nlSlider
+                Layout.fillWidth: true
+                from: 2200
+                to: 6500
+                step: 100
+                unit: "K"
+                value: ShellState.nightLightTemp
+                onMoved: v => {
+                    root._pendingNightTemp = v;
+                    nightLightApplyTimer.restart();
+                }
+                onReleased: v => {
+                    nightLightApplyTimer.stop();
+                    ShellState.setNightLight(true, Math.round(v));
                 }
             }
 
@@ -896,6 +937,9 @@ ColumnLayout {
                             : (nlMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                         border.width: nlPill.selected ? Theme.activeControlBorderWidth : 0
                         border.color: Theme.warning
+                        scale: nlMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: nlTxt

@@ -21,6 +21,7 @@ Scope {
 
     // --- Session & Tool State ---
     property bool _readyToShow: false
+    property bool _canceling: false
     property int _sessionSeq: 0
     property string captureKind: "photo"      // "photo" | "video"
     property string selectMode: "area"        // "area" | "window" | "screen"
@@ -165,7 +166,7 @@ Scope {
 
     function cycleDelay(): void {
         const cur = root.delaySec;
-        root.delaySec = cur < 3 ? 3 : (cur < 5 ? 5 : 0);
+        root.delaySec = cur < 3 ? 3 : (cur < 5 ? 5 : (cur < 10 ? 10 : 0));
     }
 
     function cycleAudio(): void {
@@ -196,12 +197,21 @@ Scope {
         countdownTickTimer.stop();
         postHideExecTimer.stop();
         delayedCleanupTimer.stop();
+        cancelFadeTimer.stop();
         root.countingDown = false;
-        root._readyToShow = false;
         root.hasAnchor = false;
         root.hasSelection = false;
-        cleanupTempFiles("");
-        root.closeRequested();
+        if (!Theme.reducedMotion && root._readyToShow) {
+            root._canceling = true;
+            root._readyToShow = false;
+            cancelFadeTimer.restart();
+            root.closeRequested();
+        } else {
+            root._canceling = false;
+            root._readyToShow = false;
+            cleanupTempFiles("");
+            root.closeRequested();
+        }
     }
 
     function nudgeSelection(dx: int, dy: int, resize: bool): void {
@@ -246,6 +256,8 @@ Scope {
         }
 
         root._pendingAction = action;
+        cancelFadeTimer.stop();
+        root._canceling = false;
         if (root.delaySec > 0) {
             root._readyToShow = false;
             root.countdownLeft = root.delaySec;
@@ -387,6 +399,8 @@ Scope {
     onIsOpenChanged: {
         if (root.isOpen) {
             delayedCleanupTimer.stop();
+            cancelFadeTimer.stop();
+            root._canceling = false;
             cleanupTempFiles("");
             root._readyToShow = false;
             root._cleanupKeepPath = "";
@@ -413,8 +427,19 @@ Scope {
             postHideExecTimer.stop();
             root.countingDown = false;
             root._readyToShow = false;
-            if (root._cleanupKeepPath.length === 0)
+            if (!root._canceling && root._cleanupKeepPath.length === 0)
                 cleanupTempFiles("");
+        }
+    }
+
+    Timer {
+        id: cancelFadeTimer
+        interval: Theme.reducedMotion ? 10 : Theme.animFast + 20
+        repeat: false
+        onTriggered: {
+            root._canceling = false;
+            if (!root.isOpen && root._cleanupKeepPath.length === 0)
+                root.cleanupTempFiles("");
         }
     }
 
@@ -623,8 +648,15 @@ Scope {
             PanelWindow {
                 id: snipWin
                 screen: monScope.modelData
-                visible: root.isOpen && root._readyToShow && !root.countingDown
+                visible: (root.isOpen && root._readyToShow && !root.countingDown) || root._canceling
                 color: "transparent"
+
+                readonly property bool visualShown: root.isOpen && root._readyToShow && !root.countingDown
+                property real visualOpacity: visualShown ? 1.0 : 0.0
+                Behavior on visualOpacity {
+                    enabled: !Theme.reducedMotion && (snipWin.visualShown || root._canceling)
+                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+                }
 
                 anchors {
                     top: true
@@ -642,7 +674,7 @@ Scope {
                     : WlrKeyboardFocus.None
 
                 onVisibleChanged: {
-                    if (visible && monScope.isDockScreen)
+                    if (visible && snipWin.visualShown && monScope.isDockScreen)
                         keyScope.forceActiveFocus();
                 }
 
@@ -698,10 +730,10 @@ Scope {
                 readonly property bool dockHovering: dockPanel.visible && monScope.pointerInside
                     && monScope.hoverX >= dockPanel.x && monScope.hoverX <= dockPanel.x + dockPanel.width
                     && monScope.hoverY >= dockPanel.y && monScope.hoverY <= dockPanel.y + dockPanel.height
-                readonly property bool microHovering: microBar.visible && monScope.pointerInside
+                readonly property bool microHovering: microBar.barShown && monScope.pointerInside
                     && monScope.hoverX >= microBar.x && monScope.hoverX <= microBar.x + microBar.width
                     && monScope.hoverY >= microBar.y && monScope.hoverY <= microBar.y + microBar.height
-                readonly property bool guideHovering: guidePill.visible && monScope.pointerInside
+                readonly property bool guideHovering: guidePill.guideShown && monScope.pointerInside
                     && monScope.hoverX >= guidePill.x && monScope.hoverX <= guidePill.x + guidePill.width
                     && monScope.hoverY >= guidePill.y && monScope.hoverY <= guidePill.y + guidePill.height
 
@@ -709,7 +741,7 @@ Scope {
                 FocusScope {
                     id: keyScope
                     anchors.fill: parent
-                    focus: monScope.isDockScreen && snipWin.visible
+                    focus: monScope.isDockScreen && snipWin.visualShown
 
                     Keys.onPressed: event => {
                         const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
@@ -723,6 +755,9 @@ Scope {
                                 root.cancelSnip();
                             }
                             event.accepted = true;
+                        } else if (event.key === Qt.Key_Backspace) {
+                            root.clearSelection();
+                            event.accepted = true;
                         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                             root.beginExecute("save");
                             event.accepted = true;
@@ -732,7 +767,7 @@ Scope {
                         } else if (event.key === Qt.Key_2) {
                             root.setSelectMode("window");
                             event.accepted = true;
-                        } else if (event.key === Qt.Key_3 || event.key === Qt.Key_F) {
+                        } else if (event.key === Qt.Key_3 || event.key === Qt.Key_A) {
                             root.setSelectMode("screen");
                             event.accepted = true;
                         } else if (event.key === Qt.Key_P) {
@@ -741,18 +776,26 @@ Scope {
                         } else if (event.key === Qt.Key_V) {
                             root.setCaptureKind("video");
                             event.accepted = true;
-                        } else if (event.key === Qt.Key_Z) {
+                        } else if (event.key === Qt.Key_F || event.key === Qt.Key_Z) {
                             if (root.captureKind === "photo")
                                 root.freezeScreen = !root.freezeScreen;
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_D) {
+                            root.cycleDelay();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_R) {
+                            if (root.captureKind === "video")
+                                root.toggleFps();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_E) {
+                            if (root.captureKind === "photo" && (DeviceCaps.hasSatty || DeviceCaps.hasSwappy))
+                                root.beginExecute("edit");
                             event.accepted = true;
                         } else if (event.key === Qt.Key_M) {
                             root.cycleAudio();
                             event.accepted = true;
                         } else if (event.key === Qt.Key_C && root.captureKind === "photo") {
                             root.beginExecute("copy");
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_A) {
-                            root.setSelectMode("screen");
                             event.accepted = true;
                         } else if (event.key === Qt.Key_G) {
                             root.cancelSnip();
@@ -779,6 +822,7 @@ Scope {
                     id: freezeImg
                     anchors.fill: parent
                     visible: monScope.showFreeze && status === Image.Ready
+                    opacity: snipWin.visualOpacity
                     source: monScope.freezeFile.length > 0 ? root.fileUrl(monScope.freezeFile) : ""
                     fillMode: Image.Stretch
                     asynchronous: false
@@ -789,6 +833,7 @@ Scope {
                 // 2. Dim Scrim (4 panels leaving selection cutout bright & untouched)
                 Item {
                     anchors.fill: parent
+                    opacity: snipWin.visualOpacity
 
                     Rectangle {
                         visible: !snipWin.hasDisplayRect
@@ -1052,6 +1097,7 @@ Scope {
                 Rectangle {
                     id: selFrame
                     visible: snipWin.hasDisplayRect && snipWin.dispW >= 2 && snipWin.dispH >= 2
+                    opacity: snipWin.visualOpacity
                     x: snipWin.dispX
                     y: snipWin.dispY
                     width: snipWin.dispW
@@ -1059,6 +1105,11 @@ Scope {
                     color: snipWin.showingWindowHover ? Theme.withAlpha(root.activeAccent, 0.08) : "transparent"
                     border.width: 2
                     border.color: root.activeAccent
+
+                    Behavior on x { enabled: snipWin.showingWindowHover && !Theme.reducedMotion && monScope.dragOp.length === 0; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on y { enabled: snipWin.showingWindowHover && !Theme.reducedMotion && monScope.dragOp.length === 0; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on width { enabled: snipWin.showingWindowHover && !Theme.reducedMotion && monScope.dragOp.length === 0; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on height { enabled: snipWin.showingWindowHover && !Theme.reducedMotion && monScope.dragOp.length === 0; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     // Subtle rule-of-thirds guides ONLY while actively dragging/resizing
                     readonly property bool showThirds: monScope.dragOp.length > 0 && monScope.dragOp !== "anchor2"
@@ -1096,13 +1147,16 @@ Scope {
 
                 // 5. Two-Tap Anchor Pin
                 Item {
+                    id: anchorPin
                     visible: root.hasAnchor && root.anchorScreenName === monScope.monName
+                    opacity: snipWin.visualOpacity
                     x: root.anchorX - 10
                     y: root.anchorY - 10
                     width: 20
                     height: 20
 
                     Rectangle {
+                        id: anchorHalo
                         anchors.centerIn: parent
                         width: 16
                         height: 16
@@ -1110,6 +1164,21 @@ Scope {
                         color: Theme.withAlpha(root.activeAccent, 0.25)
                         border.width: 2
                         border.color: root.activeAccent
+                        scale: 1.0
+                        opacity: 0.95
+
+                        SequentialAnimation {
+                            running: anchorPin.visible && !Theme.reducedMotion
+                            loops: Animation.Infinite
+                            ParallelAnimation {
+                                NumberAnimation { target: anchorHalo; property: "scale"; from: 1.0; to: 1.25; duration: 750; easing.type: Easing.InOutQuad }
+                                NumberAnimation { target: anchorHalo; property: "opacity"; from: 0.95; to: 0.55; duration: 750; easing.type: Easing.InOutQuad }
+                            }
+                            ParallelAnimation {
+                                NumberAnimation { target: anchorHalo; property: "scale"; from: 1.25; to: 1.0; duration: 750; easing.type: Easing.InOutQuad }
+                                NumberAnimation { target: anchorHalo; property: "opacity"; from: 0.55; to: 0.95; duration: 750; easing.type: Easing.InOutQuad }
+                            }
+                        }
                     }
 
                     Rectangle {
@@ -1125,6 +1194,7 @@ Scope {
                 Rectangle {
                     id: dimBadge
                     visible: snipWin.hasDisplayRect && snipWin.dispW >= 4 && snipWin.dispH >= 4
+                    opacity: snipWin.visualOpacity
                     readonly property int shownW: {
                         const raw = Math.round(snipWin.dispW);
                         if (root.captureKind === "video") {
@@ -1149,6 +1219,23 @@ Scope {
                         return "";
                     }
 
+                    function aspectLabel(w: int, h: int): string {
+                        if (w < 16 || h < 16)
+                            return "";
+                        let a = w;
+                        let b = h;
+                        while (b !== 0) {
+                            const t = a % b;
+                            a = b;
+                            b = t;
+                        }
+                        const rw = Math.round(w / Math.max(1, a));
+                        const rh = Math.round(h / Math.max(1, a));
+                        if (rw <= 32 && rh <= 32)
+                            return " (" + rw + ":" + rh + ")";
+                        return "";
+                    }
+
                     x: Math.max(8, Math.min(snipWin.width - width - 8, snipWin.dispX))
                     y: snipWin.dispY >= 36 ? (snipWin.dispY - height - 8) : (snipWin.dispY + 8)
                     width: Math.min(snipWin.width - 16, dimRow.implicitWidth + 18)
@@ -1165,6 +1252,7 @@ Scope {
 
                         Text {
                             text: dimBadge.shownW + " × " + dimBadge.shownH
+                                + dimBadge.aspectLabel(dimBadge.shownW, dimBadge.shownH)
                                 + (root.captureKind === "video" ? (" · " + root.videoFps + "fps") : "")
                             font.family: Theme.monoFont
                             font.pixelSize: Theme.fs(10)
@@ -1188,7 +1276,9 @@ Scope {
                 // 7. Inline Quick Action Bar (next to locked selection when space permits)
                 Rectangle {
                     id: microBar
-                    visible: snipWin.showingLocked && !monScope.dragOp.length && snipWin.dispW >= 40 && snipWin.dispH >= 20
+                    readonly property bool barShown: snipWin.showingLocked && !monScope.dragOp.length && snipWin.dispW >= 40 && snipWin.dispH >= 20
+                    opacity: barShown ? snipWin.visualOpacity : 0.0
+                    visible: opacity > 0.01
                     x: Math.max(10, Math.min(snipWin.width - width - 10, snipWin.dispX + snipWin.dispW - width))
                     y: {
                         const belowY = snipWin.dispY + snipWin.dispH + 8;
@@ -1208,6 +1298,9 @@ Scope {
                     border.width: 1
                     border.color: Theme.m3Line
 
+                    Behavior on opacity { enabled: !Theme.reducedMotion && (microBar.barShown || root._canceling); NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
                     // Absorb clicks so canvasMouse beneath does not get them
                     MouseArea {
                         anchors.fill: parent
@@ -1223,8 +1316,13 @@ Scope {
                             visible: root.captureKind === "photo"
                             implicitHeight: 24
                             implicitWidth: mcCpRow.implicitWidth + 12
-                            radius: Theme.r(12)
+                            radius: Theme.r(mcCpMouse.pressed ? 8 : 12)
                             color: mcCpMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                            scale: mcCpMouse.pressed ? 0.94 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 id: mcCpRow
@@ -1247,8 +1345,13 @@ Scope {
                             visible: root.captureKind === "photo" && (DeviceCaps.hasSatty || DeviceCaps.hasSwappy)
                             implicitHeight: 24
                             implicitWidth: mcEdRow.implicitWidth + 12
-                            radius: Theme.r(12)
+                            radius: Theme.r(mcEdMouse.pressed ? 8 : 12)
                             color: mcEdMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                            scale: mcEdMouse.pressed ? 0.94 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 id: mcEdRow
@@ -1271,8 +1374,13 @@ Scope {
                             visible: root.selectMode === "window"
                             implicitHeight: 24
                             implicitWidth: mcAdjRow.implicitWidth + 12
-                            radius: Theme.r(12)
+                            radius: Theme.r(mcAdjMouse.pressed ? 8 : 12)
                             color: mcAdjMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                            scale: mcAdjMouse.pressed ? 0.94 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 id: mcAdjRow
@@ -1294,8 +1402,13 @@ Scope {
                         Rectangle {
                             implicitHeight: 24
                             implicitWidth: mcGoRow.implicitWidth + 14
-                            radius: Theme.r(12)
+                            radius: Theme.r(mcGoMouse.pressed ? 8 : 12)
                             color: root.activeAccent
+                            scale: mcGoMouse.pressed ? 0.94 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 id: mcGoRow
@@ -1317,6 +1430,7 @@ Scope {
                             }
 
                             MouseArea {
+                                id: mcGoMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -1327,8 +1441,13 @@ Scope {
                         Rectangle {
                             implicitWidth: 24
                             implicitHeight: 24
-                            radius: Theme.r(12)
+                            radius: Theme.r(mcClrMouse.pressed ? 8 : 12)
                             color: mcClrMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                            scale: mcClrMouse.pressed ? 0.92 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1352,7 +1471,7 @@ Scope {
                 // 8. 4x Live Pixel Magnifier Loupe (Area mode + Frozen screen)
                 Item {
                     id: loupeBox
-                    visible: root.selectMode === "area"
+                    readonly property bool loupeShown: root.selectMode === "area"
                         && monScope.showFreeze
                         && freezeImg.status === Image.Ready
                         && monScope.pointerInside
@@ -1360,6 +1479,10 @@ Scope {
                         && !snipWin.microHovering
                         && !snipWin.guideHovering
                         && monScope.dragOp !== "move"
+                    opacity: loupeShown ? snipWin.visualOpacity : 0.0
+                    visible: opacity > 0.01
+
+                    Behavior on opacity { enabled: !Theme.reducedMotion && (loupeBox.loupeShown || root._canceling); NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     width: 108
                     height: 126
                     x: (monScope.hoverX + 22 + width > snipWin.width - 10)
@@ -1432,12 +1555,14 @@ Scope {
 
                 Rectangle {
                     id: guidePill
-                    visible: monScope.isDockScreen && (
+                    readonly property bool guideShown: monScope.isDockScreen && (
                         root.hintText.length > 0
                         || (root.captureKind === "video" && !DeviceCaps.hasRecorder)
                         || root.hasAnchor
                         || !root.hasSelection
                     )
+                    opacity: guideShown ? snipWin.visualOpacity : 0.0
+                    visible: opacity > 0.01
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: snipWin.dockAtTop ? (dockPanel.y + dockPanel.height + 10) : (dockPanel.y - height - 10)
                     width: Math.min(snipWin.width - 32, guideRow.implicitWidth + 24)
@@ -1450,6 +1575,9 @@ Scope {
                     border.color: (root.captureKind === "video" && !DeviceCaps.hasRecorder)
                         ? Theme.withAlpha(Theme.m3Error, 0.45)
                         : Theme.m3Line
+
+                    Behavior on opacity { enabled: !Theme.reducedMotion && (guidePill.guideShown || root._canceling); NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
                     MouseArea {
                         anchors.fill: parent
@@ -1502,6 +1630,7 @@ Scope {
                 Rectangle {
                     id: dockPanel
                     visible: monScope.isDockScreen
+                    opacity: snipWin.visualOpacity
                     readonly property real idealW: {
                         const gap = 6;
                         let total = kindPillBox.implicitWidth + gap + modePillBox.implicitWidth + gap + dlyBox.implicitWidth;
@@ -1514,13 +1643,17 @@ Scope {
                         return total;
                     }
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: snipWin.dockAtTop ? 20 : (snipWin.height - height - 22)
+                    y: snipWin.visualShown
+                        ? (snipWin.dockAtTop ? 20 : (snipWin.height - height - 22))
+                        : (snipWin.dockAtTop ? -height : snipWin.height)
                     width: Math.min(snipWin.width - 28, dockFlow.width + 22)
                     height: dockFlow.implicitHeight + 16
                     radius: Theme.r(24)
                     color: Theme.m3PanelBg
                     border.width: 1
                     border.color: Theme.m3Line
+
+                    Behavior on y { enabled: !Theme.reducedMotion && (snipWin.visualShown || root._canceling); NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
                     MouseArea {
                         anchors.fill: parent
@@ -1559,10 +1692,15 @@ Scope {
                                         readonly property bool active: root.captureKind === modelData.id
                                         height: 28
                                         width: kRow.implicitWidth + 16
-                                        radius: Theme.r(14)
+                                        radius: Theme.r(kindPill.active ? 10 : 14)
                                         color: active
                                             ? (modelData.id === "video" ? Theme.m3Error : Theme.m3Primary)
                                             : (kMouse.containsMouse ? Theme.m3SurfaceHighest : "transparent")
+                                        scale: kMouse.pressed ? 0.95 : 1.0
+
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                         Row {
                                             id: kRow
@@ -1628,10 +1766,15 @@ Scope {
                                         readonly property bool active: root.selectMode === modelData.id
                                         height: 28
                                         width: mRow.implicitWidth + 14
-                                        radius: Theme.r(14)
+                                        radius: Theme.r(modePill.active ? 10 : 14)
                                         color: active
                                             ? Theme.m3SecondaryContainer
                                             : (mMouse.containsMouse ? Theme.m3SurfaceHighest : "transparent")
+                                        scale: mMouse.pressed ? 0.95 : 1.0
+
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                         Row {
                                             id: mRow
@@ -1673,10 +1816,15 @@ Scope {
                             height: 36
                             implicitWidth: frzRow.implicitWidth + 18
                             width: implicitWidth
-                            radius: Theme.r(18)
+                            radius: Theme.r(frzMouse.pressed ? 11 : 18)
                             color: root.freezeScreen
                                 ? Theme.m3PrimaryContainer
                                 : (frzMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
+                            scale: frzMouse.pressed ? 0.95 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Row {
                                 id: frzRow
@@ -1715,10 +1863,15 @@ Scope {
                             height: 36
                             implicitWidth: audRow.implicitWidth + 18
                             width: implicitWidth
-                            radius: Theme.r(18)
+                            radius: Theme.r(audMouse.pressed ? 11 : 18)
                             color: root.audioMode !== "off"
                                 ? Theme.m3PrimaryContainer
                                 : (audMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
+                            scale: audMouse.pressed ? 0.95 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Row {
                                 id: audRow
@@ -1756,8 +1909,13 @@ Scope {
                             height: 36
                             implicitWidth: fpsTxt.implicitWidth + 16
                             width: implicitWidth
-                            radius: Theme.r(18)
+                            radius: Theme.r(fpsMouse.pressed ? 11 : 18)
                             color: fpsMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                            scale: fpsMouse.pressed ? 0.95 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: fpsTxt
@@ -1784,10 +1942,15 @@ Scope {
                             height: 36
                             implicitWidth: dlyChipTxt.implicitWidth + 16
                             width: implicitWidth
-                            radius: Theme.r(18)
+                            radius: Theme.r(dlyChipMouse.pressed ? 11 : 18)
                             color: root.delaySec > 0
                                 ? Theme.m3SecondaryContainer
                                 : (dlyChipMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
+                            scale: dlyChipMouse.pressed ? 0.95 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: dlyChipTxt
@@ -1840,9 +2003,14 @@ Scope {
                             implicitWidth: goRow.implicitWidth + 24
                             radius: Theme.r(goMouse.pressed ? 11 : 18)
                             opacity: canExecute ? 1.0 : 0.45
+                            scale: goMouse.pressed ? 0.95 : 1.0
                             color: root.captureKind === "video"
                                 ? (goMouse.containsMouse ? Qt.lighter(Theme.m3Error, 1.06) : Theme.m3Error)
                                 : (goMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary)
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Row {
                                 id: goRow
@@ -1945,11 +2113,26 @@ Scope {
                 }
 
                 Text {
+                    id: cntText
                     text: (root.captureKind === "video" ? "Recording in " : "Capturing in ") + root.countdownLeft + "s"
                     font.family: Theme.monoFont
                     font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.m3Ink
+
+                    SequentialAnimation {
+                        id: cntPopAnim
+                        NumberAnimation { target: cntText; property: "scale"; from: 1.0; to: 1.16; duration: 70; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: cntText; property: "scale"; from: 1.16; to: 1.0; duration: Theme.animFast; easing.type: Theme.m3Springy; easing.overshoot: 1.3 }
+                    }
+
+                    Connections {
+                        target: root
+                        function onCountdownLeftChanged() {
+                            if (root.countingDown && !Theme.reducedMotion)
+                                cntPopAnim.restart();
+                        }
+                    }
                 }
 
                 M3Btn {

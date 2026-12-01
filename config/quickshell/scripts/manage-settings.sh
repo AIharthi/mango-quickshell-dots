@@ -228,6 +228,12 @@ def default_prefs():
         "mangoShadowTint": False,
         "mangoShadowAlpha": 0.80,
         "mangoDimAlpha": 0.27,
+        "recentAppIds": [],
+        "workspaceNames": {},
+        "pomodoroAutoDnd": False,
+        "pomodoroWorkMin": 25,
+        "pomodoroShortBreakMin": 5,
+        "pomodoroLongBreakMin": 15,
     }
 
 
@@ -265,6 +271,22 @@ def coerce_value(key, raw, current):
         return int(float(raw))
     if isinstance(current, float):
         return float(raw)
+    if isinstance(current, list):
+        if isinstance(raw, list):
+            return raw
+        try:
+            parsed = json.loads(str(raw))
+            return parsed if isinstance(parsed, list) else current
+        except Exception:
+            return current
+    if isinstance(current, dict):
+        if isinstance(raw, dict):
+            return raw
+        try:
+            parsed = json.loads(str(raw))
+            return parsed if isinstance(parsed, dict) else current
+        except Exception:
+            return current
     return str(raw)
 
 
@@ -493,6 +515,30 @@ def validate_and_apply_pref(prefs, key, raw_val):
     elif key == "fmWindowSize":
         v = str(prefs[key]).strip().lower()
         prefs[key] = v if v in ("compact", "balanced", "wide", "max") else "balanced"
+    elif key == "recentAppIds":
+        arr = prefs[key] if isinstance(prefs[key], list) else []
+        cleaned = []
+        for x in arr[:16]:
+            s = str(x).strip().lower()
+            if s and s not in cleaned:
+                cleaned.append(s)
+        prefs[key] = cleaned
+    elif key == "workspaceNames":
+        raw_d = prefs[key] if isinstance(prefs[key], dict) else {}
+        cleaned_d = {}
+        for k, val in raw_d.items():
+            ks = str(k).strip()
+            if ks in ("1", "2", "3", "4", "5", "6", "7", "8", "9"):
+                vs = str(val).strip()[:16]
+                if vs:
+                    cleaned_d[ks] = vs
+        prefs[key] = cleaned_d
+    elif key == "pomodoroWorkMin":
+        prefs[key] = max(5, min(120, int(prefs[key])))
+    elif key == "pomodoroShortBreakMin":
+        prefs[key] = max(1, min(45, int(prefs[key])))
+    elif key == "pomodoroLongBreakMin":
+        prefs[key] = max(5, min(60, int(prefs[key])))
     return True
 
 

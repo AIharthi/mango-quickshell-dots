@@ -70,7 +70,7 @@ ShellRoot {
     property var splitPendingNotif: null
     property int splitNotifSeq: 0
 
-    readonly property var activePlayer: (root.isSequoiaActive || root.isSplitActive) ? root._resolveActivePlayer() : null
+    readonly property var activePlayer: root._resolveActivePlayer()
 
     onIsSequoiaActiveChanged: {
         if (!root.isSequoiaActive) {
@@ -95,6 +95,7 @@ ShellRoot {
         if (!players || players.length === 0)
             return null;
 
+        let preferred = null;
         let playingSpotify = null;
         let idleSpotify = null;
         let playingFallback = null;
@@ -104,9 +105,14 @@ ShellRoot {
             const p = players[i];
             if (!p)
                 continue;
-            const idStr = ((p.identity || "") + " " + (p.desktopEntry || "")).toLowerCase();
-            const isSpotify = idStr.includes("spotify");
             const hasTrack = (p.trackTitle && p.trackTitle.length > 0);
+            if (ShellState.preferredPlayerId.length > 0
+                && ShellState.playerKey(p) === ShellState.preferredPlayerId
+                && (p.isPlaying || hasTrack)) {
+                preferred = p;
+            }
+            const idStr = ((p.identity || "") + " " + (p.dbusName || "") + " " + (p.desktopEntry || "")).toLowerCase();
+            const isSpotify = idStr.includes("spotify");
             if (isSpotify) {
                 if (p.isPlaying && !playingSpotify) playingSpotify = p;
                 else if (hasTrack && !idleSpotify) idleSpotify = p;
@@ -115,7 +121,7 @@ ShellRoot {
                 else if (hasTrack && !idleFallback) idleFallback = p;
             }
         }
-        return playingSpotify || playingFallback || idleSpotify || idleFallback || null;
+        return preferred || playingSpotify || playingFallback || idleSpotify || idleFallback || null;
     }
 
     function primaryScreenName(): string {
@@ -156,7 +162,7 @@ ShellRoot {
         if (keep !== "snip") root.closeSnip();
         if (keep !== "sequoia") root.closeSequoiaHub();
         if (keep !== "split") root.closeSplitHub();
-        root.collapseAll();
+        if (keep !== "island") root.collapseAll();
     }
 
     function openSettings(page: string): void {
@@ -390,11 +396,12 @@ ShellRoot {
             root.openSequoiaNotifications(screenName);
     }
 
-    function openSequoiaLauncher(mode: string): void {
+    function openSequoiaLauncher(mode: string, screenName: string): void {
         if (!root.isSequoiaActive)
             return;
         root._closeOtherModals("sequoia");
         sequoiaUnloadTimer.stop();
+        root.sequoiaScreenName = (screenName && screenName.length > 0) ? screenName : root.primaryScreenName();
         root.sequoiaLauncherMode = (mode && mode.length > 0) ? mode : "apps";
         root.sequoiaPowerMenuOpen = false;
         root.sequoiaHubMode = "launcher";
@@ -402,12 +409,12 @@ ShellRoot {
         root.sequoiaHubOpen = true;
     }
 
-    function toggleSequoiaLauncher(mode: string): void {
+    function toggleSequoiaLauncher(mode: string, screenName: string): void {
         const wantMode = (mode && mode.length > 0) ? mode : "apps";
         if (root.sequoiaHubOpen && root.sequoiaHubMode === "launcher" && root.sequoiaLauncherMode === wantMode)
             root.closeSequoiaHub();
         else
-            root.openSequoiaLauncher(wantMode);
+            root.openSequoiaLauncher(wantMode, screenName);
     }
 
     function showSequoiaOsd(osdType: string): void {
@@ -491,12 +498,12 @@ ShellRoot {
             root._openSplitMode("notifications", "", "", screenName);
     }
 
-    function toggleSplitLauncher(mode: string): void {
+    function toggleSplitLauncher(mode: string, screenName: string): void {
         const wantMode = (mode && mode.length > 0) ? mode : "apps";
         if (root.splitHubOpen && root.splitHubMode === "launcher" && root.splitLauncherMode === wantMode)
             root.closeSplitHub();
         else
-            root._openSplitMode("launcher", "", wantMode, "");
+            root._openSplitMode("launcher", "", wantMode, screenName);
     }
 
     function showSplitOsd(osdType: string): void {
@@ -535,25 +542,27 @@ ShellRoot {
             root.toggleSplitControls("controls", "");
             return;
         }
+        root._closeOtherModals("island");
         const isl = root.primaryIsland();
         if (isl) isl.toggleDashboard();
     }
 
     function dispatchLauncher(mode: string): void {
+        const norm = (mode === "clipboard") ? "clip" : (mode || "apps");
         if (root.isSequoiaActive) {
-            const norm = (mode === "clipboard") ? "clip" : mode;
-            root.toggleSequoiaLauncher(norm);
+            root.toggleSequoiaLauncher(norm, "");
             return;
         }
         if (root.isSplitActive) {
-            const norm = (mode === "clipboard") ? "clip" : mode;
-            root.toggleSplitLauncher(norm);
+            root.toggleSplitLauncher(norm, "");
             return;
         }
+        root._closeOtherModals("island");
         const isl = root.primaryIsland();
         if (!isl) return;
-        if (mode === "clipboard") isl.toggleClipboard();
-        else if (mode === "snippets") isl.toggleSnippets();
+        if (norm === "clip") isl.toggleClipboard();
+        else if (norm === "snippets") isl.toggleSnippets();
+        else if (norm === "emoji" || norm === "calc" || norm === "cmds") isl.toggleLauncherMode(norm);
         else isl.toggleLauncher();
     }
 
@@ -566,6 +575,7 @@ ShellRoot {
             root.toggleSplitNotifications("");
             return;
         }
+        root._closeOtherModals("island");
         const isl = root.primaryIsland();
         if (isl) isl.toggleNotifications();
     }
@@ -579,6 +589,7 @@ ShellRoot {
             root.toggleSplitControls("themes", "");
             return;
         }
+        root._closeOtherModals("island");
         const isl = root.primaryIsland();
         if (isl) isl.toggleThemeTab();
     }
@@ -592,6 +603,7 @@ ShellRoot {
             root.toggleSplitControls("files", "");
             return;
         }
+        root._closeOtherModals("island");
         const isl = root.primaryIsland();
         if (isl) isl.toggleFilesTab();
     }
@@ -609,15 +621,13 @@ ShellRoot {
     }
 
     function dispatchCollapse(): void {
-        root.closeSequoiaHub();
-        root.closeSplitHub();
-        root.collapseAll();
+        root._closeOtherModals("");
     }
 
     // --- Unload Timers (modal windows unload cleanly after exit fade; Sequoia stays warm) ---
     Timer {
         id: settingsUnloadTimer
-        interval: Theme.reducedMotion ? 10 : 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.settingsOpen)
@@ -627,7 +637,7 @@ ShellRoot {
 
     Timer {
         id: storeUnloadTimer
-        interval: Theme.reducedMotion ? 10 : 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.storeOpen)
@@ -637,7 +647,7 @@ ShellRoot {
 
     Timer {
         id: filesUnloadTimer
-        interval: Theme.reducedMotion ? 10 : 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.filesOpen)
@@ -647,7 +657,7 @@ ShellRoot {
 
     Timer {
         id: keybindsUnloadTimer
-        interval: Theme.reducedMotion ? 10 : 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.keybindsOpen)
@@ -657,7 +667,7 @@ ShellRoot {
 
     Timer {
         id: switcherUnloadTimer
-        interval: Theme.reducedMotion ? 10 : 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.windowSwitcherOpen)
@@ -667,7 +677,7 @@ ShellRoot {
 
     Timer {
         id: powerUnloadTimer
-        interval: Theme.reducedMotion ? 10 : 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.powerOverlayOpen)
@@ -677,7 +687,7 @@ ShellRoot {
 
     Timer {
         id: captureHubUnloadTimer
-        interval: Theme.reducedMotion ? 10 : 160
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
             if (!root.captureHubOpen)
@@ -687,7 +697,7 @@ ShellRoot {
 
     Timer {
         id: snipUnloadTimer
-        interval: 250
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 40)
         repeat: false
         onTriggered: {
             if (!root.snipOpen)
@@ -850,7 +860,7 @@ ShellRoot {
                         openPanelMode: root.sequoiaHubOpen ? root.sequoiaHubMode : ""
                         onToggleControlCenterRequested: root.toggleSequoiaControls("controls", screenScope.modelData ? screenScope.modelData.name : "")
                         onToggleNotificationsRequested: root.toggleSequoiaNotifications(screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleSpotlightRequested: root.toggleSequoiaLauncher("apps")
+                        onToggleSpotlightRequested: root.toggleSequoiaLauncher("apps", screenScope.modelData ? screenScope.modelData.name : "")
                         onOpenSettingsRequested: page => root.openSettings(page)
                         onOpenFilesRequested: path => root.openFiles(path)
                         onOpenStoreRequested: root.openStore()
@@ -903,7 +913,7 @@ ShellRoot {
                         onToggleCenterRequested: root.toggleSplitCenter(screenScope.modelData ? screenScope.modelData.name : "")
                         onToggleControlCenterRequested: root.toggleSplitControls("controls", screenScope.modelData ? screenScope.modelData.name : "")
                         onToggleNotificationsRequested: root.toggleSplitNotifications(screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleSpotlightRequested: root.toggleSplitLauncher("apps")
+                        onToggleSpotlightRequested: root.toggleSplitLauncher("apps", screenScope.modelData ? screenScope.modelData.name : "")
                         onOpenSettingsRequested: page => root.openSettings(page)
                         onOpenFilesRequested: path => root.openFiles(path)
                         onOpenStoreRequested: root.openStore()
@@ -946,7 +956,7 @@ ShellRoot {
                     WlrLayershell.namespace: "quickshell-island"
                     WlrLayershell.keyboardFocus: islandItem.needsKeyboardFocus
                         ? WlrKeyboardFocus.Exclusive
-                        : WlrKeyboardFocus.None
+                        : (islandItem.islandState === "expanded" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
 
                     IdleInhibitor {
                         enabled: ShellState.keepAwake && (Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
@@ -957,7 +967,9 @@ ShellRoot {
                         id: islandItem
                         anchors.fill: parent
                         screenName: screenScope.modelData ? screenScope.modelData.name : ""
+                        externalPlayer: root.activePlayer
                         onOpenSettingsRequested: page => root.openSettings(page)
+                        onOpenMonitorRequested: root.openSettings("monitor")
                         onOpenFilesRequested: path => root.openFiles(path)
                         onOpenKeybindsRequested: root.openKeybinds()
                         onOpenCaptureHubRequested: root.openCaptureHub()
@@ -1110,6 +1122,10 @@ ShellRoot {
         KeybindSheet {
             isOpen: root.keybindsOpen
             onCloseRequested: root.closeKeybinds()
+            onOpenShortcutsRequested: {
+                root.closeKeybinds();
+                root.openSettings("shortcuts");
+            }
         }
     }
 
@@ -1183,10 +1199,16 @@ ShellRoot {
         }
 
         function toggleCaptureHub(): void { root.toggleCaptureHub(); }
+        function closeCaptureHub(): void { root.closeCaptureHub(); }
         function openSnip(kind: string, mode: string): void { root.openSnip(kind, mode); }
         function toggleSnip(): void { root.toggleSnip(); }
         function toggleRecordSnip(): void { root.toggleRecordSnip(); }
         function toggleSnippets(): void { root.dispatchLauncher("snippets"); }
+        function toggleEmoji(): void { root.dispatchLauncher("emoji"); }
+        function toggleCalc(): void { root.dispatchLauncher("calc"); }
+        function toggleCommands(): void { root.dispatchLauncher("cmds"); }
+        function cycleMediaPlayer(): void { ShellState.cycleMprisPlayer(); }
+        function toggleNightLight(): void { ShellState.setNightLight(!ShellState.nightLightEnabled, ShellState.nightLightTemp); }
         function toggleWindowSwitcher(): void { root.toggleWindowSwitcher(); }
         function togglePowerOverlay(): void { root.togglePowerOverlay(); }
         function toggleGameMode(): void { ShellState.toggleGameMode(); }
@@ -1257,10 +1279,16 @@ ShellRoot {
         }
 
         function toggleCaptureHub(): void { root.toggleCaptureHub(); }
+        function closeCaptureHub(): void { root.closeCaptureHub(); }
         function openSnip(kind: string, mode: string): void { root.openSnip(kind, mode); }
         function toggleSnip(): void { root.toggleSnip(); }
         function toggleRecordSnip(): void { root.toggleRecordSnip(); }
         function toggleSnippets(): void { root.dispatchLauncher("snippets"); }
+        function toggleEmoji(): void { root.dispatchLauncher("emoji"); }
+        function toggleCalc(): void { root.dispatchLauncher("calc"); }
+        function toggleCommands(): void { root.dispatchLauncher("cmds"); }
+        function cycleMediaPlayer(): void { ShellState.cycleMprisPlayer(); }
+        function toggleNightLight(): void { ShellState.setNightLight(!ShellState.nightLightEnabled, ShellState.nightLightTemp); }
         function toggleWindowSwitcher(): void { root.toggleWindowSwitcher(); }
         function togglePowerOverlay(): void { root.togglePowerOverlay(); }
         function toggleGameMode(): void { ShellState.toggleGameMode(); }

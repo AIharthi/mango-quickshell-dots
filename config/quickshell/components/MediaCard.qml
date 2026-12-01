@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Services.Mpris
 import Quickshell.Widgets
 import ".."
 import "../m3"
@@ -21,6 +22,36 @@ ClippingRectangle {
     readonly property string artUrl: (root.player && root.player.trackArtUrl) ? root.player.trackArtUrl : ""
     readonly property bool wideArt: root.width >= 360
     readonly property bool canSeek: root.hasPlayer && !!(root.player.canSeek && root.player.positionSupported && root.trackLength > 0)
+    readonly property int playerCount: {
+        const vals = Mpris.players.values;
+        if (!vals) return 0;
+        let c = 0;
+        for (let i = 0; i < vals.length; i++) {
+            const p = vals[i];
+            if (p && (p.isPlaying || (p.trackTitle && p.trackTitle.length > 0) || p.identity))
+                c++;
+        }
+        return c;
+    }
+    readonly property int currentPlayerIndex: {
+        const vals = Mpris.players.values;
+        if (!vals || !root.player) return 1;
+        let idx = 0;
+        for (let i = 0; i < vals.length; i++) {
+            const p = vals[i];
+            if (p && (p.isPlaying || (p.trackTitle && p.trackTitle.length > 0) || p.identity)) {
+                idx++;
+                if (p === root.player)
+                    return idx;
+            }
+        }
+        return 1;
+    }
+    readonly property bool canShuffle: root.hasPlayer && !!root.player.shuffleSupported
+    readonly property bool isShuffle: root.canShuffle && !!root.player.shuffle
+    readonly property bool canLoop: root.hasPlayer && !!root.player.loopSupported
+    readonly property var loopState: root.canLoop ? root.player.loopState : MprisLoopState.None
+    readonly property bool isLoopActive: root.canLoop && root.loopState !== MprisLoopState.None
     readonly property real progressRatio: (root.trackLength > 0)
         ? Math.max(0.0, Math.min(1.0, root.displayPosition / root.trackLength))
         : 0.0
@@ -104,6 +135,7 @@ ClippingRectangle {
         sourceSize: Qt.size(64, 64)
         opacity: (root.artUrl.length > 0 && status === Image.Ready && !Theme.isSimple && !Theme.isRetro) ? 0.12 : 0.0
         visible: opacity > 0.01
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow } }
     }
 
     RowLayout {
@@ -112,12 +144,14 @@ ClippingRectangle {
         anchors.margins: 12
         spacing: 14
 
-        // Left: Cookie-shaped album art inside wavy circular progress ring
+        // Left: Cookie-shaped album art inside wavy circular progress ring (click to raise player)
         Item {
             id: artFrame
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: root.wideArt ? 116 : 86
             implicitHeight: root.wideArt ? 116 : 86
+            scale: artMouse.pressed ? 0.94 : (artMouse.containsMouse && root.hasPlayer && root.player.canRaise ? 1.04 : 1.0)
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             M3WavyArc {
                 anchors.fill: parent
@@ -138,6 +172,18 @@ ClippingRectangle {
                 fallbackColor: Theme.m3OnPrimaryContainer
                 spinning: root.active && root.isPlaying && ShellState.pillSpinArt
                 spinDurationMs: 24000
+            }
+
+            MouseArea {
+                id: artMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: root.hasPlayer && !!root.player.canRaise
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: {
+                    if (root.player && root.player.canRaise)
+                        root.player.raise();
+                }
             }
         }
 
@@ -168,17 +214,37 @@ ClippingRectangle {
                     visible: root.hasPlayer
                     implicitHeight: 20
                     implicitWidth: badgeText.implicitWidth + 12
-                    radius: Theme.r(10)
-                    color: root.isPlaying ? Theme.m3PrimaryContainer : Theme.m3SurfaceHigh
+                    radius: Theme.r(playerSwitchMouse.pressed ? 7 : 10)
+                    color: (root.playerCount > 1 && playerSwitchMouse.containsMouse)
+                        ? Theme.m3SecondaryContainer
+                        : (root.isPlaying ? Theme.m3PrimaryContainer : Theme.m3SurfaceHigh)
+                    scale: (root.playerCount > 1 && playerSwitchMouse.pressed) ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: badgeText
                         anchors.centerIn: parent
-                        text: root.hasPlayer ? (root.player.identity || "Media") : ""
+                        text: {
+                            if (!root.hasPlayer) return "";
+                            const name = root.player.identity || "Media";
+                            return root.playerCount > 1
+                                ? (name + " · " + root.currentPlayerIndex + "/" + root.playerCount + " 󰅀")
+                                : name;
+                        }
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(9)
                         font.weight: Font.Bold
                         color: root.isPlaying ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
+                    }
+
+                    MouseArea {
+                        id: playerSwitchMouse
+                        anchors.fill: parent
+                        enabled: root.playerCount > 1
+                        hoverEnabled: root.playerCount > 1
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: ShellState.cycleMprisPlayer()
                     }
                 }
             }
@@ -240,6 +306,39 @@ ClippingRectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: 2
                 spacing: 5
+
+                // Optional Shuffle button
+                Rectangle {
+                    visible: root.canShuffle && root.width >= 320
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    radius: Theme.r(shufMouse.pressed ? 8 : 13)
+                    color: root.isShuffle
+                        ? Theme.m3PrimaryContainer
+                        : (shufMouse.containsMouse ? Theme.m3SurfaceHighest : "transparent")
+                    scale: shufMouse.pressed ? 0.90 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰒟"
+                        font.family: Theme.iconFont
+                        font.pixelSize: Theme.fs(12)
+                        color: root.isShuffle ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
+                    }
+
+                    MouseArea {
+                        id: shufMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.player && root.player.shuffleSupported)
+                                root.player.shuffle = !root.player.shuffle;
+                        }
+                    }
+                }
 
                 Item { Layout.fillWidth: true }
 
@@ -308,6 +407,45 @@ ClippingRectangle {
                 }
 
                 Item { Layout.fillWidth: true }
+
+                // Optional Loop button
+                Rectangle {
+                    visible: root.canLoop && root.width >= 320
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    radius: Theme.r(loopMouse.pressed ? 8 : 13)
+                    color: root.isLoopActive
+                        ? Theme.m3PrimaryContainer
+                        : (loopMouse.containsMouse ? Theme.m3SurfaceHighest : "transparent")
+                    scale: loopMouse.pressed ? 0.90 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.loopState === MprisLoopState.Track ? "󰑘" : "󰑖"
+                        font.family: Theme.iconFont
+                        font.pixelSize: Theme.fs(12)
+                        color: root.isLoopActive ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
+                    }
+
+                    MouseArea {
+                        id: loopMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.player && root.player.loopSupported) {
+                                if (root.player.loopState === MprisLoopState.None)
+                                    root.player.loopState = MprisLoopState.Playlist;
+                                else if (root.player.loopState === MprisLoopState.Playlist)
+                                    root.player.loopState = MprisLoopState.Track;
+                                else
+                                    root.player.loopState = MprisLoopState.None;
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -19,6 +19,11 @@ Item {
 
         PanelWindow {
             id: polkitWin
+            property bool _entered: false
+            property bool revealPwd: false
+            property bool submitting: false
+            property real shakeOffset: 0
+            readonly property bool shown: agent.isActive && agent.flow !== null && polkitWin._entered
             color: "transparent"
 
             anchors {
@@ -33,40 +38,75 @@ Item {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
             function submitFlow(): void {
-                if (!agent.flow)
+                if (!agent.flow || polkitWin.submitting)
                     return;
+                polkitWin.submitting = true;
                 const val = pwdInput.text;
                 pwdInput.text = "";
                 agent.flow.submit(val);
             }
 
             function cancelFlow(): void {
+                polkitWin.submitting = false;
                 pwdInput.text = "";
                 if (agent.flow)
                     agent.flow.cancelAuthenticationRequest();
             }
 
+            SequentialAnimation {
+                id: shakeAnim
+                NumberAnimation { target: polkitWin; property: "shakeOffset"; to: -10; duration: 45; easing.type: Easing.OutQuad }
+                NumberAnimation { target: polkitWin; property: "shakeOffset"; to: 10; duration: 55; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: polkitWin; property: "shakeOffset"; to: -7; duration: 50; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: polkitWin; property: "shakeOffset"; to: 7; duration: 50; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: polkitWin; property: "shakeOffset"; to: -3; duration: 40; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: polkitWin; property: "shakeOffset"; to: 0; duration: 40; easing.type: Easing.OutQuad }
+            }
+
             Connections {
                 target: agent.flow
+                ignoreUnknownSignals: true
                 function onIsResponseRequiredChanged(): void {
+                    polkitWin.submitting = false;
                     if (agent.flow && agent.flow.isResponseRequired)
                         focusTimer.restart();
                 }
+                function onSupplementaryIsErrorChanged(): void {
+                    if (agent.flow && agent.flow.supplementaryIsError) {
+                        polkitWin.submitting = false;
+                        if (!Theme.reducedMotion)
+                            shakeAnim.restart();
+                        focusTimer.restart();
+                    }
+                }
             }
 
-            Component.onCompleted: focusTimer.restart()
+            Component.onCompleted: {
+                Qt.callLater(() => { polkitWin._entered = true; });
+                focusTimer.restart();
+            }
 
             Timer {
                 id: focusTimer
                 interval: 35
                 repeat: false
-                onTriggered: pwdInput.forceActiveFocus()
+                onTriggered: {
+                    if (agent.flow && agent.flow.isResponseRequired)
+                        pwdInput.forceActiveFocus();
+                    else
+                        polkitBackdrop.forceActiveFocus();
+                }
             }
 
             // Modal Backdrop
             Rectangle {
+                id: polkitBackdrop
                 anchors.fill: parent
                 color: Qt.rgba(0, 0, 0, 0.52)
+                opacity: polkitWin.shown ? 1.0 : 0.0
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                Keys.onEscapePressed: polkitWin.cancelFlow()
 
                 MouseArea {
                     anchors.fill: parent
@@ -83,6 +123,12 @@ Item {
                 color: Theme.m3PanelBg
                 border.width: 1
                 border.color: (agent.flow && agent.flow.supplementaryIsError) ? Theme.m3Error : Theme.m3Line
+                opacity: polkitWin.shown ? 1.0 : 0.0
+                scale: polkitWin.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+                transform: Translate { x: polkitWin.shakeOffset }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
+                Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
                 ColumnLayout {
                     id: cardCol
@@ -192,12 +238,13 @@ Item {
                         color: pwdInput.activeFocus ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                         border.width: pwdInput.activeFocus ? 2 : 1
                         border.color: pwdInput.activeFocus ? Theme.m3Primary : Theme.m3Line
-                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 16
-                            anchors.rightMargin: 16
+                            anchors.rightMargin: 12
                             spacing: 10
 
                             Text {
@@ -226,7 +273,7 @@ Item {
                                     id: pwdInput
                                     anchors.fill: parent
                                     verticalAlignment: TextInput.AlignVCenter
-                                    echoMode: (agent.flow && agent.flow.responseVisible)
+                                    echoMode: ((agent.flow && agent.flow.responseVisible) || polkitWin.revealPwd)
                                         ? TextInput.Normal
                                         : TextInput.Password
                                     color: Theme.m3Ink
@@ -239,6 +286,36 @@ Item {
                                     Keys.onReturnPressed: polkitWin.submitFlow()
                                     Keys.onEnterPressed: polkitWin.submitFlow()
                                     Keys.onEscapePressed: polkitWin.cancelFlow()
+                                }
+                            }
+
+                            Rectangle {
+                                visible: !(agent.flow && agent.flow.responseVisible)
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Theme.r(eyeMouse.pressed ? 9 : 14)
+                                scale: eyeMouse.pressed ? 0.90 : 1.0
+                                color: eyeMouse.containsMouse ? Theme.m3SurfaceHighest : "transparent"
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: polkitWin.revealPwd ? "󰈉" : "󰈈"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: Theme.fs(14)
+                                    color: polkitWin.revealPwd ? Theme.m3Primary : Theme.m3InkDim
+                                }
+
+                                MouseArea {
+                                    id: eyeMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        polkitWin.revealPwd = !polkitWin.revealPwd;
+                                        pwdInput.forceActiveFocus();
+                                    }
                                 }
                             }
                         }
@@ -269,9 +346,10 @@ Item {
                         }
 
                         M3Btn {
-                            text: "Authenticate"
+                            text: polkitWin.submitting ? "Verifying..." : "Authenticate"
                             icon: "󰌋"
                             primary: true
+                            enabled: !polkitWin.submitting
                             onClicked: polkitWin.submitFlow()
                         }
                     }

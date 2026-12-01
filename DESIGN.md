@@ -1,11 +1,11 @@
 # Aurora Shell Design System
 
 ## Design Read
-- **Product Surface**: Operate-mode Wayland desktop shell (Dynamic Island top bar + expanded Hub, dedicated Sequoia Menu Bar + top-right Control Center Hub, Aurora App Store for Arch/AUR/Fedora/Flatpak, 19-page Aurora Settings app with System Doctor, `aurora-fm` File Manager, Spotlight Launcher with unit/color/math evaluation, Alerts Center, Window Switcher, Keybind Sheet, Power Overlay, Polkit Prompt, Lock Screen, and Aurora Island SDDM Theme).
+- **Product Surface**: Operate-mode Wayland desktop shell (Dynamic Island top bar + expanded Hub, Split Islands 3-pod bar + anchored per-pod hubs, dedicated Sequoia Menu Bar + top-right Control Center Hub, Aurora App Store for Arch/AUR/Fedora/Flatpak, 21-page Aurora Settings app with System Doctor & Debloater, `aurora-fm` File Manager, Spotlight Launcher with unit/color/math evaluation & image clipboard thumbnails, Capture Studio & interactive `SnipOverlay`, Alerts Center with Pomodoro cycles, Window Switcher & Sessions, Keybind Sheet, Power Overlay, Polkit Prompt, Lock Screen, and Aurora Island SDDM Theme).
 - **Antislop Dials**: `ENERGY 2 / RHYTHM 2 / MOTION 1`
   - **Energy 2 (Calm & Tactile)**: Restraint over ornament; quiet tonal elevation instead of heavy nested borders; clear focal hierarchy on every surface.
   - **Rhythm 2 (Structured Density)**: Grouped controls with deliberate vertical breathing room, aligned tabular telemetry, and clear primary vs secondary vs destructive separation.
-  - **Motion 1 (Functional Motion)**: Crisp 110–170ms `OutCubic` transitions that respond immediately to input and collapse cleanly to `0ms` when `Theme.reducedMotion` or `Simple` mode is active.
+  - **Motion 1 (Functional Motion)**: Crisp `Theme.animFast` (`110ms`), `Theme.animNormal` (`170ms`), and `Theme.animSlow` (`230ms`) transitions using `OutCubic`, `InCubic`, and `Theme.m3Springy` (`OutBack`), plus smooth interpolated `M3WavyLine` / `M3WavyArc` progress rings and clean modal enter/exit scaling that collapse to `0ms` when `Theme.reducedMotion` or `Simple` mode is active.
 
 ## Identity Motif & Dual-Font Typography
 - **Interface Sans (`Theme.fontFamily` -> `IBM Plex Sans`)**: Humanist proportions and crisp stroke contrast at 10–15px desktop sizes, chosen intentionally over generic SaaS sans defaults (`Inter`, `Geist`, `Space Grotesk`). Used for headings, body copy, navigation, button labels, notifications, filenames, and descriptions.
@@ -35,8 +35,11 @@
 - **No redundant status badges**: Hide idle placeholder badges (e.g. when no media player is active) and avoid repeating identical metadata (e.g. app name repeated as summary, or desktop app name repeated as comment).
 - **Safe vs. Destructive Separation**: Session-ending and destructive actions (`Log Out`, `Reboot`, `Power Off`, `Empty Trash`, `Factory Reset`) are visually separated and require explicit confirmation.
 
-## Dual-Theme Contrast Policy (WCAG AA)
+- **Dual-Theme Contrast Policy (WCAG AA)**
 - Every curated dark and light theme preset (`32` total entries across `16` themes) enforces mathematical WCAG AA contrast ratios before writing `colors.json`, GTK CSS, SDDM config, or terminal themes:
   - Normal text (`onSurface`, `onSurfaceVariant`, `error` on `surface` and `surfaceContainer`): `>= 4.5:1`
   - Primary ink (`onPrimary` on `primary`) and error ink (`onError` on `error`): `>= 4.5:1`
   - Primary accent readability (`primary` on `surface` and `surfaceContainer`): `>= 4.5:1` in light themes, `>= 3.2:1` in dark themes.
+
+## Showcase Screenshots & Release Gate
+- Follow [`AGENTS.md`](AGENTS.md) on every UI, visual mode, animation, or feature update: deploy locally with `./install.sh --no-system --skip-fonts --reload`, regenerate all 9 showcase PNGs via `./docs/update-showcase.sh`, inspect the screenshots visually, and sync `README.md` + `docs/` before committing.

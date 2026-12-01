@@ -92,8 +92,10 @@ Item {
         border.color: root.openPanelMode === "left" ? Theme.m3Primary : Theme.m3Line
         clip: true
 
-        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
-        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
+        Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
         MouseArea {
             anchors.fill: parent
@@ -189,6 +191,9 @@ Item {
                 color: spLayMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
                 border.width: 1
                 border.color: Theme.m3Line
+                scale: spLayMouse.pressed ? 0.93 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: spLayTxt
@@ -198,6 +203,7 @@ Item {
                     font.pixelSize: Theme.fs(10)
                     font.weight: Font.Bold
                     color: spLayMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 }
 
                 MouseArea {
@@ -248,9 +254,10 @@ Item {
         border.color: root.openPanelMode === "center" ? Theme.m3Primary : Theme.m3Line
         clip: true
 
-        Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
-        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
+        Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic } }
+        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
         MouseArea {
             id: centerMouse
@@ -384,15 +391,29 @@ Item {
                 implicitHeight: Math.max(20, root.podHeight - 10)
                 implicitWidth: spRecRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
-                color: Theme.m3ErrorContainer
+                color: spRecMouse.containsMouse ? Qt.darker(Theme.m3ErrorContainer, 1.08) : Theme.m3ErrorContainer
+                scale: spRecMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 RowLayout {
                     id: spRecRow
                     anchors.centerIn: parent
                     spacing: 4
-                    Text { text: "󰑊"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.m3Error }
+                    Text {
+                        text: "󰑊"
+                        font.family: Theme.iconFont
+                        font.pixelSize: Theme.fs(9)
+                        color: Theme.m3Error
+                        SequentialAnimation on opacity {
+                            running: ShellState.recordingActive && root.visible && !Theme.reducedMotion
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: 750; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                        }
+                    }
                     Text { text: "REC " + ShellState.formatTimer(ShellState.recordingElapsedSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.m3OnErrorContainer }
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/record-screen.sh"), "stop"]) }
+                MouseArea { id: spRecMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/record-screen.sh"), "stop"]) }
             }
 
             Rectangle {
@@ -401,7 +422,10 @@ Item {
                 implicitHeight: Math.max(20, root.podHeight - 10)
                 implicitWidth: spTmRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
-                color: Theme.m3SecondaryContainer
+                color: spTmMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                scale: spTmMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 RowLayout {
                     id: spTmRow
                     anchors.centerIn: parent
@@ -409,6 +433,7 @@ Item {
                     Text { text: "󰔛"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3Primary }
                     Text { text: ShellState.formatTimer(ShellState.timerRemainingSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.m3OnSecondaryContainer }
                 }
+                MouseArea { id: spTmMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleCenterRequested() }
             }
 
             Rectangle {
@@ -417,7 +442,10 @@ Item {
                 implicitHeight: Math.max(20, root.podHeight - 10)
                 implicitWidth: spSwRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
-                color: Theme.m3SecondaryContainer
+                color: spSwMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                scale: spSwMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 RowLayout {
                     id: spSwRow
                     anchors.centerIn: parent
@@ -425,6 +453,7 @@ Item {
                     Text { text: "󱎫"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3Primary }
                     Text { text: ShellState.formatTimer(ShellState.stopwatchElapsedSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.m3OnSecondaryContainer }
                 }
+                MouseArea { id: spSwMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleCenterRequested() }
             }
 
             Rectangle {
@@ -433,8 +462,12 @@ Item {
                 implicitHeight: Math.max(20, root.podHeight - 10)
                 implicitWidth: Math.max(22, root.podHeight - 10)
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
-                color: Theme.m3PrimaryContainer
+                color: spGmMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+                scale: spGmMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰊴"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.m3OnPrimaryContainer }
+                MouseArea { id: spGmMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleGameMode() }
             }
 
             Rectangle {
@@ -444,6 +477,9 @@ Item {
                 implicitWidth: spEthRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: spEthMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+                scale: spEthMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 RowLayout {
                     id: spEthRow
                     anchors.centerIn: parent
@@ -460,7 +496,10 @@ Item {
                 implicitHeight: Math.max(20, root.podHeight - 10)
                 implicitWidth: spFmRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
-                color: Theme.m3SurfaceHigh
+                color: spFmOpMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                scale: spFmOpMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 RowLayout {
                     id: spFmRow
                     anchors.centerIn: parent
@@ -468,6 +507,7 @@ Item {
                     Text { text: "󰉋"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.m3Primary }
                     Text { text: Math.round(ShellState.fmOpProgress * 100) + "%"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.m3Ink }
                 }
+                MouseArea { id: spFmOpMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openFilesRequested("") }
             }
         }
     }
@@ -491,8 +531,10 @@ Item {
             : Theme.m3Line
         clip: true
 
-        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
-        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
+        Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
         MouseArea {
             anchors.fill: parent
@@ -544,6 +586,9 @@ Item {
                 implicitWidth: spVolRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: spVolMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                scale: spVolMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: spVolRow
@@ -580,14 +625,17 @@ Item {
                 }
             }
 
-            // Keyboard Layout Pill
+            // Keyboard Layout Pill (Click to switch layout)
             Rectangle {
                 Layout.alignment: Qt.AlignVCenter
                 visible: ShellState.splitShowKbLayout && MangoState.kbLayoutShort.length > 0
                 implicitHeight: Math.max(20, root.podHeight - 10)
                 implicitWidth: spKbRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
-                color: Theme.m3SurfaceC
+                color: spKbMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                scale: spKbMouse.pressed ? 0.93 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: spKbRow
@@ -595,6 +643,14 @@ Item {
                     spacing: 3
                     Text { text: "󰌌"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3InkDim }
                     Text { text: MangoState.kbLayoutShort; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.DemiBold; color: Theme.m3Ink }
+                }
+
+                MouseArea {
+                    id: spKbMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MangoState.switchKeyboardLayout()
                 }
             }
 
@@ -605,6 +661,9 @@ Item {
                 implicitHeight: implicitWidth
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: spDndMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceC
+                scale: spDndMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰂛"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.m3Primary }
                 MouseArea { id: spDndMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleDnd() }
             }
@@ -616,6 +675,9 @@ Item {
                 implicitHeight: implicitWidth
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: spAwakeMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceC
+                scale: spAwakeMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰅶"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.m3Primary }
                 MouseArea { id: spAwakeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleKeepAwake() }
             }
@@ -628,6 +690,7 @@ Item {
                 implicitWidth: spBatRow.implicitWidth + 12
                 radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
                 color: DeviceCaps.batteryLow ? Theme.m3ErrorContainer : Theme.m3SurfaceC
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
                 RowLayout {
                     id: spBatRow
@@ -644,8 +707,12 @@ Item {
                 visible: ShellState.splitShowStore
                 implicitWidth: Math.max(22, root.podHeight - 9)
                 implicitHeight: implicitWidth
-                radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
+                radius: Theme.isSimple ? 0 : (spStoreMouse.pressed ? Theme.r(7) : Math.round(implicitHeight / 2))
                 color: spStoreMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: spStoreMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰏖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: spStoreMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: spStoreMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openStoreRequested() }
             }
@@ -656,8 +723,12 @@ Item {
                 visible: ShellState.splitShowFiles
                 implicitWidth: Math.max(22, root.podHeight - 9)
                 implicitHeight: implicitWidth
-                radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
+                radius: Theme.isSimple ? 0 : (spFilesMouse.pressed ? Theme.r(7) : Math.round(implicitHeight / 2))
                 color: spFilesMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: spFilesMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰉋"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: spFilesMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim }
                 MouseArea { id: spFilesMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openFilesRequested("") }
             }
@@ -667,10 +738,14 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 implicitWidth: Math.max(22, root.podHeight - 9)
                 implicitHeight: implicitWidth
-                radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
+                radius: Theme.isSimple ? 0 : (spSpotMouse.pressed ? Theme.r(7) : Math.round(implicitHeight / 2))
                 color: root.openPanelMode === "launcher"
                     ? Theme.m3SecondaryContainer
                     : (spSpotMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                scale: spSpotMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text { anchors.centerIn: parent; text: "󰍉"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: root.openPanelMode === "launcher" ? Theme.m3OnSecondaryContainer : Theme.m3Ink }
                 MouseArea { id: spSpotMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleSpotlightRequested() }
             }
@@ -680,10 +755,14 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 implicitWidth: Math.max(22, root.podHeight - 9)
                 implicitHeight: implicitWidth
-                radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
+                radius: Theme.isSimple ? 0 : (spCcMouse.pressed ? Theme.r(7) : Math.round(implicitHeight / 2))
                 color: root.openPanelMode === "controls"
                     ? Theme.m3Primary
                     : (spCcMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC)
+                scale: spCcMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Text {
                     anchors.centerIn: parent
                     text: "󰕰"
@@ -711,10 +790,15 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 implicitWidth: ShellState.unreadCount > 0 ? (spNotifRow.implicitWidth + 12) : Math.max(22, root.podHeight - 9)
                 implicitHeight: Math.max(22, root.podHeight - 9)
-                radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
+                radius: Theme.isSimple ? 0 : (spNotifMouse.pressed ? Theme.r(7) : Math.round(implicitHeight / 2))
                 color: root.openPanelMode === "notifications"
                     ? Theme.m3Primary
                     : (ShellState.unreadCount > 0 ? Theme.m3PrimaryContainer : (spNotifMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC))
+                scale: spNotifMouse.pressed ? 0.92 : 1.0
+                Behavior on implicitWidth { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     id: spNotifRow

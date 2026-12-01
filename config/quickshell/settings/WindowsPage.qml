@@ -737,11 +737,11 @@ ColumnLayout {
                         scale: scMouse.pressed ? 0.95 : 1.0
 
                         Behavior on color {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
-                            enabled: !Theme.isSimple
+                            enabled: !Theme.reducedMotion
                             NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                         }
 
@@ -974,9 +974,12 @@ ColumnLayout {
                         Layout.fillWidth: true
                         implicitHeight: 24
                         radius: Theme.r(7)
-                        color: hcBtn.selected ? Theme.secondary : Theme.subCardBg
+                        color: hcBtn.selected ? Theme.secondary : (hcMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                         border.width: hcBtn.selected ? Theme.activeControlBorderWidth : 0
                         border.color: Theme.secondary
+                        scale: hcMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -988,6 +991,7 @@ ColumnLayout {
                         }
 
                         MouseArea {
+                            id: hcMouse
                             anchors.fill: parent
                             enabled: root.enableHotarea
                             hoverEnabled: true
@@ -1009,6 +1013,157 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Text { Layout.fillWidth: true; text: "Allow Fullscreen Screen Tearing (Lowest Gaming Latency)"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(11); color: Theme.fgSurface }
                 ToggleSwitch { checked: root.allowTearing; activeColor: Theme.warning; onToggled: root.setSetting("allow_tearing", !root.allowTearing) }
+            }
+        }
+    }
+
+    // --- 4b. Custom Workspace Names (Tags 1-9) ---
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: wsNamesCol.implicitHeight + 24
+        radius: Theme.r(22)
+        color: Theme.m3SurfaceC
+        border.width: 1
+        border.color: Theme.m3Line
+
+        ColumnLayout {
+            id: wsNamesCol
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "Custom Workspace Names"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.Bold
+                        color: Theme.fgSurfaceVariant
+                    }
+
+                    Text {
+                        text: "Label tags 1-9 in the bar workspace strip and Sequoia control center"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 26
+                    implicitWidth: rstWsLbl.implicitWidth + 16
+                    radius: Theme.r(rstWsMouse.pressed ? 8 : 13)
+                    color: rstWsMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
+                    border.width: Theme.subBorderWidth
+                    border.color: Theme.cardBorder
+                    scale: rstWsMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                    Text {
+                        id: rstWsLbl
+                        anchors.centerIn: parent
+                        text: "Reset Names"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.DemiBold
+                        color: Theme.fgSurface
+                    }
+
+                    MouseArea {
+                        id: rstWsMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.setPref("workspaceNames", JSON.stringify({}))
+                    }
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 3
+                columnSpacing: 8
+                rowSpacing: 8
+
+                Repeater {
+                    model: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+                    delegate: Rectangle {
+                        id: wsNameCell
+                        required property int modelData
+                        readonly property string savedLabel: ShellState.workspaceNameFor(wsNameCell.modelData)
+                        Layout.fillWidth: true
+                        implicitHeight: 32
+                        radius: Theme.r(10)
+                        color: Theme.subCardBg
+                        border.width: wsInput.activeFocus ? 1.5 : Theme.subBorderWidth
+                        border.color: wsInput.activeFocus ? Theme.primary : Theme.cardBorder
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 6
+
+                            Rectangle {
+                                implicitWidth: 20
+                                implicitHeight: 20
+                                radius: Theme.r(6)
+                                color: wsNameCell.savedLabel.length > 0 ? Theme.primary : Theme.cardBg
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: String(wsNameCell.modelData)
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: Font.Bold
+                                    color: wsNameCell.savedLabel.length > 0 ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                }
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: wsInput.text.length === 0
+                                    text: "Tag " + wsNameCell.modelData
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(10)
+                                    color: Theme.fgSurfaceVariant
+                                }
+
+                                TextInput {
+                                    id: wsInput
+                                    anchors.fill: parent
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    text: wsNameCell.savedLabel
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(10)
+                                    color: Theme.fgSurface
+                                    selectionColor: Theme.primary
+                                    selectedTextColor: Theme.fgPrimary
+                                    clip: true
+                                    maximumLength: 16
+                                    onAccepted: ShellState.setWorkspaceName(wsNameCell.modelData, text)
+                                    onEditingFinished: ShellState.setWorkspaceName(wsNameCell.modelData, text)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1067,9 +1222,12 @@ ColumnLayout {
                             implicitHeight: 22
                             implicitWidth: lTxt.implicitWidth + 10
                             radius: Theme.r(6)
-                            color: lChip.selected ? Theme.primary : Theme.subCardBg
+                            color: lChip.selected ? Theme.primary : (lChipMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: lChip.selected ? Theme.activeControlBorderWidth : 0
                             border.color: Theme.primary
+                            scale: lChipMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: lTxt
@@ -1082,6 +1240,7 @@ ColumnLayout {
                             }
 
                             MouseArea {
+                                id: lChipMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -1246,9 +1405,12 @@ ColumnLayout {
                         implicitHeight: 22
                         implicitWidth: wrFlTxt.implicitWidth + 12
                         radius: Theme.r(6)
-                        color: wrFlagChip.active ? Theme.secondary : Theme.subCardBg
+                        color: wrFlagChip.active ? Theme.secondary : (wrFlMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                         border.width: wrFlagChip.active ? Theme.activeControlBorderWidth : 0
                         border.color: Theme.secondary
+                        scale: wrFlMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: wrFlTxt
@@ -1261,6 +1423,7 @@ ColumnLayout {
                         }
 
                         MouseArea {
+                            id: wrFlMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor

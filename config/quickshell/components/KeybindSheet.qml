@@ -11,15 +11,37 @@ PanelWindow {
     id: root
 
     property bool isOpen: false
+    property bool _entered: false
+    property bool _closing: false
+    readonly property bool shown: root.isOpen && root._entered
     property string query: ""
     property string selectedCategory: "All"
     property var categories: ["All"]
     property var allBinds: []
+    property string copiedHint: ""
 
     signal closeRequested()
+    signal openShortcutsRequested()
 
-    visible: root.isOpen
+    visible: root.isOpen || root._closing
     color: "transparent"
+
+    Timer {
+        id: hideWinTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen)
+                root._closing = false;
+        }
+    }
+
+    Timer {
+        id: copiedResetTimer
+        interval: 1800
+        repeat: false
+        onTriggered: root.copiedHint = ""
+    }
 
     anchors {
         top: true
@@ -37,17 +59,40 @@ PanelWindow {
             bindsProc.running = true;
     }
 
+    function copyBindText(txt: string): void {
+        if (!txt || txt.length === 0)
+            return;
+        Quickshell.clipboardText = txt;
+        if (DeviceCaps.hasClipboard) {
+            Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy -n --type text/plain", "_", txt]);
+        }
+        root.copiedHint = "Copied shortcut";
+        copiedResetTimer.restart();
+    }
+
     onIsOpenChanged: {
         if (isOpen) {
+            hideWinTimer.stop();
+            root._closing = false;
+            root.copiedHint = "";
             searchInput.text = "";
             root.query = "";
             root.selectedCategory = "All";
             refresh();
             focusTimer.restart();
+            Qt.callLater(() => { root._entered = true; });
+        } else {
+            if (!Theme.reducedMotion) {
+                root._closing = true;
+                hideWinTimer.restart();
+            } else {
+                root._closing = false;
+            }
         }
     }
 
     Component.onCompleted: {
+        Qt.callLater(() => { root._entered = true; });
         if (isOpen) {
             refresh();
             focusTimer.restart();
@@ -211,6 +256,11 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.50)
+        opacity: root.shown ? 1.0 : 0.0
+        Behavior on opacity {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: root.isOpen ? Theme.animNormal : Theme.animFast; easing.type: root.isOpen ? Easing.OutCubic : Easing.InCubic }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -227,6 +277,16 @@ PanelWindow {
         color: Theme.m3PanelBg
         border.width: 1
         border.color: Theme.m3Line
+        opacity: root.shown ? 1.0 : 0.0
+        scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.95)
+        Behavior on opacity {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: root.isOpen ? Theme.animNormal : Theme.animFast; easing.type: root.isOpen ? Easing.OutCubic : Easing.InCubic }
+        }
+        Behavior on scale {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: root.isOpen ? Theme.animNormal : Theme.animFast; easing.type: root.isOpen ? Theme.m3Springy : Easing.InCubic }
+        }
 
         // Prevent backdrop click-through inside modal
         MouseArea {
@@ -288,14 +348,35 @@ PanelWindow {
                     }
                 }
 
+                Rectangle {
+                    visible: root.copiedHint.length > 0
+                    implicitHeight: 24
+                    implicitWidth: cpyTxt.implicitWidth + 16
+                    radius: Theme.r(12)
+                    color: Theme.m3PrimaryContainer
+
+                    Text {
+                        id: cpyTxt
+                        anchors.centerIn: parent
+                        text: root.copiedHint
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.Bold
+                        color: Theme.m3OnPrimaryContainer
+                    }
+                }
+
                 Item { Layout.fillWidth: true }
 
                 Rectangle {
                     implicitWidth: 36
                     implicitHeight: 36
-                    radius: Theme.r(18)
+                    radius: Theme.r(closeMouse.pressed ? 11 : 18)
+                    scale: closeMouse.pressed ? 0.92 : 1.0
                     color: closeMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -322,13 +403,14 @@ PanelWindow {
                 radius: Theme.r(23)
                 color: searchInput.activeFocus ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                 border.width: 1
-                border.color: Theme.m3Line
-                Behavior on color { ColorAnimation { duration: 160 } }
+                border.color: searchInput.activeFocus ? Theme.m3Primary : Theme.m3Line
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 16
-                    anchors.rightMargin: 16
+                    anchors.rightMargin: 12
                     spacing: 10
 
                     Text {
@@ -371,6 +453,25 @@ PanelWindow {
                             }
                         }
                     }
+
+                    Rectangle {
+                        visible: searchInput.text.length > 0
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        radius: Theme.r(clrKbMouse.pressed ? 9 : 14)
+                        scale: clrKbMouse.pressed ? 0.90 : 1.0
+                        color: clrKbMouse.containsMouse ? Theme.m3SurfaceC : Theme.m3SurfaceHigh
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: Theme.m3InkDim }
+                        MouseArea {
+                            id: clrKbMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { searchInput.text = ""; searchInput.forceActiveFocus(); }
+                        }
+                    }
                 }
             }
 
@@ -388,12 +489,14 @@ PanelWindow {
 
                         implicitHeight: 30
                         implicitWidth: catLbl.implicitWidth + 22
-                        radius: Theme.r(catChip.isSel ? 11 : 15)
+                        radius: Theme.r(catMouse.pressed ? 9 : (catChip.isSel ? 11 : 15))
+                        scale: catMouse.pressed ? 0.94 : 1.0
                         color: catChip.isSel
                             ? Theme.m3Primary
                             : (catMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC)
-                        Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: catLbl
@@ -443,10 +546,26 @@ PanelWindow {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: Theme.r(16)
-                            color: Theme.m3SurfaceC
+                            radius: Theme.r(bindCellMouse.pressed ? 12 : 16)
+                            scale: bindCellMouse.pressed ? 0.985 : 1.0
+                            color: bindCellMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                             border.width: 1
-                            border.color: Theme.m3Line
+                            border.color: bindCellMouse.containsMouse ? Theme.m3Primary : Theme.m3Line
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            MouseArea {
+                                id: bindCellMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const combo = bindCell.modelData.mods.concat([bindCell.modelData.key]).join(" + ");
+                                    root.copyBindText(combo + " (" + bindCell.modelData.desc + ")");
+                                }
+                            }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -514,12 +633,25 @@ PanelWindow {
             }
 
             // Footer
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: "Customize bindings in Settings under Shortcuts · Super + / to toggle"
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fs(10)
-                color: Theme.m3InkDim
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: "Click any row to copy shortcut · Super + / to toggle"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    color: Theme.m3InkDim
+                }
+
+                M3Btn {
+                    compact: true
+                    icon: "󰒓"
+                    text: "Edit in Settings"
+                    onClicked: root.openShortcutsRequested()
+                }
             }
         }
     }

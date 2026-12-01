@@ -92,12 +92,12 @@ for fb in fallbacks:
 for cmd in candidates:
     if cmd.endswith(".desktop"):
         if shutil.which("gtk-launch"):
-            os.execvp("gtk-launch", ["gtk-launch", cmd])
+            os.execvp("gtk-launch", ["gtk-launch", cmd, *extra_args])
         elif shutil.which("gio"):
             for base in (os.path.join(data_base, "applications"), "/usr/local/share/applications", "/usr/share/applications"):
                 p = os.path.join(base, cmd)
                 if os.path.exists(p):
-                    os.execvp("gio", ["gio", "launch", p])
+                    os.execvp("gio", ["gio", "launch", p, *extra_args])
         continue
     try:
         parts = shlex.split(cmd)
@@ -107,7 +107,7 @@ for cmd in candidates:
         continue
     exe = parts[0]
     if shutil.which(exe) or (os.path.isabs(exe) and os.access(exe, os.X_OK)):
-        os.execvp(exe, parts)
+        os.execvp(exe, [*parts, *extra_args])
 
 # Final fallback for editor/files inside an available terminal
 if role in ("editor", "files"):

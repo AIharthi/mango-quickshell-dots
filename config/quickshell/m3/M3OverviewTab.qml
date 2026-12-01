@@ -6,17 +6,68 @@ import ".."
 import "."
 
 // DarkShadowShell ControlCenter Overview tab: 136px M3 PrimaryContainer hero clock + spinning Blob,
-// monthly calendar with Blob marking today, and 3 M3Blob CPU / RAM / Battery-or-Disk resource cards.
+// interactive monthly calendar with Blob marking today, and 3 clickable M3Blob CPU / RAM / Battery-or-Disk resource cards.
 ColumnLayout {
     id: ov
 
     property bool active: false
+    property int viewYear: (new Date()).getFullYear()
+    property int viewMonth: (new Date()).getMonth()
+    property real calSlideX: 0
+
+    signal openMonitorRequested()
+
+    function shiftMonth(delta: int): void {
+        let m = ov.viewMonth + delta;
+        let y = ov.viewYear;
+        while (m < 0) {
+            m += 12;
+            y -= 1;
+        }
+        while (m >= 12) {
+            m -= 12;
+            y += 1;
+        }
+        ov.viewMonth = m;
+        ov.viewYear = y;
+        if (!Theme.reducedMotion) {
+            calSlideAnim.stop();
+            ov.calSlideX = delta > 0 ? 12 : -12;
+            calSlideAnim.start();
+        }
+    }
+
+    function goToday(): void {
+        const now = new Date();
+        const wasDifferent = ov.viewYear !== now.getFullYear() || ov.viewMonth !== now.getMonth();
+        ov.viewYear = now.getFullYear();
+        ov.viewMonth = now.getMonth();
+        if (wasDifferent && !Theme.reducedMotion) {
+            calSlideAnim.stop();
+            ov.calSlideX = -10;
+            calSlideAnim.start();
+        }
+    }
+
+    readonly property var monthNames: [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
 
     spacing: 12
 
     SystemClock {
         id: ovClock
         precision: SystemClock.Minutes
+    }
+
+    NumberAnimation {
+        id: calSlideAnim
+        target: ov
+        property: "calSlideX"
+        to: 0
+        duration: Theme.animNormal
+        easing.type: Easing.OutCubic
     }
 
     // 1. Hero Time & Date Platter with Spinning Background M3Blob
@@ -69,7 +120,7 @@ ColumnLayout {
         }
     }
 
-    // 2. Month Calendar Card with M3Blob on Today
+    // 2. Interactive Month Calendar Card with M3Blob on Today
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: calCol.implicitHeight + 28
@@ -77,12 +128,23 @@ ColumnLayout {
         color: Theme.m3SurfaceC
         border.width: 1
         border.color: Theme.m3Line
+        clip: true
 
-        readonly property int yr: ovClock.date.getFullYear()
-        readonly property int mo: ovClock.date.getMonth()
+        readonly property int yr: ov.viewYear
+        readonly property int mo: ov.viewMonth
         readonly property int todayDay: ovClock.date.getDate()
+        readonly property bool showingCurrentMonth: ov.viewYear === ovClock.date.getFullYear() && ov.viewMonth === ovClock.date.getMonth()
         readonly property int lead: (new Date(yr, mo, 1).getDay() + 6) % 7
         readonly property int daysInMonth: new Date(yr, mo + 1, 0).getDate()
+
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function(e) {
+                const dy = (e.pixelDelta && e.pixelDelta.y !== 0) ? e.pixelDelta.y : e.angleDelta.y;
+                if (Math.abs(dy) >= 24)
+                    ov.shiftMonth(dy < 0 ? 1 : -1);
+            }
+        }
 
         ColumnLayout {
             id: calCol
@@ -92,9 +154,10 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 4
 
                 Text {
-                    text: Qt.formatDate(ovClock.date, "MMMM yyyy")
+                    text: ov.monthNames[ov.viewMonth] + " " + ov.viewYear
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(14)
                     font.weight: Font.DemiBold
@@ -110,6 +173,46 @@ ColumnLayout {
                     font.pixelSize: Theme.fs(11)
                     font.weight: Font.Bold
                     color: Theme.m3Primary
+                    rightPadding: 6
+                }
+
+                Rectangle {
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: Theme.r(12)
+                    color: prevOv.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                    scale: prevOv.pressed ? 0.90 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    Text { anchors.centerIn: parent; text: "󰅁"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.m3InkDim }
+                    MouseArea { id: prevOv; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ov.shiftMonth(-1) }
+                }
+
+                Rectangle {
+                    implicitHeight: 24
+                    implicitWidth: tdTxt.implicitWidth + 12
+                    radius: Theme.r(12)
+                    color: todayOv.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
+                    scale: todayOv.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    Text { id: tdTxt; anchors.centerIn: parent; text: "Today"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: todayOv.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3Primary }
+                    MouseArea { id: todayOv; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ov.goToday() }
+                }
+
+                Rectangle {
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: Theme.r(12)
+                    color: nextOv.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                    scale: nextOv.pressed ? 0.90 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    Text { anchors.centerIn: parent; text: "󰅂"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.m3InkDim }
+                    MouseArea { id: nextOv; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ov.shiftMonth(1) }
                 }
             }
 
@@ -118,6 +221,7 @@ ColumnLayout {
                 columns: 7
                 rowSpacing: 2
                 columnSpacing: 0
+                transform: Translate { x: ov.calSlideX }
 
                 Repeater {
                     model: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
@@ -134,20 +238,24 @@ ColumnLayout {
                 }
 
                 Repeater {
-                    model: (new Date(ovClock.date.getFullYear(), ovClock.date.getMonth(), 1).getDay() + 6) % 7
-                        + new Date(ovClock.date.getFullYear(), ovClock.date.getMonth() + 1, 0).getDate()
+                    model: (new Date(ov.viewYear, ov.viewMonth, 1).getDay() + 6) % 7
+                        + new Date(ov.viewYear, ov.viewMonth + 1, 0).getDate()
 
                     delegate: Item {
+                        id: ovDay
                         required property int index
-                        readonly property int leadCount: (new Date(ovClock.date.getFullYear(), ovClock.date.getMonth(), 1).getDay() + 6) % 7
+                        readonly property int leadCount: (new Date(ov.viewYear, ov.viewMonth, 1).getDay() + 6) % 7
                         readonly property int dayNum: index - leadCount + 1
-                        readonly property bool isToday: dayNum === ovClock.date.getDate()
+                        readonly property bool isToday: dayNum > 0
+                            && ov.viewYear === ovClock.date.getFullYear()
+                            && ov.viewMonth === ovClock.date.getMonth()
+                            && dayNum === ovClock.date.getDate()
 
                         Layout.fillWidth: true
                         implicitHeight: 30
 
                         M3Blob {
-                            visible: isToday
+                            visible: ovDay.isToday
                             anchors.centerIn: parent
                             width: 28
                             height: 28
@@ -155,14 +263,31 @@ ColumnLayout {
                             color: Theme.m3Primary
                         }
 
+                        Rectangle {
+                            visible: !ovDay.isToday && ovDay.dayNum > 0
+                            anchors.centerIn: parent
+                            width: 26
+                            height: 26
+                            radius: Theme.r(13)
+                            color: ovDayHover.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        }
+
                         Text {
                             anchors.centerIn: parent
-                            visible: dayNum > 0
-                            text: String(dayNum)
+                            visible: ovDay.dayNum > 0
+                            text: String(ovDay.dayNum)
                             font.family: Theme.monoFont
                             font.pixelSize: Theme.fs(11)
-                            font.weight: isToday ? Font.Bold : Font.Normal
-                            color: isToday ? Theme.m3OnPrimary : Theme.m3Ink
+                            font.weight: ovDay.isToday ? Font.Bold : Font.Normal
+                            color: ovDay.isToday ? Theme.m3OnPrimary : Theme.m3Ink
+                        }
+
+                        MouseArea {
+                            id: ovDayHover
+                            anchors.fill: parent
+                            enabled: ovDay.dayNum > 0
+                            hoverEnabled: true
                         }
                     }
                 }
@@ -180,17 +305,20 @@ ColumnLayout {
                 {
                     shape: "pentagon",
                     label: "CPU",
-                    val: Math.round(SystemTelemetry.cpuPercent) + "%"
+                    val: Math.round(SystemTelemetry.cpuPercent) + "%",
+                    hot: SystemTelemetry.cpuPercent > 85
                 },
                 {
                     shape: "cookie",
                     label: "RAM",
-                    val: Math.round(SystemTelemetry.memPercent) + "%"
+                    val: Math.round(SystemTelemetry.memPercent) + "%",
+                    hot: SystemTelemetry.memPercent > 85
                 },
                 {
                     shape: DeviceCaps.hasBattery ? "flower" : "circle",
                     label: DeviceCaps.hasBattery ? "Battery" : "Disk",
-                    val: DeviceCaps.hasBattery ? (DeviceCaps.batteryPercent + "%") : (Math.round(SystemTelemetry.diskPercent) + "%")
+                    val: DeviceCaps.hasBattery ? (DeviceCaps.batteryPercent + "%") : (Math.round(SystemTelemetry.diskPercent) + "%"),
+                    hot: DeviceCaps.hasBattery ? DeviceCaps.batteryLow : (SystemTelemetry.diskPercent > 90)
                 }
             ]
 
@@ -200,10 +328,15 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 implicitHeight: 118
-                radius: Theme.r(24)
-                color: Theme.m3SurfaceC
+                radius: Theme.r(resMouse.pressed ? 16 : 24)
+                color: resMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                 border.width: 1
                 border.color: Theme.m3Line
+                scale: resMouse.pressed ? 0.96 : 1.0
+
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -214,7 +347,8 @@ ColumnLayout {
                     M3Blob {
                         anchors.fill: parent
                         kind: resCard.modelData.shape
-                        color: Theme.m3PrimaryContainer
+                        color: resCard.modelData.hot ? Theme.m3ErrorContainer : Theme.m3PrimaryContainer
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
                     }
 
                     Text {
@@ -223,7 +357,7 @@ ColumnLayout {
                         font.family: Theme.monoFont
                         font.pixelSize: Theme.fs(16)
                         font.weight: Font.DemiBold
-                        color: Theme.m3OnPrimaryContainer
+                        color: resCard.modelData.hot ? Theme.m3OnErrorContainer : Theme.m3OnPrimaryContainer
                     }
                 }
 
@@ -235,6 +369,14 @@ ColumnLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(11)
                     color: Theme.m3InkDim
+                }
+
+                MouseArea {
+                    id: resMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: ov.openMonitorRequested()
                 }
             }
         }

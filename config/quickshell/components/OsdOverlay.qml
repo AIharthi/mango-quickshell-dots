@@ -28,7 +28,43 @@ Item {
         && currentNotif.urgency === NotificationUrgency.Critical
     readonly property real notificationHeight: notifRow.implicitHeight
 
+    property bool osdWaveActive: false
+    property real badgePulseScale: 1.0
+
     signal dismissRequested()
+
+    Timer {
+        id: osdWaveTimer
+        interval: 480
+        repeat: false
+        onTriggered: root.osdWaveActive = false
+    }
+
+    SequentialAnimation {
+        id: badgePulseAnim
+        NumberAnimation {
+            target: root
+            property: "badgePulseScale"
+            to: 1.12
+            duration: Theme.reducedMotion ? 0 : 90
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: root
+            property: "badgePulseScale"
+            to: 1.0
+            duration: Theme.reducedMotion ? 0 : Theme.animNormal
+            easing.type: Theme.m3Springy
+        }
+    }
+
+    function _pulseOsdFeedback(): void {
+        if (Theme.reducedMotion)
+            return;
+        root.osdWaveActive = true;
+        osdWaveTimer.restart();
+        badgePulseAnim.restart();
+    }
 
     function showOsd(kind: string): void {
         const normalized = (kind || "volume").toLowerCase();
@@ -36,6 +72,7 @@ Item {
         root.osdTextValue = "";
         root.osdShowBar = (normalized === "volume" || normalized === "mute" || normalized === "brightness" || normalized === "mic");
         refreshOsdValue(normalized);
+        root._pulseOsdFeedback();
     }
 
     property bool _volRefreshPending: false
@@ -50,7 +87,7 @@ Item {
             if (root.osdType === "mic") {
                 if (MangoState.pwSourceReady) {
                     root.osdMuted = MangoState.micMuted;
-                    root.osdValue = root.osdMuted ? 0.0 : 1.0;
+                    root.osdValue = MangoState.micMuted ? 0.0 : MangoState.micVolume;
                     root.osdSupported = true;
                 }
             } else if (root.osdType === "volume" || root.osdType === "mute") {
@@ -81,7 +118,7 @@ Item {
             }
             if (MangoState.pwSourceReady) {
                 root.osdMuted = MangoState.micMuted;
-                root.osdValue = root.osdMuted ? 0.0 : 1.0;
+                root.osdValue = MangoState.micMuted ? 0.0 : MangoState.micVolume;
                 root.osdSupported = true;
                 pwOsdSyncTimer.restart();
                 return;
@@ -250,12 +287,19 @@ Item {
         anchors.leftMargin: 10
         anchors.rightMargin: 10
         spacing: 12
-        visible: root.mode === "osd"
+        opacity: root.mode === "osd" ? 1.0 : 0.0
+        visible: opacity > 0.01
+
+        Behavior on opacity {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+        }
 
         Item {
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: 38
             implicitHeight: 38
+            scale: root.badgePulseScale
 
             M3Blob {
                 anchors.fill: parent
@@ -263,6 +307,7 @@ Item {
                 color: (root.osdType !== "brightness" && root.osdType !== "kb" && root.osdType.indexOf("media-") !== 0 && root.osdMuted)
                     ? Theme.m3ErrorContainer
                     : Theme.m3PrimaryContainer
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
             }
 
             Text {
@@ -348,7 +393,7 @@ Item {
                 Layout.fillWidth: true
                 implicitHeight: 14
                 value: Math.max(0.0, Math.min(1.0, root.osdValue))
-                moving: false
+                moving: root.osdWaveActive
                 handle: false
                 color: (root.osdType !== "brightness" && root.osdMuted) ? Theme.m3Error : Theme.m3Primary
                 track: Theme.m3Track
@@ -357,6 +402,18 @@ Item {
     }
 
     // --- 2. Apple Notification Morphing Toast Layout ---
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        enabled: root.mode === "notification" && root.currentNotif !== null
+        visible: enabled
+        acceptedButtons: Qt.RightButton
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton)
+                root.dismissNotification();
+        }
+    }
+
     RowLayout {
         id: notifRow
         anchors.left: parent.left
@@ -365,7 +422,13 @@ Item {
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         spacing: 10
-        visible: root.mode === "notification" && root.currentNotif !== null
+        opacity: (root.mode === "notification" && root.currentNotif !== null) ? 1.0 : 0.0
+        visible: opacity > 0.01
+
+        Behavior on opacity {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+        }
 
         // App Icon / Notification Thumbnail
         Item {
@@ -452,8 +515,12 @@ Item {
                 Rectangle {
                     implicitWidth: 22
                     implicitHeight: 22
-                    radius: Theme.r(11)
+                    radius: Theme.r(closeMouse.pressed ? 7 : 11)
                     color: closeMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    scale: closeMouse.pressed ? 0.90 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -518,6 +585,11 @@ Item {
                         width: actionLabel.implicitWidth + 20
                         radius: Theme.r(actionArea.pressed ? 10 : 14)
                         color: actionArea.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                        scale: actionArea.pressed ? 0.94 : 1.0
+
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: actionLabel

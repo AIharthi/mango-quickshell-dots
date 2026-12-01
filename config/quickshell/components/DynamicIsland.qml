@@ -9,6 +9,7 @@ Item {
     // --- Public API & Window Integration ---
     readonly property alias maskTarget: islandContainer
     property string screenName: ""
+    property var externalPlayer: null
     property string islandState: "collapsed"    // "collapsed" | "osd" | "notification" | "expanded"
     property string activeTab: "overview"       // "overview" | "files" | "themes" | "launcher" | "notifications"
     property string launcherMode: "apps"
@@ -18,6 +19,7 @@ Item {
     property bool interactiveControlActive: false
 
     signal openSettingsRequested(string page)
+    signal openMonitorRequested()
     signal openFilesRequested(string path)
     signal openKeybindsRequested()
     signal openCaptureHubRequested()
@@ -27,7 +29,9 @@ Item {
         (islandState === "expanded" && activeTab === "launcher") || launcherSearchFocused
 
     // --- Spotify-first MPRIS Player Resolution ---
-    readonly property var activePlayer: {
+    readonly property var activePlayer: root.externalPlayer !== null ? root.externalPlayer : root._fallbackActivePlayer()
+
+    function _fallbackActivePlayer(): var {
         const players = Mpris.players.values;
         if (!players || players.length === 0)
             return null;
@@ -57,7 +61,7 @@ Item {
                     idleFallback = idleFallback || p;
             }
         }
-        return playingSpotify || idleSpotify || playingFallback || idleFallback || null;
+        return playingSpotify || playingFallback || idleSpotify || idleFallback || null;
     }
 
     // --- State Machine Actions ---
@@ -91,31 +95,26 @@ Item {
         }
     }
 
-    function toggleLauncher(): void {
-        if (root.islandState === "expanded" && root.activeTab === "launcher" && root.launcherMode !== "apps") {
-            root.launcherMode = "apps";
+    function toggleLauncherMode(mode: string): void {
+        const m = (mode && mode.length > 0) ? mode : "apps";
+        if (root.islandState === "expanded" && root.activeTab === "launcher" && root.launcherMode !== m) {
+            root.launcherMode = m;
             return;
         }
-        root.launcherMode = "apps";
+        root.launcherMode = m;
         toggleTab("launcher");
+    }
+
+    function toggleLauncher(): void {
+        toggleLauncherMode("apps");
     }
 
     function toggleClipboard(): void {
-        if (root.islandState === "expanded" && root.activeTab === "launcher" && root.launcherMode !== "clip") {
-            root.launcherMode = "clip";
-            return;
-        }
-        root.launcherMode = "clip";
-        toggleTab("launcher");
+        toggleLauncherMode("clip");
     }
 
     function toggleSnippets(): void {
-        if (root.islandState === "expanded" && root.activeTab === "launcher" && root.launcherMode !== "snippets") {
-            root.launcherMode = "snippets";
-            return;
-        }
-        root.launcherMode = "snippets";
-        toggleTab("launcher");
+        toggleLauncherMode("snippets");
     }
 
     function toggleThemeTab(): void {
@@ -326,24 +325,26 @@ Item {
         border.width: root.splitCollapsed ? 0 : Math.max(1, Theme.islandBorderWidth)
         border.color: root.splitCollapsed ? "transparent" : Theme.islandBorder
 
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
+        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
         Behavior on width {
             enabled: !Theme.reducedMotion
             NumberAnimation {
-                duration: 180
+                duration: Theme.animSlow
                 easing.type: Easing.OutCubic
             }
         }
         Behavior on height {
             enabled: !Theme.reducedMotion
             NumberAnimation {
-                duration: 180
+                duration: Theme.animSlow
                 easing.type: Easing.OutCubic
             }
         }
         Behavior on radius {
             enabled: !Theme.reducedMotion
             NumberAnimation {
-                duration: 160
+                duration: Theme.animNormal
                 easing.type: Easing.OutCubic
             }
         }
@@ -434,9 +435,11 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: 2
-            visible: root.islandState === "notification" && osdOverlay.isUrgent
+            opacity: (root.islandState === "notification" && osdOverlay.isUrgent) ? 1.0 : 0.0
+            visible: opacity > 0.01
             color: Theme.error
             z: 10
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
         }
 
         HoverHandler {
@@ -558,6 +561,11 @@ Item {
             visible: active
             source: "ExpandedDashboard.qml"
 
+            transform: Translate {
+                y: (root.islandState === "expanded" || Theme.reducedMotion) ? 0 : 8
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+            }
+
             onLoaded: {
                 if (!item)
                     return;
@@ -579,6 +587,7 @@ Item {
                 item.togglePinRequested.connect(() => { root.pinnedOpen = !root.pinnedOpen; });
                 item.togglePowerMenuRequested.connect(() => { root.powerMenuOpen = !root.powerMenuOpen; });
                 item.openSettingsRequested.connect(page => root.openSettingsRequested(page));
+                item.openMonitorRequested.connect(() => root.openMonitorRequested());
                 item.openFilesRequested.connect(path => root.openFilesRequested(path));
                 item.openKeybindsRequested.connect(() => root.openKeybindsRequested());
                 item.openCaptureHubRequested.connect(() => root.openCaptureHubRequested());

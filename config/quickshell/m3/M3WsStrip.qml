@@ -4,7 +4,7 @@ import ".."
 
 // Material 3 Expressive workspace strip modeled on DarkShadowShell's WsStrip.qml:
 // inactive tags are soft dots (dimmed/tinted when occupied), while the active tag
-// stretches into a primary pill displaying its workspace number.
+// stretches into a primary pill displaying its workspace number (or custom name).
 Item {
     id: ws
 
@@ -24,6 +24,7 @@ Item {
     implicitHeight: Math.max(ws.chipH, ws.dotH + 6)
 
     WheelHandler {
+        id: wsWheel
         enabled: ws.interactive
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         property real sum: 0
@@ -53,14 +54,8 @@ Item {
         interval: 260
         repeat: false
         onTriggered: {
-            wsWheelState.reset();
-        }
-    }
-
-    QtObject {
-        id: wsWheelState
-        function reset() {
-            // Handler resets naturally on idle
+            wsWheel.sum = 0;
+            wsWheel.done = false;
         }
     }
 
@@ -79,14 +74,19 @@ Item {
                 readonly property bool isActive: !!cell.modelData.is_active
                 readonly property bool isUrgent: !!cell.modelData.is_urgent
                 readonly property bool isOccupied: Number(cell.modelData.client_count || 0) > 0
+                readonly property string customName: ShellState.workspaceNameFor(cell.wid)
+                readonly property string activeLabel: customName.length > 0 ? (String(cell.wid) + " · " + customName) : String(cell.wid)
+                readonly property int dynamicActiveW: customName.length > 0
+                    ? Math.min(118, Math.max(ws.activeW, Math.round(activeText.implicitWidth + 16)))
+                    : ws.activeW
 
-                width: cell.isActive ? ws.activeW : (ws.dotH + 4)
+                width: cell.isActive ? cell.dynamicActiveW : (ws.dotH + 4)
                 height: Math.max(ws.chipH, ws.dotH + 4)
 
                 Behavior on width {
                     enabled: !Theme.reducedMotion
                     NumberAnimation {
-                        duration: 260
+                        duration: 240
                         easing.type: Theme.m3Springy
                         easing.overshoot: 1.4
                     }
@@ -97,7 +97,7 @@ Item {
                     width: cell.isActive ? parent.width : ws.dotH
                     height: cell.isActive ? ws.chipH : ws.dotH
                     radius: Theme.isSimple ? 0 : (height / 2)
-                    scale: cellMouse.containsMouse && !cell.isActive ? 1.24 : 1.0
+                    scale: cellMouse.pressed ? 0.90 : (cellMouse.containsMouse && !cell.isActive ? 1.24 : 1.0)
 
                     color: {
                         if (cell.isUrgent)
@@ -113,30 +113,34 @@ Item {
 
                     Behavior on height {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 240; easing.type: Theme.m3Springy; easing.overshoot: 1.4 }
+                        NumberAnimation { duration: 220; easing.type: Theme.m3Springy; easing.overshoot: 1.4 }
                     }
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 180 }
+                        ColorAnimation { duration: Theme.animNormal }
                     }
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                     }
 
                     Text {
+                        id: activeText
                         anchors.centerIn: parent
+                        width: Math.min(implicitWidth, cell.dynamicActiveW - 10)
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
                         opacity: cell.isActive ? 1.0 : 0.0
                         visible: opacity > 0.01
-                        text: String(cell.wid)
-                        font.family: Theme.monoFont
+                        text: cell.activeLabel
+                        font.family: cell.customName.length > 0 ? Theme.fontFamily : Theme.monoFont
                         font.pixelSize: Theme.fs(ws.compact ? 10 : 11)
                         font.weight: Font.Bold
                         color: cell.isUrgent ? Theme.m3OnErrorContainer : Theme.m3OnPrimary
 
                         Behavior on opacity {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 160 }
+                            NumberAnimation { duration: Theme.animNormal }
                         }
                     }
                 }

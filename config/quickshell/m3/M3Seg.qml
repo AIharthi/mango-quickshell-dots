@@ -41,6 +41,10 @@ Row {
                 enabled: !Theme.reducedMotion
                 NumberAnimation { duration: 260; easing.type: Theme.m3Springy; easing.overshoot: 1.3 }
             }
+            Behavior on scale {
+                enabled: !Theme.reducedMotion
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
+            }
 
             Row {
                 id: segRow

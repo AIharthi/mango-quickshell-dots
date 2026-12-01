@@ -12,10 +12,12 @@ PanelWindow {
 
     property bool isOpen: false
     property bool _entered: false
+    property bool _closing: false
     readonly property bool shown: root.isOpen && root._entered
 
     property string query: ""
     property string kindFilter: "all"       // "all" | "screenshot" | "recording"
+    property string sortOrder: "newest"     // "newest" | "oldest" | "largest"
     property int selectedIndex: 0
     property var allItems: []
     property int screenshotCount: 0
@@ -28,14 +30,25 @@ PanelWindow {
     property string statusBanner: ""
     property string copiedName: ""
     property var previewItem: null
+    property var _lastPreviewItem: null
 
     signal closeRequested()
     signal openFilesRequested(string path)
     signal openSnipRequested(string kind, string mode)
     signal openStoreRequested()
 
-    visible: root.isOpen
+    visible: root.isOpen || root._closing
     color: "transparent"
+
+    Timer {
+        id: hideWinTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen)
+                root._closing = false;
+        }
+    }
 
     anchors {
         top: true
@@ -97,15 +110,53 @@ PanelWindow {
     function showPreview(item: var): void {
         if (!item)
             return;
-        if (item.kind === "screenshot")
+        if (item.kind === "screenshot") {
+            root._lastPreviewItem = item;
             root.previewItem = item;
-        else
+        } else {
             root.openCaptureItem(item);
+        }
+    }
+
+    function stepPreview(delta: int): void {
+        if (!root.previewItem)
+            return;
+        const shots = root.filteredItems.filter(it => it && it.kind === "screenshot");
+        if (shots.length === 0)
+            return;
+        const curName = String(root.previewItem.name || "");
+        let idx = -1;
+        for (let i = 0; i < shots.length; i++) {
+            if (String(shots[i].name || "") === curName) {
+                idx = i;
+                break;
+            }
+        }
+        const nextIdx = idx < 0 ? 0 : (idx + delta + shots.length) % shots.length;
+        root._lastPreviewItem = shots[nextIdx];
+        root.previewItem = shots[nextIdx];
+    }
+
+    function copyCapturePath(item: var): void {
+        if (!item || !item.path)
+            return;
+        const p = String(item.path);
+        Quickshell.clipboardText = p;
+        if (DeviceCaps.hasClipboard)
+            Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy -n --type text/plain", "_", p]);
+        root.showStatus("Copied path: " + String(item.name || p));
+    }
+
+    function cycleSort(): void {
+        const order = ["newest", "oldest", "largest"];
+        const idx = order.indexOf(root.sortOrder);
+        root.sortOrder = order[(idx + 1) % order.length];
+        root.selectedIndex = 0;
     }
 
     function cycleDelay(): void {
         const cur = ShellState.screenshotDelay;
-        const next = cur < 3 ? 3 : (cur < 5 ? 5 : 0);
+        const next = cur < 3 ? 3 : (cur < 5 ? 5 : (cur < 10 ? 10 : 0));
         ShellState.setPref("screenshotDelay", next);
     }
 
@@ -169,6 +220,13 @@ PanelWindow {
                 continue;
             out.push(it);
         }
+        if (root.sortOrder === "oldest") {
+            out.sort((a, b) => Number(a.mtimeSec || 0) - Number(b.mtimeSec || 0));
+        } else if (root.sortOrder === "largest") {
+            out.sort((a, b) => Number(b.sizeBytes || 0) - Number(a.sizeBytes || 0));
+        } else {
+            out.sort((a, b) => Number(b.mtimeSec || 0) - Number(a.mtimeSec || 0));
+        }
         return out;
     }
 
@@ -195,6 +253,8 @@ PanelWindow {
 
     onIsOpenChanged: {
         if (isOpen) {
+            hideWinTimer.stop();
+            root._closing = false;
             searchInput.text = "";
             root.query = "";
             root.kindFilter = "all";
@@ -205,6 +265,13 @@ PanelWindow {
             ShellState.syncRecordingState();
             refresh();
             focusTimer.restart();
+        } else {
+            if (!Theme.reducedMotion) {
+                root._closing = true;
+                hideWinTimer.restart();
+            } else {
+                root._closing = false;
+            }
         }
     }
 
@@ -318,7 +385,10 @@ PanelWindow {
 
         Behavior on opacity {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: root.shown ? Theme.animFast : Theme.animNormal
+                easing.type: root.shown ? Easing.OutCubic : Easing.InCubic
+            }
         }
 
         MouseArea {
@@ -338,6 +408,18 @@ PanelWindow {
         clip: true
         border.width: 1
         border.color: Theme.m3Line
+        Keys.onLeftPressed: event => {
+            if (root.previewItem !== null) {
+                root.stepPreview(-1);
+                event.accepted = true;
+            }
+        }
+        Keys.onRightPressed: event => {
+            if (root.previewItem !== null) {
+                root.stepPreview(1);
+                event.accepted = true;
+            }
+        }
         Keys.onEscapePressed: {
             if (root.previewItem !== null)
                 root.previewItem = null;
@@ -346,15 +428,22 @@ PanelWindow {
         }
 
         opacity: root.shown ? 1.0 : 0.0
-        scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.96)
+        scale: root.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
 
         Behavior on opacity {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: root.shown ? Theme.animNormal : Theme.animFast
+                easing.type: root.shown ? Easing.OutCubic : Easing.InCubic
+            }
         }
         Behavior on scale {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: root.shown ? Theme.animNormal : Theme.animFast
+                easing.type: root.shown ? Theme.m3Springy : Easing.InCubic
+                easing.overshoot: 1.25
+            }
         }
 
         MouseArea {
@@ -453,15 +542,29 @@ PanelWindow {
                 Rectangle {
                     implicitWidth: 34
                     implicitHeight: 34
-                    radius: Theme.r(17)
+                    radius: Theme.r(refBtnMouse.pressed ? 10 : 17)
                     color: refBtnMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    scale: refBtnMouse.pressed ? 0.94 : (refBtnMouse.containsMouse ? 1.04 : 1.0)
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
+                        id: refIcon
                         anchors.centerIn: parent
                         text: "󰑐"
                         font.family: Theme.iconFont
                         font.pixelSize: Theme.fs(13)
-                        color: refBtnMouse.containsMouse ? Theme.m3Primary : Theme.m3InkDim
+                        color: refBtnMouse.containsMouse || root.loading ? Theme.m3Primary : Theme.m3InkDim
+
+                        RotationAnimation on rotation {
+                            from: 0
+                            to: 360
+                            duration: 850
+                            loops: Animation.Infinite
+                            running: root.loading && !Theme.reducedMotion
+                        }
                     }
 
                     MouseArea {
@@ -476,8 +579,13 @@ PanelWindow {
                 Rectangle {
                     implicitWidth: 34
                     implicitHeight: 34
-                    radius: Theme.r(17)
+                    radius: Theme.r(clsBtnMouse.pressed ? 10 : 17)
                     color: clsBtnMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
+                    scale: clsBtnMouse.pressed ? 0.94 : (clsBtnMouse.containsMouse ? 1.04 : 1.0)
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -643,8 +751,13 @@ PanelWindow {
                     Rectangle {
                         implicitHeight: 34
                         implicitWidth: dlyTxt.implicitWidth + 18
-                        radius: Theme.r(17)
+                        radius: Theme.r(dlyMouse.pressed ? 11 : 17)
                         color: dlyMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                        scale: dlyMouse.pressed ? 0.96 : 1.0
+
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: dlyTxt
@@ -703,7 +816,11 @@ PanelWindow {
                                 color: fltBtn.selected
                                     ? Theme.m3Primary
                                     : (fltMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
-                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150 } }
+                                scale: fltMouse.pressed ? 0.96 : 1.0
+
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     id: fltLbl
@@ -731,12 +848,59 @@ PanelWindow {
                 }
 
                 Rectangle {
+                    id: sortPill
+                    implicitHeight: 40
+                    implicitWidth: sortRow.implicitWidth + 20
+                    radius: Theme.r(sortMouse.pressed ? 14 : 20)
+                    color: sortMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    border.width: 1
+                    border.color: Theme.m3Line
+                    scale: sortMouse.pressed ? 0.96 : 1.0
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    RowLayout {
+                        id: sortRow
+                        anchors.centerIn: parent
+                        spacing: 5
+
+                        Text {
+                            text: "󰒺"
+                            font.family: Theme.iconFont
+                            font.pixelSize: Theme.fs(12)
+                            color: Theme.m3Primary
+                        }
+
+                        Text {
+                            text: "Sort: " + (root.sortOrder === "oldest" ? "Oldest" : (root.sortOrder === "largest" ? "Largest" : "Newest"))
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            font.weight: Font.DemiBold
+                            color: Theme.m3Ink
+                        }
+                    }
+
+                    MouseArea {
+                        id: sortMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.cycleSort()
+                    }
+                }
+
+                Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 40
                     radius: Theme.r(20)
                     color: searchInput.activeFocus ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                     border.width: 1
-                    border.color: Theme.m3Line
+                    border.color: searchInput.activeFocus ? Theme.m3Primary : Theme.m3Line
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -780,15 +944,23 @@ PanelWindow {
                                     root.selectedIndex = 0;
                                 }
 
-                                Keys.onUpPressed: root.moveSelection(-2)
-                                Keys.onDownPressed: root.moveSelection(2)
-                                Keys.onLeftPressed: {
-                                    if (text.length === 0)
+                                Keys.onUpPressed: root.moveSelection(-capGrid.cols)
+                                Keys.onDownPressed: root.moveSelection(capGrid.cols)
+                                Keys.onLeftPressed: event => {
+                                    if (root.previewItem !== null) {
+                                        root.stepPreview(-1);
+                                        event.accepted = true;
+                                    } else if (text.length === 0) {
                                         root.moveSelection(-1);
+                                    }
                                 }
-                                Keys.onRightPressed: {
-                                    if (text.length === 0)
+                                Keys.onRightPressed: event => {
+                                    if (root.previewItem !== null) {
+                                        root.stepPreview(1);
+                                        event.accepted = true;
+                                    } else if (text.length === 0) {
                                         root.moveSelection(1);
+                                    }
                                 }
                                 Keys.onTabPressed: root.moveSelection(1)
                                 Keys.onBacktabPressed: root.moveSelection(-1)
@@ -869,6 +1041,11 @@ PanelWindow {
                                 : (cardHover.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC)
                             border.width: cellWrap.isSelected ? 2 : 1
                             border.color: cellWrap.isSelected ? Theme.m3Primary : Theme.m3Line
+                            scale: cardHover.pressed ? 0.98 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             MouseArea {
                                 id: cardHover
@@ -896,11 +1073,14 @@ PanelWindow {
                                         id: thumbImg
                                         anchors.fill: parent
                                         visible: cellWrap.thumbPath.length > 0 && status === Image.Ready
+                                        opacity: status === Image.Ready ? 1.0 : 0.0
                                         asynchronous: true
                                         cache: false
                                         fillMode: Image.PreserveAspectCrop
                                         sourceSize: Qt.size(380, 200)
                                         source: cellWrap.thumbPath.length > 0 ? root.fileUrl(cellWrap.thumbPath) : ""
+
+                                        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                     }
 
                                     ColumnLayout {
@@ -1162,6 +1342,14 @@ PanelWindow {
                         font.family: Theme.iconFont
                         font.pixelSize: Theme.fs(24)
                         color: Theme.m3Primary
+
+                        RotationAnimation on rotation {
+                            from: 0
+                            to: 360
+                            duration: 850
+                            loops: Animation.Infinite
+                            running: root.loading && root.allItems.length === 0 && !Theme.reducedMotion
+                        }
                     }
 
                     Text {
@@ -1260,9 +1448,18 @@ PanelWindow {
         // Inline Lightbox Preview Overlay (screenshots)
         Rectangle {
             id: lightboxScrim
-            visible: root.previewItem !== null
             anchors.fill: parent
             color: Qt.rgba(0, 0, 0, 0.74)
+            opacity: root.previewItem !== null ? 1.0 : 0.0
+            visible: opacity > 0.01
+
+            Behavior on opacity {
+                enabled: !Theme.reducedMotion
+                NumberAnimation {
+                    duration: root.previewItem !== null ? Theme.animNormal : Theme.animFast
+                    easing.type: root.previewItem !== null ? Easing.OutCubic : Easing.InCubic
+                }
+            }
 
             MouseArea {
                 anchors.fill: parent
@@ -1270,6 +1467,8 @@ PanelWindow {
             }
 
             Rectangle {
+                id: lightboxCard
+                readonly property var activeItem: root.previewItem !== null ? root.previewItem : root._lastPreviewItem
                 anchors.fill: parent
                 anchors.margins: 18
                 radius: Theme.r(24)
@@ -1277,6 +1476,16 @@ PanelWindow {
                 border.width: 1
                 border.color: Theme.m3Line
                 clip: true
+                scale: root.previewItem !== null ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+
+                Behavior on scale {
+                    enabled: !Theme.reducedMotion
+                    NumberAnimation {
+                        duration: root.previewItem !== null ? Theme.animNormal : Theme.animFast
+                        easing.type: root.previewItem !== null ? Theme.m3Springy : Easing.InCubic
+                        easing.overshoot: 1.25
+                    }
+                }
 
                 MouseArea {
                     anchors.fill: parent
@@ -1289,12 +1498,12 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 10
+                        spacing: 8
 
                         Text {
                             Layout.fillWidth: true
                             elide: Text.ElideMiddle
-                            text: root.previewItem ? String(root.previewItem.name || "") : ""
+                            text: lightboxCard.activeItem ? String(lightboxCard.activeItem.name || "") : ""
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(13)
                             font.weight: Font.Bold
@@ -1302,10 +1511,10 @@ PanelWindow {
                         }
 
                         Text {
-                            readonly property int pw: root.previewItem ? Number(root.previewItem.width || 0) : 0
-                            readonly property int ph: root.previewItem ? Number(root.previewItem.height || 0) : 0
+                            readonly property int pw: lightboxCard.activeItem ? Number(lightboxCard.activeItem.width || 0) : 0
+                            readonly property int ph: lightboxCard.activeItem ? Number(lightboxCard.activeItem.height || 0) : 0
                             text: (pw > 0 && ph > 0 ? (pw + "×" + ph + " · ") : "")
-                                + (root.previewItem ? String(root.previewItem.sizeLabel || "") + " · " + String(root.previewItem.ageLabel || "") : "")
+                                + (lightboxCard.activeItem ? String(lightboxCard.activeItem.sizeLabel || "") + " · " + String(lightboxCard.activeItem.ageLabel || "") : "")
                             font.family: Theme.monoFont
                             font.pixelSize: Theme.fs(10)
                             color: Theme.m3InkDim
@@ -1314,8 +1523,69 @@ PanelWindow {
                         Rectangle {
                             implicitWidth: 30
                             implicitHeight: 30
-                            radius: Theme.r(15)
+                            radius: Theme.r(lbPrevMouse.pressed ? 9 : 15)
+                            color: lbPrevMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                            scale: lbPrevMouse.pressed ? 0.92 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰅁"
+                                font.family: Theme.iconFont
+                                font.pixelSize: Theme.fs(13)
+                                color: lbPrevMouse.containsMouse ? Theme.m3Primary : Theme.m3InkDim
+                            }
+
+                            MouseArea {
+                                id: lbPrevMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.stepPreview(-1)
+                            }
+                        }
+
+                        Rectangle {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            radius: Theme.r(lbNextMouse.pressed ? 9 : 15)
+                            color: lbNextMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                            scale: lbNextMouse.pressed ? 0.92 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰅂"
+                                font.family: Theme.iconFont
+                                font.pixelSize: Theme.fs(13)
+                                color: lbNextMouse.containsMouse ? Theme.m3Primary : Theme.m3InkDim
+                            }
+
+                            MouseArea {
+                                id: lbNextMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.stepPreview(1)
+                            }
+                        }
+
+                        Rectangle {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            radius: Theme.r(lbClsMouse.pressed ? 9 : 15)
                             color: lbClsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
+                            scale: lbClsMouse.pressed ? 0.92 : 1.0
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1348,7 +1618,7 @@ PanelWindow {
                             asynchronous: true
                             cache: false
                             fillMode: Image.PreserveAspectFit
-                            source: root.previewItem ? root.fileUrl(String(root.previewItem.path || "")) : ""
+                            source: lightboxCard.activeItem ? root.fileUrl(String(lightboxCard.activeItem.path || "")) : ""
                         }
                     }
 
@@ -1361,7 +1631,15 @@ PanelWindow {
                             icon: "󰆏"
                             primary: true
                             compact: true
-                            onClicked: root.copyCapture(root.previewItem)
+                            onClicked: root.copyCapture(lightboxCard.activeItem)
+                        }
+
+                        M3Btn {
+                            text: "Copy Path"
+                            icon: "󰌹"
+                            variant: "tonal"
+                            compact: true
+                            onClicked: root.copyCapturePath(lightboxCard.activeItem)
                         }
 
                         M3Btn {
@@ -1369,7 +1647,7 @@ PanelWindow {
                             icon: "󰏌"
                             variant: "tonal"
                             compact: true
-                            onClicked: root.openCaptureItem(root.previewItem)
+                            onClicked: root.openCaptureItem(lightboxCard.activeItem)
                         }
 
                         M3Btn {
@@ -1378,7 +1656,7 @@ PanelWindow {
                             icon: "󰏫"
                             variant: "tonal"
                             compact: true
-                            onClicked: root.annotateCapture(root.previewItem)
+                            onClicked: root.annotateCapture(lightboxCard.activeItem)
                         }
 
                         M3Btn {
@@ -1386,7 +1664,7 @@ PanelWindow {
                             icon: "󰉋"
                             variant: "tonal"
                             compact: true
-                            onClicked: root.openContainingFolder(root.previewItem)
+                            onClicked: root.openContainingFolder(lightboxCard.activeItem)
                         }
 
                         Item { Layout.fillWidth: true }
@@ -1396,7 +1674,7 @@ PanelWindow {
                             icon: "󰆴"
                             variant: "danger"
                             compact: true
-                            onClicked: root.trashCapture(root.previewItem)
+                            onClicked: root.trashCapture(lightboxCard.activeItem)
                         }
 
                         M3Btn {

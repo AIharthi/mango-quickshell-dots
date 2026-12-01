@@ -49,10 +49,14 @@ Rectangle {
             Rectangle {
                 implicitHeight: 26
                 implicitWidth: rstLbl.implicitWidth + 14
-                radius: Theme.r(8)
+                radius: Theme.r(rstMouse.pressed ? 6 : 8)
                 color: rstMouse.containsMouse ? Theme.withAlpha(Theme.warning, 0.20) : Theme.subCardBg
                 border.width: Theme.activeControlBorderWidth
                 border.color: Theme.cardBorder
+                scale: rstMouse.pressed ? 0.95 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: rstLbl
@@ -143,6 +147,10 @@ Rectangle {
                                 color: fpMouse.containsMouse ? Theme.controlFillHover : Theme.cardBg
                                 border.width: Theme.activeControlBorderWidth
                                 border.color: fpMouse.containsMouse ? drawer.fileStyle.accent : Theme.cardBorder
+                                scale: fpMouse.pressed ? 0.97 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -232,6 +240,9 @@ Rectangle {
                                     color: vmBtn.sel ? drawer.fileStyle.accent : (vmMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                                     border.width: vmBtn.sel ? Theme.activeControlBorderWidth : 0
                                     border.color: drawer.fileStyle.accent
+                                    scale: vmMouse.pressed ? 0.96 : 1.0
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                     Text { anchors.centerIn: parent; text: vmBtn.modelData.label; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: vmBtn.sel ? Font.Bold : Font.Normal; color: vmBtn.sel ? Theme.contrastInk(drawer.fileStyle.accent) : Theme.fgSurface }
                                     MouseArea { id: vmMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmViewMode", vmBtn.modelData.id) }
                                 }
@@ -260,6 +271,9 @@ Rectangle {
                                     color: wsBtn.sel ? drawer.fileStyle.accent : (wsMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                                     border.width: wsBtn.sel ? Theme.activeControlBorderWidth : 0
                                     border.color: drawer.fileStyle.accent
+                                    scale: wsMouse.pressed ? 0.96 : 1.0
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                     Text { anchors.centerIn: parent; text: wsBtn.modelData.label; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: wsBtn.sel ? Font.Bold : Font.Normal; color: wsBtn.sel ? Theme.contrastInk(drawer.fileStyle.accent) : Theme.fgSurface }
                                     MouseArea { id: wsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmWindowSize", wsBtn.modelData.id) }
                                 }
@@ -287,6 +301,9 @@ Rectangle {
                                     color: sbBtn.sel ? drawer.fileStyle.accent : (sbMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                                     border.width: sbBtn.sel ? Theme.activeControlBorderWidth : 0
                                     border.color: drawer.fileStyle.accent
+                                    scale: sbMouse.pressed ? 0.96 : 1.0
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                     Text { anchors.centerIn: parent; text: sbBtn.modelData.label; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: sbBtn.sel ? Font.Bold : Font.Normal; color: sbBtn.sel ? Theme.contrastInk(drawer.fileStyle.accent) : Theme.fgSurface }
                                     MouseArea { id: sbMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmSidebarStyle", sbBtn.modelData.id) }
                                 }
