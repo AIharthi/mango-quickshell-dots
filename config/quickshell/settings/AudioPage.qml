@@ -14,6 +14,9 @@ ColumnLayout {
     property real inVolume: 0.5
     property bool inMuted: false
     property bool _dragging: false
+    property real _pendingSinkVol: -1
+    property real _pendingSourceVol: -1
+    property var _pendingStreamVol: ({})
     property string defaultSink: ""
     property string defaultSource: ""
     property var sinks: []
@@ -30,19 +33,37 @@ ColumnLayout {
             cardsQueryProc.running = true;
     }
 
+    function flushSinkVolume(): void {
+        if (root._pendingSinkVol < 0)
+            return;
+        const pct = Math.round(root._pendingSinkVol * 100);
+        root._pendingSinkVol = -1;
+        Quickshell.execDetached(["pactl", "set-sink-volume", "@DEFAULT_SINK@", pct + "%"]);
+    }
+
     function setSinkVolume(ratio: real): void {
         const cap = root.maxOutVolume;
         const c = Math.max(0.0, Math.min(cap, ratio));
+        const pct = Math.round(c * 100);
+        if (root.outMuted && pct > 0) {
+            root.outMuted = false;
+            Quickshell.execDetached(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"]);
+        } else if (pct <= 0) {
+            root.outMuted = true;
+        }
         root.outVolume = c;
-        root.outMuted = c <= 0.001;
-        Quickshell.execDetached(["pactl", "set-sink-volume", "@DEFAULT_SINK@", Math.round(c * 100) + "%"]);
+        root._pendingSinkVol = c;
+        if (!sinkVolTimer.running)
+            sinkVolTimer.start();
     }
 
     function toggleOverAmp(): void {
         const nxt = !ShellState.audioOverAmp;
         ShellState.setPref("audioOverAmp", nxt);
-        if (!nxt && root.outVolume > 1.0)
+        if (!nxt && root.outVolume > 1.0) {
             root.setSinkVolume(1.0);
+            root.flushSinkVolume();
+        }
     }
 
     function setCardProfile(cardName: string, profileName: string): void {
@@ -60,27 +81,71 @@ ColumnLayout {
         testAudioProc.running = true;
     }
 
+    function flushSourceVolume(): void {
+        if (root._pendingSourceVol < 0)
+            return;
+        const pct = Math.round(root._pendingSourceVol * 100);
+        root._pendingSourceVol = -1;
+        Quickshell.execDetached(["pactl", "set-source-volume", "@DEFAULT_SOURCE@", pct + "%"]);
+    }
+
     function setSourceVolume(ratio: real): void {
         const c = Math.max(0.0, Math.min(1.0, ratio));
+        const pct = Math.round(c * 100);
+        if (root.inMuted && pct > 0) {
+            root.inMuted = false;
+            Quickshell.execDetached(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "0"]);
+        } else if (pct <= 0) {
+            root.inMuted = true;
+        }
         root.inVolume = c;
-        root.inMuted = c <= 0.001;
-        Quickshell.execDetached(["pactl", "set-source-volume", "@DEFAULT_SOURCE@", Math.round(c * 100) + "%"]);
+        root._pendingSourceVol = c;
+        if (!sourceVolTimer.running)
+            sourceVolTimer.start();
+    }
+
+    function flushStreamVolumes(): void {
+        const keys = Object.keys(root._pendingStreamVol || {});
+        if (keys.length === 0)
+            return;
+        const map = root._pendingStreamVol;
+        root._pendingStreamVol = ({});
+        for (let i = 0; i < keys.length; i++) {
+            const idxStr = keys[i];
+            const pct = Math.round(Number(map[idxStr] || 0) * 100);
+            Quickshell.execDetached(["pactl", "set-sink-input-volume", String(idxStr), pct + "%"]);
+        }
     }
 
     function setStreamVolume(streamIdx: int, ratio: real): void {
-        const c = Math.max(0.0, Math.min(1.5, ratio));
+        const cap = root.maxOutVolume;
+        const c = Math.max(0.0, Math.min(cap, ratio));
         const pct = Math.round(c * 100);
+        let unmuteNeeded = false;
         const updated = [];
         for (let i = 0; i < root.sinkInputs.length; i++) {
             const it = root.sinkInputs[i];
-            if (it.index === streamIdx)
+            if (it.index === streamIdx) {
+                if (it.mute && pct > 0)
+                    unmuteNeeded = true;
                 updated.push(Object.assign({}, it, { vol: c, mute: pct <= 0 }));
-            else
+            } else {
                 updated.push(it);
+            }
         }
         root.sinkInputs = updated;
-        Quickshell.execDetached(["pactl", "set-sink-input-volume", String(streamIdx), pct + "%"]);
+        if (unmuteNeeded)
+            Quickshell.execDetached(["pactl", "set-sink-input-mute", String(streamIdx), "0"]);
+        const nextPending = Object.assign({}, root._pendingStreamVol || {});
+        nextPending[String(streamIdx)] = c;
+        root._pendingStreamVol = nextPending;
+        if (!streamVolTimer.running)
+            streamVolTimer.start();
     }
+
+    Timer { id: sinkVolTimer; interval: 35; repeat: false; onTriggered: root.flushSinkVolume() }
+    Timer { id: sourceVolTimer; interval: 35; repeat: false; onTriggered: root.flushSourceVolume() }
+    Timer { id: streamVolTimer; interval: 35; repeat: false; onTriggered: root.flushStreamVolumes() }
 
     function toggleStreamMute(streamIdx: int): void {
         const updated = [];
@@ -217,6 +282,9 @@ ColumnLayout {
             color: pavuMouse.containsMouse ? Theme.hoverBg : Theme.cardBg
             border.width: Theme.subBorderWidth
             border.color: Theme.cardBorder
+            scale: pavuMouse.pressed ? 0.95 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: pavuRow
@@ -254,6 +322,9 @@ ColumnLayout {
             color: refMouse.containsMouse ? Theme.hoverBg : Theme.cardBg
             border.width: Theme.subBorderWidth
             border.color: Theme.cardBorder
+            scale: refMouse.pressed ? 0.95 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: refRow
@@ -319,6 +390,9 @@ ColumnLayout {
                     color: outMuteMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: outMuteMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -368,14 +442,23 @@ ColumnLayout {
                         cursorShape: Qt.PointingHandCursor
                         onPressed: mouse => {
                             root._dragging = true;
-                            root.setSinkVolume((mouse.x / width) * root.maxOutVolume);
+                            root.setSinkVolume((mouse.x / Math.max(1, width)) * root.maxOutVolume);
                         }
                         onPositionChanged: mouse => {
                             if (pressed)
-                                root.setSinkVolume((mouse.x / width) * root.maxOutVolume);
+                                root.setSinkVolume((mouse.x / Math.max(1, width)) * root.maxOutVolume);
                         }
-                        onReleased: root._dragging = false
-                        onCanceled: root._dragging = false
+                        onReleased: {
+                            root._dragging = false;
+                            root.flushSinkVolume();
+                        }
+                        onCanceled: {
+                            root._dragging = false;
+                            root.flushSinkVolume();
+                        }
+                        onWheel: wheel => {
+                            root.setSinkVolume(root.outVolume + (wheel.angleDelta.y > 0 ? 0.05 : -0.05));
+                        }
                     }
                 }
 
@@ -434,6 +517,9 @@ ColumnLayout {
                         color: tstMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                         border.width: Theme.subBorderWidth
                         border.color: Theme.cardBorder
+                        scale: tstMouse.pressed ? 0.94 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: tstTxt
@@ -565,6 +651,9 @@ ColumnLayout {
                     color: inMuteMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: inMuteMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -612,14 +701,23 @@ ColumnLayout {
                         cursorShape: Qt.PointingHandCursor
                         onPressed: mouse => {
                             root._dragging = true;
-                            root.setSourceVolume(mouse.x / width);
+                            root.setSourceVolume(mouse.x / Math.max(1, width));
                         }
                         onPositionChanged: mouse => {
                             if (pressed)
-                                root.setSourceVolume(mouse.x / width);
+                                root.setSourceVolume(mouse.x / Math.max(1, width));
                         }
-                        onReleased: root._dragging = false
-                        onCanceled: root._dragging = false
+                        onReleased: {
+                            root._dragging = false;
+                            root.flushSourceVolume();
+                        }
+                        onCanceled: {
+                            root._dragging = false;
+                            root.flushSourceVolume();
+                        }
+                        onWheel: wheel => {
+                            root.setSourceVolume(root.inVolume + (wheel.angleDelta.y > 0 ? 0.05 : -0.05));
+                        }
                     }
                 }
 
@@ -752,6 +850,9 @@ ColumnLayout {
                     color: mixRefMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: mixRefMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: mixRefLbl
@@ -779,7 +880,8 @@ ColumnLayout {
                 delegate: Rectangle {
                     id: streamRow
                     required property var modelData
-                    readonly property real clampedRatio: Math.max(0.0, Math.min(1.0, Number(streamRow.modelData.vol || 0)))
+                    readonly property real rawVol: Number(streamRow.modelData.vol || 0)
+                    readonly property real clampedRatio: Math.max(0.0, Math.min(1.0, rawVol / root.maxOutVolume))
 
                     Layout.fillWidth: true
                     implicitHeight: 44
@@ -799,6 +901,9 @@ ColumnLayout {
                             implicitHeight: 26
                             radius: Theme.r(8)
                             color: streamRow.modelData.mute ? Theme.withAlpha(Theme.error, 0.18) : Theme.withAlpha(Theme.primary, 0.16)
+                            scale: stMuteMouse.pressed ? 0.92 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -809,6 +914,7 @@ ColumnLayout {
                             }
 
                             MouseArea {
+                                id: stMuteMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -859,7 +965,9 @@ ColumnLayout {
                                     width: parent.width * streamRow.clampedRatio
                                     height: parent.height
                                     radius: Theme.r(4)
-                                    color: streamRow.modelData.mute ? Theme.outlineVariant : Theme.primary
+                                    color: streamRow.modelData.mute
+                                        ? Theme.outlineVariant
+                                        : (streamRow.rawVol > 1.0 ? Theme.warning : Theme.primary)
                                 }
                             }
 
@@ -867,10 +975,15 @@ ColumnLayout {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onPressed: mouse => root.setStreamVolume(streamRow.modelData.index, mouse.x / Math.max(1, width))
+                                onPressed: mouse => root.setStreamVolume(streamRow.modelData.index, (mouse.x / Math.max(1, width)) * root.maxOutVolume)
                                 onPositionChanged: mouse => {
                                     if (pressed)
-                                        root.setStreamVolume(streamRow.modelData.index, mouse.x / Math.max(1, width));
+                                        root.setStreamVolume(streamRow.modelData.index, (mouse.x / Math.max(1, width)) * root.maxOutVolume);
+                                }
+                                onReleased: root.flushStreamVolumes()
+                                onCanceled: root.flushStreamVolumes()
+                                onWheel: wheel => {
+                                    root.setStreamVolume(streamRow.modelData.index, streamRow.rawVol + (wheel.angleDelta.y > 0 ? 0.05 : -0.05));
                                 }
                             }
                         }
@@ -878,11 +991,11 @@ ColumnLayout {
                         Text {
                             Layout.preferredWidth: 38
                             horizontalAlignment: Text.AlignRight
-                            text: streamRow.modelData.mute ? "Mute" : (Math.round(streamRow.modelData.vol * 100) + "%")
+                            text: streamRow.modelData.mute ? "Mute" : (Math.round(streamRow.rawVol * 100) + "%")
                             font.family: Theme.monoFont
                             font.pixelSize: Theme.fs(10)
                             font.weight: Font.Bold
-                            color: streamRow.modelData.mute ? Theme.error : Theme.fgSurface
+                            color: streamRow.modelData.mute ? Theme.error : (streamRow.rawVol > 1.0 ? Theme.warning : Theme.fgSurface)
                         }
                     }
                 }
@@ -971,6 +1084,9 @@ ColumnLayout {
                                         : (profMouse.containsMouse ? Theme.controlFillHover : Theme.cardBg)
                                     border.width: profChip.selected ? Theme.activeControlBorderWidth : 0
                                     border.color: Theme.primary
+                                    scale: profMouse.pressed ? 0.94 : 1.0
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                     Text {
                                         id: profTxt

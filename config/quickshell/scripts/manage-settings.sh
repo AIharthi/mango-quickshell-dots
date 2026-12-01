@@ -229,6 +229,8 @@ def default_prefs():
         "mangoShadowAlpha": 0.80,
         "mangoDimAlpha": 0.27,
         "recentAppIds": [],
+        "pinnedAppIds": [],
+        "recentEmojis": [],
         "workspaceNames": {},
         "pomodoroAutoDnd": False,
         "pomodoroWorkMin": 25,
@@ -521,6 +523,22 @@ def validate_and_apply_pref(prefs, key, raw_val):
         for x in arr[:16]:
             s = str(x).strip().lower()
             if s and s not in cleaned:
+                cleaned.append(s)
+        prefs[key] = cleaned
+    elif key == "pinnedAppIds":
+        arr = prefs[key] if isinstance(prefs[key], list) else []
+        cleaned = []
+        for x in arr[:16]:
+            s = str(x).strip().lower()
+            if s and s not in cleaned:
+                cleaned.append(s)
+        prefs[key] = cleaned
+    elif key == "recentEmojis":
+        arr = prefs[key] if isinstance(prefs[key], list) else []
+        cleaned = []
+        for x in arr[:16]:
+            s = str(x).strip()
+            if s and len(s) <= 16 and s not in cleaned:
                 cleaned.append(s)
         prefs[key] = cleaned
     elif key == "workspaceNames":

@@ -90,6 +90,7 @@ Singleton {
     property var workspaceNames: ({})
     property string preferredPlayerId: ""
     property bool weatherAvailable: false
+    property bool weatherLoading: false
     property string weatherTemp: ""
     property string weatherFeelsLike: ""
     property string weatherCondition: ""
@@ -98,7 +99,12 @@ Singleton {
     property string weatherCity: ""
     property string weatherIcon: "󰖐"
     property string weatherUpdated: ""
+    property var weatherForecast: []
     property var recentAppIds: []
+    property var pinnedAppIds: []
+    property var recentEmojis: []
+    property real dndSnoozeUntilMs: 0
+    property string dndSnoozeLabel: ""
     property bool gameModeActive: false
     property string _preGameShellMode: "default"
     property bool _preGameDnd: false
@@ -489,6 +495,8 @@ Singleton {
             if (d.pipWidthPct !== undefined) root.pipWidthPct = Math.max(18, Math.min(45, Number(d.pipWidthPct)));
             if (d.pipMargin !== undefined) root.pipMargin = Math.max(6, Math.min(64, Number(d.pipMargin)));
             if (Array.isArray(d.recentAppIds)) root.recentAppIds = d.recentAppIds.slice(0, 16);
+            if (Array.isArray(d.pinnedAppIds)) root.pinnedAppIds = d.pinnedAppIds.slice(0, 16);
+            if (Array.isArray(d.recentEmojis)) root.recentEmojis = d.recentEmojis.slice(0, 16);
             if (d.workspaceNames && typeof d.workspaceNames === "object" && !Array.isArray(d.workspaceNames)) root.workspaceNames = d.workspaceNames;
             if (d.pomodoroAutoDnd !== undefined) root.pomodoroAutoDnd = !!d.pomodoroAutoDnd;
             if (d.pomodoroWorkMin !== undefined) root.pomodoroWorkMin = Math.max(5, Math.min(120, Number(d.pomodoroWorkMin)));
@@ -706,6 +714,18 @@ Singleton {
             try {
                 const arr = typeof value === "string" ? JSON.parse(value) : value;
                 if (Array.isArray(arr)) root.recentAppIds = arr.slice(0, 16);
+            } catch (err) {}
+        }
+        else if (key === "pinnedAppIds") {
+            try {
+                const arr = typeof value === "string" ? JSON.parse(value) : value;
+                if (Array.isArray(arr)) root.pinnedAppIds = arr.slice(0, 16);
+            } catch (err) {}
+        }
+        else if (key === "recentEmojis") {
+            try {
+                const arr = typeof value === "string" ? JSON.parse(value) : value;
+                if (Array.isArray(arr)) root.recentEmojis = arr.slice(0, 16);
             } catch (err) {}
         }
         else if (key === "workspaceNames") {
@@ -1163,7 +1183,38 @@ Singleton {
     }
 
     function toggleDnd(): void {
+        if (root.dnd)
+            clearDndSnooze();
         setPref("dnd", !root.dnd);
+    }
+
+    function _syncDndSnoozeLabel(): void {
+        if (!root.dnd || root.dndSnoozeUntilMs <= 0) {
+            root.dndSnoozeLabel = "";
+            return;
+        }
+        const remMs = root.dndSnoozeUntilMs - Date.now();
+        if (remMs <= 0) {
+            root.dndSnoozeUntilMs = 0;
+            root.dndSnoozeLabel = "";
+            setPref("dnd", false);
+            return;
+        }
+        const mins = Math.max(1, Math.ceil(remMs / 60000));
+        root.dndSnoozeLabel = mins >= 60 ? (Math.floor(mins / 60) + "h " + (mins % 60) + "m") : (mins + "m");
+    }
+
+    function enableDndForMinutes(minutes: int): void {
+        const mins = Math.max(1, Math.min(480, minutes));
+        root.dndSnoozeUntilMs = Date.now() + mins * 60000;
+        if (!root.dnd)
+            setPref("dnd", true);
+        _syncDndSnoozeLabel();
+    }
+
+    function clearDndSnooze(): void {
+        root.dndSnoozeUntilMs = 0;
+        root.dndSnoozeLabel = "";
     }
 
     function toggleKeepAwake(): void {
@@ -1179,8 +1230,10 @@ Singleton {
             body: String(notif.body || ""),
             appName: String(notif.appName || "System"),
             appIcon: String(notif.appIcon || ""),
+            image: String(notif.image || ""),
             urgency: Number(notif.urgency || 0),
-            timeStr: formatTime(new Date())
+            timeStr: formatTime(new Date()),
+            timestampMs: Date.now()
         };
         const cap = Math.max(10, Math.min(200, root.notifMaxHistory));
         const updated = [entry].concat(root.notificationHistory || []);
@@ -1188,6 +1241,12 @@ Singleton {
             updated.length = cap;
         root.notificationHistory = updated;
         root.unreadCount = root.unreadCount + 1;
+    }
+
+    function restoreNotificationHistory(list: var): void {
+        if (!Array.isArray(list))
+            return;
+        root.notificationHistory = list.slice();
     }
 
     function dismissNotification(uid: int): void {
@@ -1387,6 +1446,8 @@ Singleton {
     }
 
     function addStopwatchLap(): void {
+        if (!root.stopwatchActive || root.stopwatchElapsedSec <= 0)
+            return;
         const curSec = root.stopwatchElapsedSec;
         const curList = root.stopwatchLaps || [];
         let prevTotal = 0;
@@ -1406,10 +1467,13 @@ Singleton {
     function refreshWeather(force: bool): void {
         if (!root.weatherEnabled) {
             root.weatherAvailable = false;
+            root.weatherLoading = false;
+            root.weatherForecast = [];
             return;
         }
         if (weatherProc.running)
             return;
+        root.weatherLoading = true;
         weatherProc.command = force
             ? [Quickshell.shellPath("scripts/fetch-weather.sh"), "--force"]
             : [Quickshell.shellPath("scripts/fetch-weather.sh")];
@@ -1464,10 +1528,20 @@ Singleton {
         onTriggered: Quickshell.execDetached([Quickshell.shellPath("scripts/manage-themes.sh"), "random-wallpaper"])
     }
 
+    Timer {
+        id: dndSnoozeTimer
+        interval: 20000
+        repeat: true
+        running: root.dnd && root.dndSnoozeUntilMs > 0
+        onTriggered: root._syncDndSnoozeLabel()
+    }
+
     Process {
         id: weatherProc
+        onExited: root.weatherLoading = false
         stdout: StdioCollector {
             onStreamFinished: {
+                root.weatherLoading = false;
                 const raw = (text || "").trim();
                 if (raw.length === 0)
                     return;
@@ -1483,6 +1557,9 @@ Singleton {
                         root.weatherCity = String(d.location || "");
                         root.weatherIcon = String(d.icon || "󰖐");
                         root.weatherUpdated = String(d.updated || "");
+                        root.weatherForecast = Array.isArray(d.forecast) ? d.forecast : [];
+                    } else {
+                        root.weatherForecast = [];
                     }
                 } catch (err) {}
             }
@@ -1608,6 +1685,40 @@ Singleton {
                 next.push(existing);
         }
         setPref("recentAppIds", JSON.stringify(next));
+    }
+
+    function isAppPinned(appId: string): bool {
+        const clean = String(appId || "").replace(/\.desktop$/i, "").toLowerCase().trim();
+        if (clean.length === 0)
+            return false;
+        const cur = Array.isArray(root.pinnedAppIds) ? root.pinnedAppIds : [];
+        return cur.indexOf(clean) >= 0;
+    }
+
+    function togglePinnedApp(appId: string): bool {
+        const clean = String(appId || "").replace(/\.desktop$/i, "").toLowerCase().trim();
+        if (clean.length === 0)
+            return false;
+        const cur = Array.isArray(root.pinnedAppIds) ? root.pinnedAppIds : [];
+        let next = [];
+        let pinnedNow = false;
+        if (cur.indexOf(clean) >= 0) {
+            next = cur.filter(x => x !== clean);
+        } else {
+            next = [clean].concat(cur.filter(x => x !== clean)).slice(0, 16);
+            pinnedNow = true;
+        }
+        setPref("pinnedAppIds", JSON.stringify(next));
+        return pinnedNow;
+    }
+
+    function recordRecentEmoji(glyph: string): void {
+        const g = String(glyph || "").trim();
+        if (g.length === 0)
+            return;
+        const cur = Array.isArray(root.recentEmojis) ? root.recentEmojis : [];
+        const next = [g].concat(cur.filter(x => x !== g)).slice(0, 16);
+        setPref("recentEmojis", JSON.stringify(next));
     }
 
     function applyEthShareJson(raw: string): void {

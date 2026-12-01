@@ -8,6 +8,8 @@ Rectangle {
 
     property bool active: true
     property string screenName: ""
+    property var player: null
+    property double _lastTagWheelMs: 0
     readonly property string currentLayout: MangoState.layoutForScreen(root.screenName)
     readonly property string activeWindowTitle: MangoState.activeWindowTitle
     readonly property real cpuPercent: SystemTelemetry.cpuPercent
@@ -16,6 +18,35 @@ Rectangle {
     readonly property bool volMuted: MangoState.volMuted
     readonly property string kbLayoutShort: MangoState.kbLayoutShort
     readonly property var tagsModel: MangoState.tagsForScreen(root.screenName)
+    readonly property bool isPlaying: root.player ? !!root.player.isPlaying : false
+    readonly property string mediaLabel: {
+        if (!root.player)
+            return "";
+        const t = String(root.player.trackTitle || "").trim();
+        const a = String(root.player.trackArtist || "").trim();
+        if (t.length === 0)
+            return "";
+        return a.length > 0 ? (t + " — " + a) : t;
+    }
+
+    function cycleTag(step: int): void {
+        const now = Date.now();
+        if (now - root._lastTagWheelMs < 110)
+            return;
+        root._lastTagWheelMs = now;
+        const tags = root.tagsModel || [];
+        if (tags.length === 0)
+            return;
+        let cur = 0;
+        for (let i = 0; i < tags.length; i++) {
+            if (tags[i].is_active) {
+                cur = i;
+                break;
+            }
+        }
+        const nextIdx = (cur + step + tags.length) % tags.length;
+        Quickshell.execDetached(["mmsg", "dispatch", "view," + tags[nextIdx].index + ",0"]);
+    }
 
     signal toggleDashboardRequested()
     signal toggleLauncherRequested()
@@ -29,7 +60,8 @@ Rectangle {
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.top: ShellState.simpleBarPosition === "bottom" ? parent.top : undefined
+        anchors.bottom: ShellState.simpleBarPosition === "bottom" ? undefined : parent.bottom
         height: 1
         color: Theme.m3Line
         z: 5
@@ -40,12 +72,47 @@ Rectangle {
         precision: ShellState.clockShowSeconds ? SystemClock.Seconds : SystemClock.Minutes
     }
 
-    // Left: Flat Square MangoWC Tags + Layout Indicator + Active Window Title
+    // Left: Launcher + Flat Square MangoWC Tags + Layout Indicator + Active Window Title + Media Strip
     Row {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         spacing: 0
+
+        // App Launcher Trigger
+        Rectangle {
+            width: 28
+            height: parent.height
+            radius: 0
+            color: launcherBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                text: "󰍉"
+                font.family: Theme.iconFont
+                font.pixelSize: Theme.fs(13)
+                color: launcherBtnMouse.containsMouse ? Theme.primary : Theme.fgSurfaceVariant
+            }
+
+            MouseArea {
+                id: launcherBtnMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleLauncherRequested()
+            }
+        }
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            color: Theme.outlineVariant
+        }
 
         Repeater {
             model: root.tagsModel
@@ -56,8 +123,12 @@ Rectangle {
                 readonly property bool isActive: tagCell.modelData.is_active
                 readonly property bool isUrgent: tagCell.modelData.is_urgent
                 readonly property bool isOccupied: tagCell.modelData.client_count > 0
+                readonly property string customName: ShellState.workspaceNameFor(tagCell.modelData.index)
+                readonly property string tagText: tagCell.customName.length > 0
+                    ? (tagCell.modelData.index + " " + tagCell.customName)
+                    : String(tagCell.modelData.index)
 
-                width: 26
+                width: Math.max(26, tagLbl.implicitWidth + 12)
                 height: parent.height
                 radius: 0
                 color: {
@@ -70,9 +141,15 @@ Rectangle {
                     return "transparent";
                 }
 
+                Behavior on color {
+                    enabled: !ShellState.reducedMotion
+                    ColorAnimation { duration: Theme.animFast }
+                }
+
                 Text {
+                    id: tagLbl
                     anchors.centerIn: parent
-                    text: tagCell.modelData.index
+                    text: tagCell.tagText
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(11)
                     font.weight: tagCell.isActive ? Font.Bold : Font.Medium
@@ -102,8 +179,17 @@ Rectangle {
                     id: tagMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Quickshell.execDetached(["mmsg", "dispatch", "view," + tagCell.modelData.index + ",0"])
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton)
+                            Quickshell.execDetached(["mmsg", "dispatch", "toggletag," + tagCell.modelData.index + ",0"]);
+                        else if (mouse.button === Qt.MiddleButton)
+                            Quickshell.execDetached(["mmsg", "dispatch", "toggleoverview"]);
+                        else
+                            Quickshell.execDetached(["mmsg", "dispatch", "view," + tagCell.modelData.index + ",0"]);
+                    }
+                    onWheel: wheel => root.cycleTag(wheel.angleDelta.y > 0 ? -1 : 1)
                 }
             }
         }
@@ -123,6 +209,11 @@ Rectangle {
             height: parent.height
             radius: 0
             color: layoutMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Text {
                 id: layoutTxt
@@ -155,7 +246,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: 10
             rightPadding: 8
-            width: Math.min(260, implicitWidth)
+            width: Math.min(root.mediaLabel.length > 0 ? 180 : 260, implicitWidth)
             elide: Text.ElideRight
             maximumLineCount: 1
             text: root.activeWindowTitle
@@ -164,44 +255,142 @@ Rectangle {
             font.weight: Font.Medium
             color: Theme.fgSurfaceVariant
         }
+
+        Rectangle {
+            visible: ShellState.pillShowMedia && root.mediaLabel.length > 0
+            width: 1
+            height: parent.height
+            color: Theme.outlineVariant
+        }
+
+        // Flat Clickable Media Strip
+        Rectangle {
+            visible: ShellState.pillShowMedia && root.mediaLabel.length > 0
+            width: Math.min(180, sbMediaRow.implicitWidth + 14)
+            height: parent.height
+            radius: 0
+            color: sbMediaMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            Row {
+                id: sbMediaRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.isPlaying ? "󰎈" : "󰏤"
+                    font.family: Theme.iconFont
+                    font.pixelSize: Theme.fs(11)
+                    color: root.isPlaying ? Theme.primary : Theme.fgSurfaceVariant
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(144, implicitWidth)
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    text: root.mediaLabel
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Medium
+                    color: root.isPlaying ? Theme.fgSurface : Theme.fgSurfaceVariant
+                }
+            }
+
+            MouseArea {
+                id: sbMediaMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => {
+                    if (mouse.button === Qt.MiddleButton) {
+                        if (root.player && typeof root.player.togglePlaying === "function")
+                            root.player.togglePlaying();
+                    } else {
+                        root.toggleDashboardRequested();
+                    }
+                }
+                onWheel: wheel => {
+                    if (!root.player)
+                        return;
+                    if (wheel.angleDelta.y > 0 && root.player.canGoNext)
+                        root.player.next();
+                    else if (wheel.angleDelta.y < 0 && root.player.canGoPrevious)
+                        root.player.previous();
+                }
+            }
+        }
     }
 
-    // Center: Plain Square Monospace Clock
-    Row {
+    // Center: Plain Square Monospace Clock (Click opens Notifications)
+    Rectangle {
         anchors.centerIn: parent
-        spacing: 8
+        width: clockCenterRow.implicitWidth + 16
+        height: parent.height
+        radius: 0
+        color: clockBarMouse.containsMouse ? Theme.hoverBg : "transparent"
 
-        Text {
-            text: ShellState.formatTime(clock.date)
-            font.family: Theme.monoFont
-            font.pixelSize: Theme.fs(12)
-            font.weight: Font.Bold
-            color: Theme.fgSurface
+        Behavior on color {
+            enabled: !ShellState.reducedMotion
+            ColorAnimation { duration: Theme.animFast }
         }
 
-        Text {
-            visible: ShellState.simpleBarShowDate || ShellState.barShowDate
-            text: ShellState.formatDate(clock.date)
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fs(11)
-            color: Theme.fgSurfaceVariant
+        Row {
+            id: clockCenterRow
+            anchors.centerIn: parent
+            spacing: 8
+
+            Text {
+                text: ShellState.formatTime(clock.date)
+                font.family: Theme.monoFont
+                font.pixelSize: Theme.fs(12)
+                font.weight: Font.Bold
+                color: Theme.fgSurface
+            }
+
+            Text {
+                visible: ShellState.simpleBarShowDate || ShellState.barShowDate
+                text: ShellState.formatDate(clock.date)
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fs(11)
+                color: Theme.fgSurfaceVariant
+            }
+        }
+
+        MouseArea {
+            id: clockBarMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.toggleNotificationsRequested()
         }
     }
 
-    // Right: CPU/RAM + Volume + KB Layout + Tray + Battery + Settings + Mode Switches + Hub Toggle
+    // Right: CPU/RAM + Net + Volume + MicMute + KB Layout + Tray + Status Chips + Battery + Controls
     Row {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         spacing: 0
 
-        // Optional CPU & RAM monitor
+        // Optional CPU & RAM monitor (Click opens Dashboard)
         Rectangle {
             visible: ShellState.barShowSystem
             width: sysBarRow.implicitWidth + 14
             height: parent.height
             radius: 0
-            color: "transparent"
+            color: sysBarMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Row {
                 id: sysBarRow
@@ -224,6 +413,14 @@ Rectangle {
                     color: root.ramPercent > 85 ? Theme.warning : Theme.fgSurfaceVariant
                 }
             }
+
+            MouseArea {
+                id: sysBarMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleDashboardRequested()
+            }
         }
 
         Rectangle {
@@ -233,13 +430,18 @@ Rectangle {
             color: Theme.outlineVariant
         }
 
-        // Optional Live Network Throughput
+        // Optional Live Network Throughput (Click opens Dashboard)
         Rectangle {
             visible: ShellState.barShowNetSpeed
             width: netBarRow.implicitWidth + 14
             height: parent.height
             radius: 0
-            color: "transparent"
+            color: netBarMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Row {
                 id: netBarRow
@@ -262,6 +464,14 @@ Rectangle {
                     color: Theme.fgSurfaceVariant
                 }
             }
+
+            MouseArea {
+                id: netBarMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleDashboardRequested()
+            }
         }
 
         Rectangle {
@@ -271,13 +481,18 @@ Rectangle {
             color: Theme.outlineVariant
         }
 
-        // Optional Interactive Volume Indicator
+        // Optional Interactive Volume Indicator (Right-click cycles sink, Left/Middle toggles mute)
         Rectangle {
             visible: ShellState.barShowVolume && DeviceCaps.hasAudio
             width: volBarTxt.implicitWidth + 14
             height: parent.height
             radius: 0
             color: volBarMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Text {
                 id: volBarTxt
@@ -293,8 +508,14 @@ Rectangle {
                 id: volBarMouse
                 anchors.fill: parent
                 hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 cursorShape: Qt.PointingHandCursor
-                onClicked: MangoState.toggleMute()
+                onClicked: mouse => {
+                    if (mouse.button === Qt.RightButton)
+                        Qt.callLater(() => MangoState.cycleAudioSink());
+                    else
+                        MangoState.toggleMute();
+                }
                 onWheel: wheel => MangoState.adjustVolumePct(wheel.angleDelta.y > 0 ? 5 : -5)
             }
         }
@@ -306,13 +527,55 @@ Rectangle {
             color: Theme.outlineVariant
         }
 
-        // Optional Keyboard Layout Badge
+        // Active Mic Muted Pill
+        Rectangle {
+            visible: DeviceCaps.hasAudio && MangoState.micMuted
+            width: 28
+            height: parent.height
+            radius: 0
+            color: sbMicMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.28) : Theme.withAlpha(Theme.error, 0.14)
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                text: "󰍭"
+                font.family: Theme.iconFont
+                font.pixelSize: Theme.fs(12)
+                color: Theme.error
+            }
+
+            MouseArea {
+                id: sbMicMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: MangoState.toggleMicMute()
+            }
+        }
+
+        Rectangle {
+            visible: DeviceCaps.hasAudio && MangoState.micMuted
+            width: 1
+            height: parent.height
+            color: Theme.outlineVariant
+        }
+
+        // Optional Keyboard Layout Badge (Click cycles layout)
         Rectangle {
             visible: ShellState.barShowKbLayout && root.kbLayoutShort.length > 0
             width: kbBarTxt.implicitWidth + 14
             height: parent.height
             radius: 0
-            color: "transparent"
+            color: kbBarMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Text {
                 id: kbBarTxt
@@ -322,6 +585,14 @@ Rectangle {
                 font.pixelSize: Theme.fs(10)
                 font.weight: Font.Bold
                 color: Theme.fgSurface
+            }
+
+            MouseArea {
+                id: kbBarMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: MangoState.switchKeyboardLayout()
             }
         }
 
@@ -360,6 +631,11 @@ Rectangle {
             visible: ShellState.gameModeActive
             color: sbGmMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Row {
                 id: sbGmRow
                 anchors.centerIn: parent
@@ -390,6 +666,92 @@ Rectangle {
             color: Theme.outlineVariant
         }
 
+        // Live Ethernet Share Chip (Simple Mode)
+        Rectangle {
+            width: sbEthRow.implicitWidth + 14
+            height: parent.height
+            radius: 0
+            visible: ShellState.ethShareActive
+            color: sbEthMouse.containsMouse ? Theme.hoverBg : Theme.withAlpha(Theme.primary, 0.14)
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            Row {
+                id: sbEthRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text { text: "󰈀"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.primary }
+                Text {
+                    text: ShellState.ethShareRole === "host" ? "Share" : "Bridge"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Bold
+                    color: Theme.primary
+                }
+            }
+
+            MouseArea {
+                id: sbEthMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleSettingsRequested()
+            }
+        }
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            visible: ShellState.ethShareActive
+            color: Theme.outlineVariant
+        }
+
+        // Live File Operation Progress Chip (Simple Mode)
+        Rectangle {
+            width: sbFmOpRow.implicitWidth + 14
+            height: parent.height
+            radius: 0
+            visible: ShellState.fmOpActive
+            color: sbFmOpMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            Row {
+                id: sbFmOpRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text { text: "󰉋"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.primary }
+                Text {
+                    text: Math.round(ShellState.fmOpProgress * 100) + "%"
+                    font.family: Theme.monoFont
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Bold
+                    color: Theme.fgSurface
+                }
+            }
+
+            MouseArea {
+                id: sbFmOpMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleFilesRequested()
+            }
+        }
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            visible: ShellState.fmOpActive
+            color: Theme.outlineVariant
+        }
+
         // Live Stopwatch Chip (Simple Mode)
         Rectangle {
             width: sbSwRow.implicitWidth + 14
@@ -397,6 +759,11 @@ Rectangle {
             radius: 0
             visible: ShellState.stopwatchActive
             color: sbSwMouse.containsMouse ? Theme.controlFillHover : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Row {
                 id: sbSwRow
@@ -436,6 +803,11 @@ Rectangle {
             visible: ShellState.weatherEnabled && ShellState.barShowWeather && ShellState.weatherAvailable
             color: sbWMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Row {
                 id: sbWRow
                 anchors.centerIn: parent
@@ -474,16 +846,30 @@ Rectangle {
             visible: ShellState.recordingActive
             color: sbRecMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.30) : Theme.withAlpha(Theme.error, 0.18)
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Row {
                 id: sbRecRow
                 anchors.centerIn: parent
                 spacing: 4
 
                 Text {
+                    id: sbRecDot
                     text: "󰑊"
                     font.family: Theme.iconFont
                     font.pixelSize: Theme.fs(11)
                     color: Theme.error
+
+                    SequentialAnimation on opacity {
+                        running: root.visible && ShellState.recordingActive && !ShellState.reducedMotion
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.30; duration: 650; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1.00; duration: 650; easing.type: Easing.InOutSine }
+                        onRunningChanged: if (!running) sbRecDot.opacity = 1.0
+                    }
                 }
                 Text {
                     text: "REC " + ShellState.formatTimer(ShellState.recordingElapsedSec)
@@ -517,6 +903,11 @@ Rectangle {
             radius: 0
             visible: ShellState.timerActive
             color: sbTimerMouse.containsMouse ? Theme.controlFillHover : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Row {
                 id: sbTimerRow
@@ -562,6 +953,11 @@ Rectangle {
             visible: ShellState.unreadCount > 0
             color: sbUnreadMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Row {
                 id: sbUnreadRow
                 anchors.centerIn: parent
@@ -606,6 +1002,11 @@ Rectangle {
             visible: ShellState.dnd
             color: dndBarMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Text {
                 anchors.centerIn: parent
                 text: "󰂛"
@@ -637,6 +1038,11 @@ Rectangle {
             visible: ShellState.keepAwake
             color: awakeBarMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Text {
                 anchors.centerIn: parent
                 text: "󰅶"
@@ -661,13 +1067,18 @@ Rectangle {
             color: Theme.outlineVariant
         }
 
-        // Hardware-Aware Battery Indicator (Laptops only)
+        // Hardware-Aware Battery Indicator (Hover shows Watts/ETA, Click opens Settings)
         Rectangle {
             width: batRow.implicitWidth + 14
             height: parent.height
             radius: 0
             visible: DeviceCaps.hasBattery && ShellState.barShowBattery
-            color: "transparent"
+            color: batBarMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Row {
                 id: batRow
@@ -684,7 +1095,18 @@ Rectangle {
                 }
 
                 Text {
-                    text: DeviceCaps.batteryPercent + "%"
+                    readonly property string hoverDetail: {
+                        const w = DeviceCaps.batteryWatts > 0 ? (DeviceCaps.batteryWatts.toFixed(1) + "W") : "";
+                        const eta = String(DeviceCaps.batteryEta || "").trim();
+                        if (w.length > 0 && eta.length > 0)
+                            return w + " " + eta;
+                        if (w.length > 0)
+                            return w;
+                        if (eta.length > 0)
+                            return eta;
+                        return DeviceCaps.batteryPercent + "%";
+                    }
+                    text: batBarMouse.containsMouse ? hoverDetail : (DeviceCaps.batteryPercent + "%")
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(10)
                     font.weight: Font.Bold
@@ -692,6 +1114,14 @@ Rectangle {
                         ? Theme.error
                         : (DeviceCaps.batteryCharging ? Theme.success : Theme.fgSurface)
                 }
+            }
+
+            MouseArea {
+                id: batBarMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleSettingsRequested()
             }
         }
 
@@ -709,6 +1139,11 @@ Rectangle {
             radius: 0
             visible: ShellState.barShowFiles || ShellState.barShowQuickIcons
             color: filesSbMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Text {
                 anchors.centerIn: parent
@@ -740,6 +1175,11 @@ Rectangle {
             height: parent.height
             radius: 0
             color: settingsBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Text {
                 anchors.centerIn: parent
@@ -773,6 +1213,11 @@ Rectangle {
                 ? Qt.lighter(Theme.primary, 1.08)
                 : Theme.primary
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Text {
                 id: simpleLbl
                 anchors.centerIn: parent
@@ -804,6 +1249,11 @@ Rectangle {
             height: parent.height
             radius: 0
             color: blurBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
 
             Text {
                 id: blurLbl
@@ -837,6 +1287,11 @@ Rectangle {
             radius: 0
             color: hubBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
 
+            Behavior on color {
+                enabled: !ShellState.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
             Text {
                 anchors.centerIn: parent
                 text: "󰍜"
@@ -853,14 +1308,5 @@ Rectangle {
                 onClicked: root.toggleDashboardRequested()
             }
         }
-    }
-
-    // Crisp 1px bottom hairline border
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 1
-        color: Theme.outlineVariant
     }
 }

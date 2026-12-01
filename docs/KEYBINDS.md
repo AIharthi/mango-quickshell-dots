@@ -11,7 +11,7 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + Return` | Open default terminal (`launch-app.sh terminal`) |
 | `Super + B` | Open default browser (`launch-app.sh browser`) |
 | `Super + Z` | Open default editor (`launch-app.sh editor`) |
-| `Super + A` / `Super + Space` | Toggle Multi-Mode Launcher (`Apps`, `; ` Snippets, `=` Calc, `>` Commands, `:` Emoji, `cb ` Clipboard) |
+| `Super + A` / `Super + Space` | Toggle Multi-Mode Launcher (`Apps`, `; ` Snippets with edit & `{{date}}`/`{{time}}`/`{{iso}}`/`{{uuid}}` placeholders, `=` Calc/Units/WCAG Contrast, `>` Commands, `:` Emoji, `cb ` Clipboard with inline previews, and Web Bangs `!g !gh !yt !aw !gw !rs !mdn !w`) |
 | `Super + ;` | Toggle Snippets Vault in Launcher (`AppLauncher.qml` / `aurora-backend snippets`) |
 | `Super + W` | Toggle Open Window Switcher & Workspace Sessions (`WindowSwitcher.qml` via `mmsg get all-clients` + `aurora-backend workspaces`) |
 | `Super + Escape` | Toggle Full-Screen Power Overlay (`Lock`, `Suspend`, `Hibernate`, `Logout`, `Reboot`, `Poweroff`) |
@@ -115,6 +115,37 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `3-Finger Swipe (L/R/U/D)` | `focusdir` | Focus directional neighbor |
 | `4-Finger Swipe Left / Right` | `viewnext_have_client` / `viewprev_have_client` | Cycle occupied tags |
 | `4-Finger Swipe Up / Down` | `enteroverview` / `leaveoverview` | Toggle window overview |
+
+---
+
+## Window Switcher (`Super + W`) In-Modal Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl + J` / `Ctrl + K` | Navigate down / up in window list |
+| `Ctrl + G` | Toggle sticky / global window (`toggleglobal`) |
+| `Ctrl + O` | Toggle always-on-top overlay (`toggleoverlay`) |
+| `Ctrl + F` / `Ctrl + M` | Toggle fullscreen / maximize |
+| `Alt + 1..9` | Move selected window to tag `1`–`9` |
+| `Ctrl + W` / `Delete` | Close selected window (when search is empty, or `Shift + Delete`) |
+| `Ctrl + S` | Toggle between Windows and Workspace Sessions tabs |
+
+---
+
+## File Manager (`Super + Shift + E`) In-Window Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl + T` / `Ctrl + W` / `Middle-Click` tab | Open new tab / close active or clicked tab |
+| `Ctrl + Tab` / `Ctrl + Shift + Tab` | Cycle tabs forward / backward |
+| `Ctrl + 1..9` | Jump directly to tab `1`–`9` |
+| `F2` | Rename focused item, or open **Batch Rename** modal on multi-selection |
+| `Alt + Return` | Open **Properties & Chmod 3×3 Matrix** modal |
+| `F3` / `Tab` | Toggle Dual-Pane Split view / switch active pane |
+| `F5` / `F6` | Copy / Move selection to other pane |
+| `Ctrl + B` | Bookmark / unbookmark active directory |
+| `Ctrl + D` / `Ctrl + Z` | Duplicate selected item(s) / atomic Undo (including batch rename) |
+| `Ctrl + L` / `/` or `Ctrl + F` / `Space` | Focus path bar / filter or recursive search / toggle Preview pane |
 
 ---
 

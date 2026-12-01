@@ -1,12 +1,16 @@
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::json::JsonOut;
 use crate::util::{expand_path, is_same_or_subpath, percent_encode_path};
+
+static BATCH_RENAME_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn unique_dest_path(target: &Path) -> PathBuf {
     if fs::symlink_metadata(target).is_err() {
@@ -175,6 +179,109 @@ pub fn rename_item(raw_path: &str, new_name: &str) -> Result<String, String> {
     Ok(out.finish())
 }
 
+pub fn batch_rename(items: &[(String, String)]) -> Result<String, String> {
+    if items.is_empty() {
+        return Err("No items provided for batch rename".to_string());
+    }
+    if items.len() > 1000 {
+        return Err("Batch rename limited to 1000 items".to_string());
+    }
+    let mut plan: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(items.len());
+    let mut seen_src: HashSet<PathBuf> = HashSet::with_capacity(items.len());
+    let mut seen_dst: HashSet<PathBuf> = HashSet::with_capacity(items.len());
+
+    for (raw_src, raw_name) in items {
+        let clean = raw_name.trim();
+        if clean.is_empty()
+            || clean.contains('/')
+            || clean.contains('\0')
+            || clean == "."
+            || clean == ".."
+        {
+            return Err(format!("Invalid target filename '{raw_name}'"));
+        }
+        let src = expand_path(raw_src);
+        if fs::symlink_metadata(&src).is_err() {
+            return Err(format!("Source does not exist: {}", src.display()));
+        }
+        if !seen_src.insert(src.clone()) {
+            return Err(format!("Duplicate source path: {}", src.display()));
+        }
+        let parent = src.parent().ok_or("Cannot rename root directory")?;
+        let dst = parent.join(clean);
+        if !seen_dst.insert(dst.clone()) {
+            return Err(format!("Target filename collision: {}", dst.display()));
+        }
+        if dst != src {
+            plan.push((src, dst));
+        }
+    }
+
+    if plan.is_empty() {
+        return Ok("{\"count\":0,\"renamed\":[]}".to_string());
+    }
+
+    let moving_srcs: HashSet<PathBuf> = plan.iter().map(|(s, _)| s.clone()).collect();
+    for (_, dst) in &plan {
+        if !moving_srcs.contains(dst) && fs::symlink_metadata(dst).is_ok() {
+            return Err(format!("Target already exists: {}", dst.display()));
+        }
+    }
+
+    // Two-phase atomic-per-directory rename supports swap/cycle renames cleanly.
+    let seq = BATCH_RENAME_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let mut temps: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::with_capacity(plan.len());
+    for (idx, (src, dst)) in plan.into_iter().enumerate() {
+        let parent = src.parent().ok_or("Missing parent dir")?;
+        let tmp = parent.join(format!(".aurora_br_tmp_{pid}_{seq}_{idx}"));
+        if let Err(e) = fs::rename(&src, &tmp) {
+            for (orig_src, orig_tmp, _) in temps.into_iter().rev() {
+                let _ = fs::rename(&orig_tmp, &orig_src);
+            }
+            return Err(format!(
+                "Batch rename staging failed '{}': {e}",
+                src.display()
+            ));
+        }
+        temps.push((src, tmp, dst));
+    }
+
+    let mut moved: Vec<(String, String)> = Vec::with_capacity(temps.len());
+    for i in 0..temps.len() {
+        let (ref src, ref tmp, ref dst) = temps[i];
+        if let Err(e) = fs::rename(tmp, dst) {
+            // Roll back remaining temp files best-effort
+            for (orig_src, orig_tmp, _) in temps.iter().skip(i) {
+                let _ = fs::rename(orig_tmp, orig_src);
+            }
+            return Err(format!(
+                "Batch rename final move failed '{}': {e}",
+                dst.display()
+            ));
+        }
+        moved.push((
+            src.to_string_lossy().into_owned(),
+            dst.to_string_lossy().into_owned(),
+        ));
+    }
+
+    let mut out = JsonOut::with_capacity(moved.len() * 64 + 32);
+    out.obj_start();
+    out.kv_u64("count", moved.len() as u64);
+    out.key("renamed");
+    out.arr_start();
+    for (from, to) in moved {
+        out.obj_start();
+        out.kv_str("from", &from);
+        out.kv_str("to", &to);
+        out.obj_end();
+    }
+    out.arr_end();
+    out.obj_end();
+    Ok(out.finish())
+}
+
 pub fn delete_paths(raw_paths: &[String]) -> Result<String, String> {
     let mut count = 0u64;
     for raw in raw_paths {
@@ -189,21 +296,72 @@ pub fn delete_paths(raw_paths: &[String]) -> Result<String, String> {
     Ok(out.finish())
 }
 
-pub fn chmod_path(raw_path: &str, mode_str: &str) -> Result<String, String> {
+fn apply_chmod_single(path: &Path, mode_spec: &str) -> Result<u32, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("Stat '{}': {e}", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Ok(meta.permissions().mode() & 0o7777);
+    }
+    let mut perms = meta.permissions();
+    let new_mode = match mode_spec {
+        "+x" => perms.mode() | 0o111,
+        "-x" => perms.mode() & !0o111,
+        other => {
+            let clean = other.trim().trim_start_matches("0o");
+            u32::from_str_radix(clean, 8)
+                .map_err(|_| format!("Invalid octal mode '{mode_spec}'"))?
+        }
+    } & 0o7777;
+    perms.set_mode(new_mode);
+    fs::set_permissions(path, perms).map_err(|e| format!("Chmod '{}': {e}", path.display()))?;
+    Ok(new_mode)
+}
+
+fn apply_chmod_recursive(path: &Path, mode_spec: &str, count: &mut u64) -> Result<(), String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("Stat '{}': {e}", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    apply_chmod_single(path, mode_spec)?;
+    *count += 1;
+    if meta.is_dir() {
+        let rd = fs::read_dir(path).map_err(|e| format!("Read dir '{}': {e}", path.display()))?;
+        for ent in rd {
+            let ent = ent.map_err(|e| format!("Dir entry '{}': {e}", path.display()))?;
+            apply_chmod_recursive(&ent.path(), mode_spec, count)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn chmod_path(raw_path: &str, mode_str: &str, recursive: bool) -> Result<String, String> {
     let target = expand_path(raw_path);
-    let clean = mode_str.trim().trim_start_matches("0o");
-    let mode =
+    let spec = mode_str.trim();
+    if spec.is_empty() {
+        return Err("Missing chmod mode".to_string());
+    }
+    if spec != "+x" && spec != "-x" {
+        let clean = spec.trim_start_matches("0o");
         u32::from_str_radix(clean, 8).map_err(|_| format!("Invalid octal mode '{mode_str}'"))?;
-    let mut perms = fs::metadata(&target)
-        .map_err(|e| format!("Stat '{}': {e}", target.display()))?
-        .permissions();
-    perms.set_mode(mode & 0o7777);
-    fs::set_permissions(&target, perms)
-        .map_err(|e| format!("Chmod '{}': {e}", target.display()))?;
+    }
+    let root_mode = apply_chmod_single(&target, spec)?;
+    let mut count = 1u64;
+    if recursive {
+        if let Ok(meta) = fs::symlink_metadata(&target) {
+            if !meta.file_type().is_symlink() && meta.is_dir() {
+                let rd = fs::read_dir(&target)
+                    .map_err(|e| format!("Read dir '{}': {e}", target.display()))?;
+                for ent in rd {
+                    let ent = ent.map_err(|e| format!("Dir entry '{}': {e}", target.display()))?;
+                    apply_chmod_recursive(&ent.path(), spec, &mut count)?;
+                }
+            }
+        }
+    }
     let mut out = JsonOut::new();
     out.obj_start();
     out.kv_str("path", &target.to_string_lossy());
-    out.kv_str("modeOctal", &format!("{:04o}", mode & 0o7777));
+    out.kv_str("modeOctal", &format!("{root_mode:04o}"));
+    out.kv_u64("count", count);
     out.obj_end();
     Ok(out.finish())
 }
@@ -472,17 +630,35 @@ pub fn compress_paths(
     }
     let dest_dir = expand_path(raw_dest_dir);
     let fmt = format.trim().to_ascii_lowercase();
-    let use_zip = fmt == "zip" || clean_name.ends_with(".zip");
-    let final_name = if use_zip {
-        if clean_name.ends_with(".zip") {
+    let clean_low = clean_name.to_ascii_lowercase();
+    let (mode, final_name) = if fmt == "zip" || clean_low.ends_with(".zip") {
+        let nm = if clean_low.ends_with(".zip") {
             clean_name.to_string()
         } else {
             format!("{clean_name}.zip")
-        }
-    } else if clean_name.ends_with(".tar.gz") || clean_name.ends_with(".tgz") {
-        clean_name.to_string()
+        };
+        ("zip", nm)
+    } else if fmt == "tar.xz" || clean_low.ends_with(".tar.xz") || clean_low.ends_with(".txz") {
+        let nm = if clean_low.ends_with(".tar.xz") || clean_low.ends_with(".txz") {
+            clean_name.to_string()
+        } else {
+            format!("{clean_name}.tar.xz")
+        };
+        ("tar.xz", nm)
+    } else if fmt == "tar.zst" || clean_low.ends_with(".tar.zst") || clean_low.ends_with(".tzst") {
+        let nm = if clean_low.ends_with(".tar.zst") || clean_low.ends_with(".tzst") {
+            clean_name.to_string()
+        } else {
+            format!("{clean_name}.tar.zst")
+        };
+        ("tar.zst", nm)
     } else {
-        format!("{clean_name}.tar.gz")
+        let nm = if clean_low.ends_with(".tar.gz") || clean_low.ends_with(".tgz") {
+            clean_name.to_string()
+        } else {
+            format!("{clean_name}.tar.gz")
+        };
+        ("tar.gz", nm)
     };
     let archive_path = unique_dest_path(&dest_dir.join(final_name));
     let first_src = expand_path(&raw_sources[0]);
@@ -506,8 +682,8 @@ pub fn compress_paths(
         rel_items.push(safe_rel);
     }
 
-    let status = if use_zip {
-        Command::new("zip")
+    let status = match mode {
+        "zip" => Command::new("zip")
             .arg("-rq")
             .arg(&archive_path)
             .arg("--")
@@ -516,9 +692,28 @@ pub fn compress_paths(
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
-            .output()
-    } else {
-        Command::new("tar")
+            .output(),
+        "tar.xz" => Command::new("tar")
+            .arg("-cJf")
+            .arg(&archive_path)
+            .arg("--")
+            .args(&rel_items)
+            .current_dir(base_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output(),
+        "tar.zst" => Command::new("tar")
+            .args(["--zstd", "-cf"])
+            .arg(&archive_path)
+            .arg("--")
+            .args(&rel_items)
+            .current_dir(base_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output(),
+        _ => Command::new("tar")
             .arg("-czf")
             .arg(&archive_path)
             .arg("--")
@@ -527,7 +722,7 @@ pub fn compress_paths(
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
-            .output()
+            .output(),
     }
     .map_err(|e| format!("Failed to invoke archiver: {e}"))?;
 
@@ -545,6 +740,22 @@ pub fn compress_paths(
     out.kv_str("path", &archive_path.to_string_lossy());
     out.obj_end();
     Ok(out.finish())
+}
+
+pub fn archive_extract_stem(fname: &str) -> &str {
+    let lower = fname.to_ascii_lowercase();
+    for ext in [
+        ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz", ".txz", ".tzst", ".zip", ".tar",
+    ] {
+        if lower.ends_with(ext) && fname.len() > ext.len() {
+            let stem = &fname[..fname.len() - ext.len()];
+            if !stem.is_empty() && stem != "." && stem != ".." {
+                return stem;
+            }
+            return "extracted";
+        }
+    }
+    "extracted"
 }
 
 pub fn extract_archive(raw_archive: &str, raw_dest_dir: Option<&str>) -> Result<String, String> {
@@ -569,20 +780,7 @@ pub fn extract_archive(raw_archive: &str, raw_dest_dir: Option<&str>) -> Result<
             .unwrap_or_else(|| Path::new("/"))
             .to_path_buf(),
     };
-    let folder_stem = fname
-        .strip_suffix(".tar.gz")
-        .or_else(|| fname.strip_suffix(".tar.xz"))
-        .or_else(|| fname.strip_suffix(".tar.bz2"))
-        .or_else(|| fname.strip_suffix(".tar.zst"))
-        .or_else(|| fname.strip_suffix(".tgz"))
-        .or_else(|| fname.strip_suffix(".zip"))
-        .or_else(|| fname.strip_suffix(".tar"))
-        .unwrap_or("extracted");
-    let safe_stem = if folder_stem.is_empty() || folder_stem == "." || folder_stem == ".." {
-        "extracted"
-    } else {
-        folder_stem
-    };
+    let safe_stem = archive_extract_stem(fname);
     let out_dir = unique_dest_path(&parent.join(safe_stem));
     fs::create_dir_all(&out_dir).map_err(|e| format!("Create extract dir: {e}"))?;
 
@@ -705,6 +903,162 @@ pub fn open_with(raw_path: &str, program: &str) -> Result<String, String> {
         .spawn()
         .map_err(|e| format!("Launch '{exe}' failed: {e}"))?;
     Ok("{\"launched\":true}".to_string())
+}
+
+fn git_status_rank(code: &str) -> u8 {
+    match code {
+        "U" => 6,
+        "M" => 5,
+        "D" => 4,
+        "R" => 3,
+        "A" => 2,
+        "?" => 1,
+        _ => 0,
+    }
+}
+
+pub fn git_status(raw_dir: &str) -> Result<String, String> {
+    let dir = expand_path(raw_dir);
+    if !dir.is_dir() {
+        return Ok("{\"inRepo\":false}".to_string());
+    }
+    let Ok(top_out) = Command::new("git")
+        .arg("-C")
+        .arg(&dir)
+        .args(["rev-parse", "--show-toplevel"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return Ok("{\"inRepo\":false}".to_string());
+    };
+    if !top_out.status.success() {
+        return Ok("{\"inRepo\":false}".to_string());
+    }
+    let top_raw = String::from_utf8_lossy(&top_out.stdout).trim().to_string();
+    let repo_root = fs::canonicalize(&top_raw).unwrap_or_else(|_| PathBuf::from(&top_raw));
+    let dir_canon = fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+    let rel_prefix = dir_canon
+        .strip_prefix(&repo_root)
+        .ok()
+        .map(|p| {
+            let s = p.to_string_lossy().into_owned();
+            if s.is_empty() {
+                String::new()
+            } else {
+                format!("{s}/")
+            }
+        })
+        .unwrap_or_default();
+
+    let Ok(st_out) = Command::new("git")
+        .arg("-C")
+        .arg(&dir)
+        .args(["status", "--porcelain=v1", "-b", "--untracked-files=normal"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return Ok("{\"inRepo\":false}".to_string());
+    };
+    if !st_out.status.success() {
+        return Ok("{\"inRepo\":false}".to_string());
+    }
+
+    let text = String::from_utf8_lossy(&st_out.stdout);
+    let mut branch = String::new();
+    let mut ahead = 0u64;
+    let mut behind = 0u64;
+    let mut dirty_count = 0u64;
+    let mut entry_map: HashMap<String, &'static str> = HashMap::new();
+
+    for line in text.lines() {
+        if let Some(hdr) = line.strip_prefix("## ") {
+            if let Some(rem) = hdr.strip_prefix("No commits yet on ") {
+                branch = rem.trim().to_string();
+            } else {
+                let main_part = hdr.split("...").next().unwrap_or(hdr);
+                branch = main_part
+                    .split(" [")
+                    .next()
+                    .unwrap_or(main_part)
+                    .trim()
+                    .to_string();
+                if let Some((_, bracket)) = hdr.split_once('[') {
+                    let bracket = bracket.trim_end_matches(']');
+                    for part in bracket.split(',') {
+                        let pt = part.trim();
+                        if let Some(n) = pt.strip_prefix("ahead ") {
+                            ahead = n.parse::<u64>().unwrap_or(0);
+                        } else if let Some(n) = pt.strip_prefix("behind ") {
+                            behind = n.parse::<u64>().unwrap_or(0);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        if line.len() < 4 {
+            continue;
+        }
+        dirty_count += 1;
+        let x = line.as_bytes()[0] as char;
+        let y = line.as_bytes()[1] as char;
+        let code: &'static str = if x == '?' && y == '?' {
+            "?"
+        } else if x == 'U' || y == 'U' || (x == 'A' && y == 'A') || (x == 'D' && y == 'D') {
+            "U"
+        } else if x == 'R' || y == 'R' {
+            "R"
+        } else if x == 'D' || y == 'D' {
+            "D"
+        } else if x == 'A' || y == 'A' {
+            "A"
+        } else {
+            "M"
+        };
+
+        let mut raw_rel = line[3..].trim();
+        if let Some((_, after)) = raw_rel.rsplit_once(" -> ") {
+            raw_rel = after.trim();
+        }
+        let unquoted = raw_rel.trim_matches('"');
+        let scoped = if rel_prefix.is_empty() {
+            unquoted
+        } else if let Some(rest) = unquoted.strip_prefix(&rel_prefix) {
+            rest
+        } else {
+            continue;
+        };
+        let top_seg = scoped.trim_end_matches('/').split('/').next().unwrap_or("");
+        if top_seg.is_empty() {
+            continue;
+        }
+        let cur = entry_map.get(top_seg).copied().unwrap_or("");
+        if git_status_rank(code) > git_status_rank(cur) {
+            entry_map.insert(top_seg.to_string(), code);
+        }
+    }
+
+    let mut out = JsonOut::with_capacity(entry_map.len() * 24 + 128);
+    out.obj_start();
+    out.kv_bool("inRepo", true);
+    out.kv_str("branch", &branch);
+    out.kv_u64("ahead", ahead);
+    out.kv_u64("behind", behind);
+    out.kv_u64("dirtyCount", dirty_count);
+    out.key("entries");
+    out.obj_start();
+    let mut keys: Vec<&String> = entry_map.keys().collect();
+    keys.sort();
+    for k in keys {
+        if let Some(v) = entry_map.get(k) {
+            out.kv_str(k, v);
+        }
+    }
+    out.obj_end();
+    out.obj_end();
+    Ok(out.finish())
 }
 
 pub fn open_terminal(raw_dir: &str, preferred: Option<&str>) -> Result<String, String> {
@@ -856,6 +1210,48 @@ mod tests {
         .expect("move with overwrite succeeds");
         assert!(!src_dir.join("hello.txt").exists());
         assert_eq!(fs::read(dst_dir.join("hello.txt")).unwrap(), b"world");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn batch_rename_swap_and_collision_and_chmod_ext() {
+        let base = make_temp_dir("batch_chmod");
+        let a = base.join("alpha.txt");
+        let b = base.join("beta.txt");
+        let c = base.join("gamma.txt");
+        fs::write(&a, b"A").unwrap();
+        fs::write(&b, b"B").unwrap();
+        fs::write(&c, b"C").unwrap();
+
+        // Swap cycle between alpha and beta succeeds cleanly
+        let swap_res = batch_rename(&[
+            (a.to_string_lossy().into_owned(), "beta.txt".to_string()),
+            (b.to_string_lossy().into_owned(), "alpha.txt".to_string()),
+        ])
+        .expect("swap succeeds");
+        assert!(swap_res.contains("\"count\":2"));
+        assert_eq!(fs::read(&a).unwrap(), b"B");
+        assert_eq!(fs::read(&b).unwrap(), b"A");
+
+        // Collision with untouched gamma.txt is rejected without modifying files
+        assert!(
+            batch_rename(&[(a.to_string_lossy().into_owned(), "gamma.txt".to_string())]).is_err()
+        );
+
+        // Chmod octal & recursive inside subdir
+        let sub = base.join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        let f = sub.join("run.sh");
+        fs::write(&f, b"#!/bin/sh\n").unwrap();
+        chmod_path(&sub.to_string_lossy(), "0755", true).expect("chmod recursive");
+        let mode = fs::metadata(&f).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755);
+
+        // Case-insensitive archive extraction naming
+        assert_eq!(archive_extract_stem("ARCHIVE.ZIP"), "ARCHIVE");
+        assert_eq!(archive_extract_stem("bundle.TAR.GZ"), "bundle");
+        assert_eq!(archive_extract_stem("notes.txt"), "extracted");
 
         let _ = fs::remove_dir_all(&base);
     }

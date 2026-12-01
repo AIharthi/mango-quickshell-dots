@@ -79,7 +79,8 @@ PanelWindow {
             totalCount: 0,
             dirCount: 0,
             fileCount: 0,
-            totalHumanSize: "0 B"
+            totalHumanSize: "0 B",
+            gitStatus: ({ inRepo: false, branch: "", ahead: 0, behind: 0, dirtyCount: 0, entries: ({}) })
         };
     }
 
@@ -112,7 +113,7 @@ PanelWindow {
     property real contextY: 0
     property var contextEntry: null
 
-    // Path Edit / Prompt / Undo / Lightbox State
+    // Path Edit / Prompt / Undo / Lightbox / Modals State
     property bool pathEditOpen: false
     property bool promptOpen: false
     property string promptKind: ""     // "mkdir" | "touch" | "rename" | "compress" | "delete" | "empty_trash"
@@ -125,6 +126,23 @@ PanelWindow {
     property string lightboxPath: ""
     property string lightboxName: ""
     property string _lastLightboxPath: ""
+
+    // Batch Rename Modal State
+    property bool batchRenameOpen: false
+    property var batchRenameItems: []
+    property string batchFind: ""
+    property string batchReplace: ""
+    property string batchPrefix: ""
+    property string batchSuffix: ""
+    property string batchCaseMode: "none"   // "none" | "lower" | "upper" | "title"
+    property int batchStartNum: 1
+
+    // Properties & Chmod Matrix Modal State
+    property bool propsModalOpen: false
+    property var propsData: null
+    property int propsBits: 420              // 0o644
+    property string propsOctalText: "0644"
+    property bool propsRecursive: false
 
     Timer {
         id: toastTimer
@@ -188,6 +206,24 @@ PanelWindow {
                     root.showToast("Undid rename", false);
                 } else {
                     root.showToast(err || "Undo rename failed", true);
+                }
+            });
+        } else if (op.kind === "batch_rename") {
+            const list = Array.isArray(op.renamed) ? op.renamed : [];
+            const revItems = [];
+            for (let i = 0; i < list.length; i++) {
+                const it = list[i];
+                if (it && it.from && it.to)
+                    revItems.push({ path: String(it.to), newName: root.baseName(String(it.from)) });
+            }
+            if (revItems.length === 0)
+                return;
+            backend.batchRename(revItems, (ok, data, err) => {
+                if (ok) {
+                    root.reloadBothActivePanes(false);
+                    root.showToast("Undid batch rename (" + revItems.length + ")", false);
+                } else {
+                    root.showToast(err || "Undo batch rename failed", true);
                 }
             });
         } else if (op.kind === "move") {
@@ -376,7 +412,10 @@ PanelWindow {
         if (!pane) return;
 
         if (pane.isTrashView) {
-            updatePane(tabIdx, paneIdx, (p) => { p.loading = true; });
+            updatePane(tabIdx, paneIdx, (p) => {
+                p.loading = true;
+                p.gitStatus = ({ inRepo: false, branch: "", ahead: 0, behind: 0, dirtyCount: 0, entries: ({}) });
+            });
             backend.trashList((ok, data, err) => {
                 updatePane(tabIdx, paneIdx, (p, t) => {
                     p.loading = false;
@@ -432,6 +471,18 @@ PanelWindow {
                     const segs = realPath.split("/").filter(s => s.length > 0);
                     t.title = segs.length > 0 ? segs[segs.length - 1] : "/";
                 }
+            });
+
+            backend.gitStatus(realPath, (gOk, gData) => {
+                const cur = getPane(tabIdx, paneIdx);
+                if (!cur || cur.isTrashView || String(cur.path || "") !== realPath)
+                    return;
+                updatePane(tabIdx, paneIdx, (p) => {
+                    if (gOk && gData && gData.inRepo)
+                        p.gitStatus = gData;
+                    else
+                        p.gitStatus = ({ inRepo: false, branch: "", ahead: 0, behind: 0, dirtyCount: 0, entries: ({}) });
+                });
             });
 
             if (tabIdx === root.activeTabIndex && paneIdx === root.currentTab().activePane) {
@@ -878,8 +929,9 @@ PanelWindow {
                 }
             });
         } else if (kind === "compress" && txt.length > 0 && pane && root.promptTarget) {
-            const cleanName = txt.replace(/\.(tar\.gz|zip)$/i, "");
-            const fmt = root.compressFormat === "zip" ? "zip" : "tar.gz";
+            const cleanName = txt.replace(/\.(tar\.gz|tar\.xz|tar\.zst|zip)$/i, "");
+            const validFmts = ["tar.gz", "tar.xz", "tar.zst", "zip"];
+            const fmt = validFmts.indexOf(root.compressFormat) !== -1 ? root.compressFormat : "tar.gz";
             backend.compressPaths(root.promptTarget, pane.path, cleanName.length > 0 ? cleanName : txt, fmt, (ok, data, err) => {
                 if (ok) { root.reloadBothActivePanes(false); root.showToast("Created ." + fmt + " archive", false); }
                 else root.showToast(err || "Compress failed", true);
@@ -893,6 +945,221 @@ PanelWindow {
             backend.trashEmpty((ok, data, err) => {
                 if (ok) { root.reloadBothActivePanes(false); root.showToast("Trash emptied", false); }
                 else root.showToast(err || "Failed to empty trash", true);
+            });
+        }
+    }
+
+    function expandCounterTpl(tpl: string, num: int): string {
+        return String(tpl || "").replace(/\{n(?::0*(\d+))?\}/g, (_, w) => {
+            const width = w ? Math.max(1, Math.min(8, Number(w))) : 1;
+            return String(num).padStart(width, "0");
+        });
+    }
+
+    function openBatchRename(paths: var): void {
+        const ap = activePane();
+        if (!ap || ap.isTrashView || !Array.isArray(paths) || paths.length === 0)
+            return;
+        const dirMap = ({});
+        const list = ap.filteredEntries || [];
+        for (let i = 0; i < list.length; i++)
+            dirMap[String(list[i].path || "")] = !!list[i].isDir;
+        const items = [];
+        for (let j = 0; j < paths.length; j++) {
+            const p = String(paths[j] || "");
+            if (p.length > 0)
+                items.push({ path: p, oldName: root.baseName(p), isDir: !!dirMap[p] });
+        }
+        if (items.length === 0)
+            return;
+        root.contextOpen = false;
+        root.batchFind = "";
+        root.batchReplace = "";
+        root.batchPrefix = "";
+        root.batchSuffix = "";
+        root.batchCaseMode = "none";
+        root.batchStartNum = 1;
+        root.batchRenameItems = items;
+        root.batchRenameOpen = true;
+    }
+
+    function computeBatchRenamePlan(): var {
+        const items = root.batchRenameItems || [];
+        const rows = [];
+        const seenDst = ({});
+        let changedCount = 0;
+        let invalidCount = 0;
+        let firstErr = "";
+        const startN = isNaN(root.batchStartNum) ? 1 : Number(root.batchStartNum);
+
+        for (let i = 0; i < items.length; i++) {
+            const it = items[i];
+            const oldName = String(it.oldName || "");
+            const num = startN + i;
+            let cur = oldName;
+            if (root.batchFind.length > 0) {
+                const rep = root.expandCounterTpl(root.batchReplace, num);
+                cur = cur.split(root.batchFind).join(rep);
+            }
+            const pref = root.expandCounterTpl(root.batchPrefix, num);
+            const suff = root.expandCounterTpl(root.batchSuffix, num);
+            let stem = cur;
+            let ext = "";
+            if (!it.isDir) {
+                const dot = cur.lastIndexOf(".");
+                if (dot > 0 && dot < cur.length - 1) {
+                    stem = cur.slice(0, dot);
+                    ext = cur.slice(dot);
+                }
+            }
+            let nextStem = pref + stem + suff;
+            if (root.batchCaseMode === "lower") {
+                nextStem = nextStem.toLowerCase();
+                ext = ext.toLowerCase();
+            } else if (root.batchCaseMode === "upper") {
+                nextStem = nextStem.toUpperCase();
+                ext = ext.toUpperCase();
+            } else if (root.batchCaseMode === "title") {
+                nextStem = nextStem.toLowerCase().replace(/\b[a-z0-9]/g, ch => ch.toUpperCase());
+                ext = ext.toLowerCase();
+            }
+            const newName = (nextStem + ext).trim();
+            let err = "";
+            if (newName.length === 0)
+                err = "Empty filename";
+            else if (newName.indexOf("/") !== -1 || newName === "." || newName === "..")
+                err = "Invalid filename";
+            else if (seenDst[newName])
+                err = "Duplicate target";
+            seenDst[newName] = true;
+            if (err.length > 0) {
+                invalidCount += 1;
+                if (firstErr.length === 0)
+                    firstErr = err + " (" + oldName + ")";
+            } else if (newName !== oldName) {
+                changedCount += 1;
+            }
+            rows.push({ path: String(it.path || ""), oldName: oldName, newName: newName, changed: newName !== oldName, err: err });
+        }
+        return { rows: rows, changedCount: changedCount, invalidCount: invalidCount, errorMsg: firstErr };
+    }
+
+    function applyBatchRename(): void {
+        const plan = root.computeBatchRenamePlan();
+        if (plan.invalidCount > 0) {
+            root.showToast(plan.errorMsg || "Fix invalid filenames first", true);
+            return;
+        }
+        if (plan.changedCount === 0) {
+            root.batchRenameOpen = false;
+            return;
+        }
+        const payload = [];
+        for (let i = 0; i < plan.rows.length; i++) {
+            const r = plan.rows[i];
+            if (r.changed)
+                payload.push({ path: r.path, newName: r.newName });
+        }
+        root.batchRenameOpen = false;
+        backend.batchRename(payload, (ok, data, err) => {
+            if (ok) {
+                const renamedList = (data && Array.isArray(data.renamed)) ? data.renamed : [];
+                if (renamedList.length > 0)
+                    root.pushUndo({ kind: "batch_rename", renamed: renamedList });
+                root.reloadBothActivePanes(false);
+                if (renamedList.length > 0)
+                    root.showUndoToast("Batch renamed " + renamedList.length + " item(s)");
+                else
+                    root.showToast("No items renamed", false);
+            } else {
+                root.showToast(err || "Batch rename failed", true);
+            }
+        });
+    }
+
+    function openPropertiesModal(entry: var): void {
+        const ap = activePane();
+        const target = entry || (ap && !ap.isTrashView ? { path: ap.path, name: root.baseName(ap.path), isDir: true } : null);
+        if (!target || !target.path || (ap && ap.isTrashView))
+            return;
+        const p = String(target.path);
+        root.contextOpen = false;
+        root.propsData = target;
+        const initMode = parseInt(String(target.modeOctal || "0644"), 8);
+        const bits = isNaN(initMode) ? (target.isDir ? 493 : 420) : (initMode & 511);
+        root.propsBits = bits;
+        root.propsOctalText = "0" + bits.toString(8).padStart(3, "0");
+        root.propsRecursive = false;
+        root.propsModalOpen = true;
+        backend.previewPath(p, (ok, data) => {
+            if (ok && data && root.propsModalOpen && root.propsData && String(root.propsData.path || "") === p) {
+                root.propsData = data;
+                const parsed = parseInt(String(data.modeOctal || ""), 8);
+                if (!isNaN(parsed)) {
+                    root.propsBits = parsed & 511;
+                    root.propsOctalText = "0" + (parsed & 511).toString(8).padStart(3, "0");
+                }
+            }
+        });
+    }
+
+    function togglePropBit(mask: int): void {
+        const nextBits = (root.propsBits ^ mask) & 511;
+        root.propsBits = nextBits;
+        root.propsOctalText = "0" + nextBits.toString(8).padStart(3, "0");
+    }
+
+    function setOctalFromInput(raw: string): void {
+        root.propsOctalText = raw;
+        const clean = String(raw || "").trim().replace(/^0o/i, "");
+        if (/^[0-7]{3,4}$/.test(clean)) {
+            const parsed = parseInt(clean, 8);
+            if (!isNaN(parsed))
+                root.propsBits = parsed & 511;
+        }
+    }
+
+    function applyPropertiesChmod(): void {
+        if (!root.propsData || !root.propsData.path)
+            return;
+        const clean = (root.propsOctalText || "").trim().replace(/^0o/i, "");
+        if (!/^[0-7]{3,4}$/.test(clean)) {
+            root.showToast("Enter a 3 or 4 digit octal mode (e.g. 0755)", true);
+            return;
+        }
+        const targetPath = String(root.propsData.path);
+        const rec = !!(root.propsRecursive && root.propsData.isDir && !root.propsData.isSymlink);
+        root.propsModalOpen = false;
+        backend.chmodPathRecursive(targetPath, clean, rec, (ok, data, err) => {
+            if (ok) {
+                root.reloadBothActivePanes(true);
+                root.inspectEntry({ path: targetPath });
+                const cnt = (data && data.count) ? Number(data.count) : 1;
+                root.showToast("Updated mode -> " + clean + (cnt > 1 ? (" (" + cnt + " items)") : ""), false);
+            } else {
+                root.showToast(err || "chmod failed", true);
+            }
+        });
+    }
+
+    function toggleBookmarkActiveDir(): void {
+        const ap = activePane();
+        if (!ap || ap.isTrashView || !ap.path)
+            return;
+        const p = String(ap.path);
+        if (root.isPathBookmarked(p)) {
+            backend.bookmarkRemove(p, (ok, data) => {
+                if (ok && data) {
+                    root.placesData = data;
+                    root.showToast("Removed bookmark", false);
+                }
+            });
+        } else {
+            backend.bookmarkAdd(p, "", (ok, data) => {
+                if (ok && data) {
+                    root.placesData = data;
+                    root.showToast("Pinned bookmark", false);
+                }
             });
         }
     }
@@ -993,6 +1260,8 @@ PanelWindow {
             if (event.key === Qt.Key_Escape) {
                 if (root.lightboxPath.length > 0) { root.lightboxPath = ""; event.accepted = true; return; }
                 if (root.contextOpen) { root.contextOpen = false; event.accepted = true; return; }
+                if (root.batchRenameOpen) { root.batchRenameOpen = false; event.accepted = true; return; }
+                if (root.propsModalOpen) { root.propsModalOpen = false; event.accepted = true; return; }
                 if (root.promptOpen) { root.promptOpen = false; event.accepted = true; return; }
                 if (root.pathEditOpen) { root.pathEditOpen = false; event.accepted = true; return; }
                 if (root.customizeOpen) { root.customizeOpen = false; event.accepted = true; return; }
@@ -1002,18 +1271,35 @@ PanelWindow {
                 return;
             }
 
-            if (root.lightboxPath.length > 0 || root.promptOpen || root.pathEditOpen || filterInput.activeFocus)
+            if (root.lightboxPath.length > 0 || root.batchRenameOpen || root.propsModalOpen || root.promptOpen || root.pathEditOpen || filterInput.activeFocus)
                 return;
 
             const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
             const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
             const alt = (event.modifiers & Qt.AltModifier) !== 0;
 
-            if (ctrl && event.key === Qt.Key_Z) {
+            if (ctrl && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)) {
+                if (root.tabs.length > 1) {
+                    const step = (event.key === Qt.Key_Backtab || shift) ? -1 : 1;
+                    root.activeTabIndex = (root.activeTabIndex + step + root.tabs.length) % root.tabs.length;
+                    root.loadActiveTab(false);
+                }
+                event.accepted = true;
+            } else if (ctrl && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+                const targetTab = event.key - Qt.Key_1;
+                if (targetTab < root.tabs.length) {
+                    root.activeTabIndex = targetTab;
+                    root.loadActiveTab(false);
+                }
+                event.accepted = true;
+            } else if (ctrl && event.key === Qt.Key_Z) {
                 root.undoLast();
                 event.accepted = true;
             } else if (ctrl && event.key === Qt.Key_D) {
                 root.duplicateSelected();
+                event.accepted = true;
+            } else if (ctrl && event.key === Qt.Key_B) {
+                root.toggleBookmarkActiveDir();
                 event.accepted = true;
             } else if (ctrl && event.key === Qt.Key_L) {
                 const p = root.activePane();
@@ -1057,9 +1343,15 @@ PanelWindow {
                 root.openPrompt("mkdir", "New Folder Name", "New Folder", null);
                 event.accepted = true;
             } else if (event.key === Qt.Key_F2) {
-                const foc = root.focusedEntry();
-                if (foc && !root.activePane().isTrashView)
-                    root.openPrompt("rename", "Rename Item", String(foc.name || ""), foc);
+                const ap = root.activePane();
+                const sel = root.activeSelectionPaths();
+                if (ap && !ap.isTrashView && sel.length > 1) {
+                    root.openBatchRename(sel);
+                } else {
+                    const foc = root.focusedEntry();
+                    if (foc && ap && !ap.isTrashView)
+                        root.openPrompt("rename", "Rename Item", String(foc.name || ""), foc);
+                }
                 event.accepted = true;
             } else if (event.key === Qt.Key_F3) {
                 ShellState.setPref("fmDualPane", !ShellState.fmDualPane);
@@ -1067,6 +1359,9 @@ PanelWindow {
             } else if (event.key === Qt.Key_F5) {
                 if (ShellState.fmDualPane) root.transferToOtherPane(false);
                 else root.reloadBothActivePanes(true);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_F6) {
+                if (ShellState.fmDualPane) root.transferToOtherPane(true);
                 event.accepted = true;
             } else if (event.key === Qt.Key_Space) {
                 ShellState.setPref("fmPreviewVisible", !ShellState.fmPreviewVisible);
@@ -1121,6 +1416,9 @@ PanelWindow {
                 event.accepted = true;
             } else if (event.key === Qt.Key_PageDown) {
                 root.moveFocusBy(10, shift);
+                event.accepted = true;
+            } else if (alt && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                root.openPropertiesModal(root.focusedEntry());
                 event.accepted = true;
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 const foc = root.focusedEntry();
@@ -1276,6 +1574,7 @@ PanelWindow {
                                     color: tabChip.cur
                                         ? Theme.m3Primary
                                         : (tcMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                     Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150 } }
 
                                     RowLayout {
@@ -1302,6 +1601,7 @@ PanelWindow {
                                             radius: Theme.r(8)
                                             color: xTabMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
                                             z: 2
+                                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                             Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: xTabMouse.containsMouse ? Theme.m3OnErrorContainer : (tabChip.cur ? Theme.m3OnPrimary : Theme.m3InkDim) }
                                             MouseArea {
                                                 id: xTabMouse
@@ -1317,8 +1617,14 @@ PanelWindow {
                                         id: tcMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
+                                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
+                                        onClicked: mouse => {
+                                            if (mouse.button === Qt.MiddleButton) {
+                                                if (root.tabs.length > 1)
+                                                    root.closeTab(tabChip.index);
+                                                return;
+                                            }
                                             root.activeTabIndex = tabChip.index;
                                             root.loadActiveTab(false);
                                         }
@@ -1331,6 +1637,9 @@ PanelWindow {
                                 implicitHeight: 28
                                 radius: Theme.r(14)
                                 color: newTabMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                                scale: newTabMouse.pressed ? 0.94 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                 Text { anchors.centerIn: parent; text: "󰐕"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: Theme.m3Ink }
                                 MouseArea {
                                     id: newTabMouse
@@ -1572,6 +1881,9 @@ PanelWindow {
                                                 implicitWidth: cbRow.implicitWidth + 10
                                                 radius: Theme.r(5)
                                                 color: cbMouse.containsMouse ? Theme.hoverBg : "transparent"
+                                                scale: cbMouse.pressed ? 0.96 : 1.0
+                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                                 RowLayout {
                                                     id: cbRow
@@ -1611,6 +1923,9 @@ PanelWindow {
                             Rectangle {
                                 implicitWidth: 22; implicitHeight: 22; radius: Theme.r(5)
                                 color: edPathMouse.containsMouse ? Theme.hoverBg : "transparent"
+                                scale: edPathMouse.pressed ? 0.94 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                 Text { anchors.centerIn: parent; text: "󰑕"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.fgSurfaceVariant }
                                 MouseArea {
                                     id: edPathMouse
@@ -1705,9 +2020,12 @@ PanelWindow {
                                 implicitWidth: recLbl.implicitWidth + 8
                                 radius: Theme.r(5)
                                 readonly property bool recOn: root.activePane() ? !!root.activePane().recursiveSearch : false
-                                color: recOn ? fstyle.accent : Theme.subCardBg
+                                color: recOn ? fstyle.accent : (recMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                                 border.width: recOn ? Theme.activeControlBorderWidth : 0
                                 border.color: fstyle.accent
+                                scale: recMouse.pressed ? 0.94 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     id: recLbl
@@ -1719,7 +2037,9 @@ PanelWindow {
                                     color: parent.recOn ? fstyle.onAccent : Theme.fgSurfaceVariant
                                 }
                                 MouseArea {
+                                    id: recMouse
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         const t = root.currentTab();
@@ -1997,6 +2317,9 @@ PanelWindow {
                                     Rectangle {
                                         implicitWidth: 18; implicitHeight: 18; radius: Theme.r(5)
                                         color: pinBmMouse.containsMouse ? Theme.hoverBg : "transparent"
+                                        scale: pinBmMouse.pressed ? 0.92 : 1.0
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                         Text { anchors.centerIn: parent; text: "󰐕"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: fstyle.accent }
                                         MouseArea {
                                             id: pinBmMouse
@@ -2019,21 +2342,32 @@ PanelWindow {
                                     delegate: Rectangle {
                                         id: sbBm
                                         required property var modelData
+                                        required property int index
                                         readonly property bool iconMode: ShellState.fmSidebarStyle === "icons"
                                         readonly property var ap: root.activePane()
                                         readonly property bool cur: ap && !ap.isTrashView && ap.path === String(sbBm.modelData.path || "")
+                                        readonly property int totalCount: (root.placesData.bookmarks || []).length
 
                                         Layout.fillWidth: true
                                         implicitHeight: 26
                                         radius: Theme.r(7)
-                                        color: cur ? Theme.withAlpha(fstyle.accent, 0.22) : (bmRowMouse.containsMouse ? Theme.hoverBg : "transparent")
+                                        color: cur ? Theme.withAlpha(fstyle.accent, 0.22) : (bmRowHover.hovered ? Theme.hoverBg : "transparent")
                                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                        HoverHandler { id: bmRowHover }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            acceptedButtons: Qt.LeftButton
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.navigateTo(String(sbBm.modelData.path || "~"), -1)
+                                        }
 
                                         RowLayout {
                                             anchors.fill: parent
                                             anchors.leftMargin: sbBm.iconMode ? 0 : 8
-                                            anchors.rightMargin: sbBm.iconMode ? 0 : 6
-                                            spacing: 6
+                                            anchors.rightMargin: sbBm.iconMode ? 0 : 4
+                                            spacing: 4
                                             Text {
                                                 Layout.fillWidth: sbBm.iconMode
                                                 horizontalAlignment: sbBm.iconMode ? Text.AlignHCenter : Text.AlignLeft
@@ -2052,10 +2386,55 @@ PanelWindow {
                                                 elide: Text.ElideRight
                                             }
                                             Rectangle {
-                                                visible: !sbBm.iconMode && bmRowMouse.containsMouse
+                                                visible: !sbBm.iconMode && bmRowHover.hovered && sbBm.index > 0
+                                                implicitWidth: 16; implicitHeight: 16; radius: Theme.r(4)
+                                                color: upBmMouse.containsMouse ? Theme.hoverBg : "transparent"
+                                                scale: upBmMouse.pressed ? 0.90 : 1.0
+                                                z: 2
+                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                                Text { anchors.centerIn: parent; text: "󰅃"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.fgSurfaceVariant }
+                                                MouseArea {
+                                                    id: upBmMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        backend.bookmarkReorder(String(sbBm.modelData.path || ""), -1, (ok, data) => {
+                                                            if (ok && data) root.placesData = data;
+                                                        });
+                                                    }
+                                                }
+                                            }
+                                            Rectangle {
+                                                visible: !sbBm.iconMode && bmRowHover.hovered && sbBm.index + 1 < sbBm.totalCount
+                                                implicitWidth: 16; implicitHeight: 16; radius: Theme.r(4)
+                                                color: dnBmMouse.containsMouse ? Theme.hoverBg : "transparent"
+                                                scale: dnBmMouse.pressed ? 0.90 : 1.0
+                                                z: 2
+                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                                Text { anchors.centerIn: parent; text: "󰅀"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.fgSurfaceVariant }
+                                                MouseArea {
+                                                    id: dnBmMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        backend.bookmarkReorder(String(sbBm.modelData.path || ""), 1, (ok, data) => {
+                                                            if (ok && data) root.placesData = data;
+                                                        });
+                                                    }
+                                                }
+                                            }
+                                            Rectangle {
+                                                visible: !sbBm.iconMode && bmRowHover.hovered
                                                 implicitWidth: 16; implicitHeight: 16; radius: Theme.r(4)
                                                 color: rmBmMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.24) : "transparent"
+                                                scale: rmBmMouse.pressed ? 0.90 : 1.0
                                                 z: 2
+                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                                 Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.error }
                                                 MouseArea {
                                                     id: rmBmMouse
@@ -2069,13 +2448,6 @@ PanelWindow {
                                                     }
                                                 }
                                             }
-                                        }
-                                        MouseArea {
-                                            id: bmRowMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.navigateTo(String(sbBm.modelData.path || "~"), -1)
                                         }
                                     }
                                 }
@@ -2201,6 +2573,7 @@ PanelWindow {
                                 parentDir: String(parent.p0.parent || "")
                                 focusedIndex: Number(parent.p0.focusedIndex)
                                 selectedPaths: parent.p0.selectedPaths || []
+                                gitEntries: (parent.p0.gitStatus && parent.p0.gitStatus.inRepo) ? (parent.p0.gitStatus.entries || ({})) : ({})
                                 loading: !!parent.p0.loading || !!parent.p0.searching
                                 emptyMessage: parent.p0.isTrashView ? "Trash is empty" : "Folder is empty"
 
@@ -2255,6 +2628,7 @@ PanelWindow {
                                 parentDir: String(parent.p1.parent || "")
                                 focusedIndex: Number(parent.p1.focusedIndex)
                                 selectedPaths: parent.p1.selectedPaths || []
+                                gitEntries: (parent.p1.gitStatus && parent.p1.gitStatus.inRepo) ? (parent.p1.gitStatus.entries || ({})) : ({})
                                 loading: !!parent.p1.loading || !!parent.p1.searching
                                 emptyMessage: parent.p1.isTrashView ? "Trash is empty" : "Folder is empty"
 
@@ -2270,6 +2644,13 @@ PanelWindow {
                                 onSelectionToggled: (path, ctrl, shift) => root.handleSelection(root.activeTabIndex, 1, path, ctrl, shift)
                                 onNavigatePathRequested: p => root.navigateTo(p, 1)
                                 onSortRequested: field => root.toggleSort(field)
+                                onTrashRestoreRequested: tn => {
+                                    backend.trashRestore(tn, (ok, d, err) => {
+                                        if (ok) { root.reloadBothActivePanes(false); root.showToast("Restored item", false); }
+                                        else root.showToast(err || "Restore failed", true);
+                                    });
+                                }
+                                onTrashEmptyRequested: root.openPrompt("empty_trash", "Empty Trash permanently?", "", null)
                                 onContextMenuRequested: (entry, gx, gy) => {
                                     root.contextEntry = entry;
                                     root.contextX = Math.max(16, Math.min(keyScope.width - 210, gx));
@@ -2316,6 +2697,9 @@ PanelWindow {
                                 Rectangle {
                                     implicitHeight: 22; implicitWidth: cpOtherLbl.implicitWidth + 12; radius: Theme.r(6)
                                     color: cpOtherMouse.containsMouse ? fstyle.accent : Theme.withAlpha(fstyle.accent, 0.20)
+                                    scale: cpOtherMouse.pressed ? 0.94 : 1.0
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                                     Text { id: cpOtherLbl; anchors.centerIn: parent; text: "F5 Copy to Other Pane"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: cpOtherMouse.containsMouse ? fstyle.onAccent : fstyle.accent }
                                     MouseArea { id: cpOtherMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.transferToOtherPane(false) }
                                 }
@@ -2324,7 +2708,10 @@ PanelWindow {
                                     implicitHeight: 22; implicitWidth: mvOtherLbl.implicitWidth + 12; radius: Theme.r(6)
                                     color: mvOtherMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
                                     border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
-                                    Text { id: mvOtherLbl; anchors.centerIn: parent; text: "Move to Other Pane"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.fgSurface }
+                                    scale: mvOtherMouse.pressed ? 0.94 : 1.0
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                    Text { id: mvOtherLbl; anchors.centerIn: parent; text: "F6 Move to Other Pane"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.fgSurface }
                                     MouseArea { id: mvOtherMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.transferToOtherPane(true) }
                                 }
                             }
@@ -2425,6 +2812,7 @@ PanelWindow {
 
                 // ==================== 4. FOOTER STATUS, CLIPBOARD & PROGRESS BAR ====================
                 Rectangle {
+                    id: footerBar
                     Layout.fillWidth: true
                     implicitHeight: 34
                     radius: Theme.r(17)
@@ -2433,6 +2821,7 @@ PanelWindow {
                     border.color: Theme.m3Line
 
                     readonly property var ap: root.activePane()
+                    readonly property var gs: (ap && !ap.isTrashView && ap.gitStatus && ap.gitStatus.inRepo) ? ap.gitStatus : null
 
                     RowLayout {
                         anchors.fill: parent
@@ -2442,9 +2831,9 @@ PanelWindow {
 
                         Text {
                             text: {
-                                if (!parent.parent.ap) return "";
-                                const sel = parent.parent.ap.selectedPaths ? parent.parent.ap.selectedPaths.length : 0;
-                                const base = parent.parent.ap.dirCount + " folders, " + parent.parent.ap.fileCount + " files (" + parent.parent.ap.totalHumanSize + ")";
+                                if (!footerBar.ap) return "";
+                                const sel = footerBar.ap.selectedPaths ? footerBar.ap.selectedPaths.length : 0;
+                                const base = footerBar.ap.dirCount + " folders, " + footerBar.ap.fileCount + " files (" + footerBar.ap.totalHumanSize + ")";
                                 return sel > 1 ? (sel + " selected  ·  " + base) : base;
                             }
                             font.family: Theme.fontFamily
@@ -2452,15 +2841,71 @@ PanelWindow {
                             color: Theme.fgSurfaceVariant
                         }
 
+                        // Async Git Branch Status Pill
+                        Rectangle {
+                            visible: !!footerBar.gs
+                            implicitHeight: 20
+                            implicitWidth: gitFootRow.implicitWidth + 12
+                            radius: Theme.r(10)
+                            color: Theme.subCardBg
+                            border.width: 1
+                            border.color: (footerBar.gs && Number(footerBar.gs.dirtyCount || 0) > 0) ? Theme.withAlpha(Theme.warning, 0.50) : Theme.m3Line
+
+                            RowLayout {
+                                id: gitFootRow
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Text {
+                                    text: "󰊢"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: Theme.fs(10)
+                                    color: fstyle.accent
+                                }
+
+                                Text {
+                                    text: footerBar.gs ? String(footerBar.gs.branch || "HEAD") : ""
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(9)
+                                    font.weight: Font.Bold
+                                    color: Theme.fgSurface
+                                }
+
+                                Text {
+                                    visible: !!footerBar.gs && (Number(footerBar.gs.ahead || 0) > 0 || Number(footerBar.gs.behind || 0) > 0)
+                                    text: {
+                                        if (!footerBar.gs) return "";
+                                        const parts = [];
+                                        if (Number(footerBar.gs.ahead || 0) > 0) parts.push("↑" + footerBar.gs.ahead);
+                                        if (Number(footerBar.gs.behind || 0) > 0) parts.push("↓" + footerBar.gs.behind);
+                                        return parts.join(" ");
+                                    }
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(9)
+                                    color: Theme.info
+                                }
+
+                                Text {
+                                    visible: !!footerBar.gs && Number(footerBar.gs.dirtyCount || 0) > 0
+                                    text: "•" + (footerBar.gs ? Number(footerBar.gs.dirtyCount || 0) : 0)
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(9)
+                                    font.weight: Font.Bold
+                                    color: Theme.warning
+                                }
+                            }
+                        }
+
                         // Clipboard indicator + Paste button
                         Rectangle {
-                            visible: root.clipboardPaths.length > 0 && parent.parent.ap && !parent.parent.ap.isTrashView
+                            visible: root.clipboardPaths.length > 0 && footerBar.ap && !footerBar.ap.isTrashView
                             implicitHeight: 20
                             implicitWidth: clipRow.implicitWidth + 12
                             radius: Theme.r(6)
-                            color: Theme.tileActiveBg
+                            color: clipBarMouse.containsMouse ? Theme.hoverBg : Theme.tileActiveBg
                             border.width: Theme.activeControlBorderWidth
                             border.color: fstyle.accent
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 id: clipRow
@@ -2475,7 +2920,9 @@ PanelWindow {
                                 }
                             }
                             MouseArea {
+                                id: clipBarMouse
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.pasteIntoActive()
                             }
@@ -2591,6 +3038,7 @@ PanelWindow {
                         const e = ctxMenu.ce;
                         const ap = root.activePane();
                         const inTrash = ap && ap.isTrashView;
+                        const selLen = root.activeSelectionPaths().length;
                         const items = [];
                         if (e && !inTrash) {
                             items.push({ act: "open", label: e.isDir ? "Open Folder" : "Open File", icon: "󰏌" });
@@ -2603,7 +3051,9 @@ PanelWindow {
                             items.push({ act: "duplicate", label: "Duplicate (Ctrl+D)", icon: "󰆏" });
                             items.push({ act: "cut", label: "Cut (Ctrl+X)", icon: "󰆐" });
                             items.push({ act: "rename", label: "Rename (F2)", icon: "󰑕" });
+                            if (selLen > 1) items.push({ act: "batch_rename", label: "Batch Rename (" + selLen + ")...", icon: "󰑕" });
                             items.push({ act: "compress", label: "Compress...", icon: "󰗄" });
+                            items.push({ act: "properties", label: "Properties (Alt+Enter)", icon: "󰋼" });
                             items.push({ act: "copypath", label: "Copy Path", icon: "󰌷" });
                             items.push({ act: "trash", label: "Move to Trash", icon: "󰩹" });
                         } else if (!inTrash) {
@@ -2612,6 +3062,7 @@ PanelWindow {
                             if (root.clipboardPaths.length > 0)
                                 items.push({ act: "paste", label: "Paste Here", icon: "󰆒" });
                             items.push({ act: "term_here", label: "Open Terminal Here", icon: "󰆍" });
+                            items.push({ act: "properties", label: "Folder Properties (Alt+Enter)", icon: "󰋼" });
                         }
                         return items;
                     }
@@ -2665,7 +3116,9 @@ PanelWindow {
                                 else if (act === "duplicate") root.duplicateSelected();
                                 else if (act === "cut") root.copySelected(true);
                                 else if (act === "rename") root.openPrompt("rename", "Rename Item", String(e.name || ""), e);
+                                else if (act === "batch_rename") root.openBatchRename(root.activeSelectionPaths());
                                 else if (act === "compress") root.openPrompt("compress", "Compress Archive", String(e.name || "archive"), root.activeSelectionPaths());
+                                else if (act === "properties") root.openPropertiesModal(e);
                                 else if (act === "copypath") { backend.copyText(String(e.path), null); root.showToast("Path copied", false); }
                                 else if (act === "trash") root.trashSelected();
                                 else if (act === "mkdir") root.openPrompt("mkdir", "New Folder Name", "New Folder", null);
@@ -2693,7 +3146,7 @@ PanelWindow {
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 360
+                width: 400
                 height: prCol.implicitHeight + 28
                 radius: Theme.r(14)
                 color: Theme.isSimple ? Theme.surface : Theme.notchBg
@@ -2760,8 +3213,10 @@ PanelWindow {
 
                         Repeater {
                             model: [
-                                { id: "tar.gz", label: ".tar.gz" },
-                                { id: "zip",    label: ".zip" }
+                                { id: "tar.gz",  label: ".tar.gz" },
+                                { id: "tar.xz",  label: ".tar.xz" },
+                                { id: "tar.zst", label: ".tar.zst" },
+                                { id: "zip",     label: ".zip" }
                             ]
 
                             delegate: Rectangle {
@@ -2824,6 +3279,723 @@ PanelWindow {
                             Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: parent.danger ? "Confirm" : "Apply"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: parent.danger ? Theme.fgError : fstyle.onAccent }
                             MouseArea { id: prApplyMouse; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.submitPrompt() }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Batch Rename Modal (F2 on multi-selection)
+        Rectangle {
+            id: batchRenameOverlay
+            opacity: root.batchRenameOpen ? 1.0 : 0.0
+            visible: opacity > 0.01
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.50)
+            z: 32
+
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.batchRenameOpen ? Easing.OutCubic : Easing.InCubic } }
+
+            MouseArea { anchors.fill: parent; onClicked: root.batchRenameOpen = false }
+
+            Rectangle {
+                id: batchCard
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 560)
+                height: Math.min(parent.height - 48, 520)
+                radius: Theme.r(18)
+                color: Theme.isSimple ? Theme.surface : Theme.notchBg
+                border.width: 1
+                border.color: fstyle.accent
+                scale: root.batchRenameOpen ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+
+                readonly property var plan: root.batchRenameOpen
+                    ? root.computeBatchRenamePlan()
+                    : ({ rows: [], changedCount: 0, invalidCount: 0, errorMsg: "" })
+
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: root.batchRenameOpen ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
+
+                MouseArea { anchors.fill: parent }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            text: "󰑕"
+                            font.family: Theme.iconFont
+                            font.pixelSize: Theme.fs(15)
+                            color: fstyle.accent
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Batch Rename (" + (root.batchRenameItems ? root.batchRenameItems.length : 0) + " items)"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(13)
+                            font.weight: Font.Bold
+                            color: Theme.fgSurface
+                        }
+                        Rectangle {
+                            implicitWidth: 26; implicitHeight: 26; radius: Theme.r(13)
+                            color: brClsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.subCardBg
+                            scale: brClsMouse.pressed ? 0.92 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: brClsMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.fgSurfaceVariant }
+                            MouseArea { id: brClsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchRenameOpen = false }
+                        }
+                    }
+
+                    // Find & Replace
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+                            radius: Theme.r(8)
+                            color: Theme.subCardBg
+                            border.width: brFindInput.activeFocus ? 1 : Theme.subBorderWidth
+                            border.color: brFindInput.activeFocus ? fstyle.accent : Theme.cardBorder
+
+                            TextField {
+                                id: brFindInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                text: root.batchFind
+                                placeholderText: "Find literal text..."
+                                placeholderTextColor: Theme.fgSurfaceVariant
+                                color: Theme.fgSurface
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                background: null
+                                padding: 0
+                                onTextEdited: root.batchFind = text
+                                onAccepted: root.applyBatchRename()
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+                            radius: Theme.r(8)
+                            color: Theme.subCardBg
+                            border.width: brRepInput.activeFocus ? 1 : Theme.subBorderWidth
+                            border.color: brRepInput.activeFocus ? fstyle.accent : Theme.cardBorder
+
+                            TextField {
+                                id: brRepInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                text: root.batchReplace
+                                placeholderText: "Replace (supports {n:02})..."
+                                placeholderTextColor: Theme.fgSurfaceVariant
+                                color: Theme.fgSurface
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                background: null
+                                padding: 0
+                                onTextEdited: root.batchReplace = text
+                                onAccepted: root.applyBatchRename()
+                            }
+                        }
+                    }
+
+                    // Prefix, Suffix & Start Number
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+                            radius: Theme.r(8)
+                            color: Theme.subCardBg
+                            border.width: brPrefInput.activeFocus ? 1 : Theme.subBorderWidth
+                            border.color: brPrefInput.activeFocus ? fstyle.accent : Theme.cardBorder
+
+                            TextField {
+                                id: brPrefInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                text: root.batchPrefix
+                                placeholderText: "Prefix ({n:02})..."
+                                placeholderTextColor: Theme.fgSurfaceVariant
+                                color: Theme.fgSurface
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                background: null
+                                padding: 0
+                                onTextEdited: root.batchPrefix = text
+                                onAccepted: root.applyBatchRename()
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+                            radius: Theme.r(8)
+                            color: Theme.subCardBg
+                            border.width: brSuffInput.activeFocus ? 1 : Theme.subBorderWidth
+                            border.color: brSuffInput.activeFocus ? fstyle.accent : Theme.cardBorder
+
+                            TextField {
+                                id: brSuffInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                text: root.batchSuffix
+                                placeholderText: "Suffix before .ext ({n:02})..."
+                                placeholderTextColor: Theme.fgSurfaceVariant
+                                color: Theme.fgSurface
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                background: null
+                                padding: 0
+                                onTextEdited: root.batchSuffix = text
+                                onAccepted: root.applyBatchRename()
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 4
+                            Text { text: "Start #"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                            Rectangle {
+                                implicitWidth: 24; implicitHeight: 26; radius: Theme.r(6)
+                                color: brNumDec.containsMouse ? Theme.hoverBg : Theme.subCardBg
+                                scale: brNumDec.pressed ? 0.92 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                                Text { anchors.centerIn: parent; text: "-"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.fgSurface }
+                                MouseArea { id: brNumDec; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchStartNum = Math.max(0, root.batchStartNum - 1) }
+                            }
+                            Rectangle {
+                                implicitWidth: 34; implicitHeight: 26; radius: Theme.r(6)
+                                color: Theme.subCardBg
+                                border.width: 1; border.color: Theme.cardBorder
+                                Text { anchors.centerIn: parent; text: String(root.batchStartNum); font.family: Theme.monoFont; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: fstyle.accent }
+                            }
+                            Rectangle {
+                                implicitWidth: 24; implicitHeight: 26; radius: Theme.r(6)
+                                color: brNumInc.containsMouse ? Theme.hoverBg : Theme.subCardBg
+                                scale: brNumInc.pressed ? 0.92 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                                Text { anchors.centerIn: parent; text: "+"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.fgSurface }
+                                MouseArea { id: brNumInc; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchStartNum = root.batchStartNum + 1 }
+                            }
+                        }
+                    }
+
+                    // Case Transform Row
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text { text: "Case"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.fgSurfaceVariant }
+
+                        Repeater {
+                            model: [
+                                { id: "none",  label: "Unchanged" },
+                                { id: "lower", label: "lowercase" },
+                                { id: "upper", label: "UPPERCASE" },
+                                { id: "title", label: "Title Case" }
+                            ]
+                            delegate: Rectangle {
+                                id: caseChip
+                                required property var modelData
+                                readonly property bool sel: root.batchCaseMode === caseChip.modelData.id
+                                Layout.fillWidth: true
+                                implicitHeight: 26
+                                radius: Theme.r(caseChip.sel ? 8 : 13)
+                                color: caseChip.sel ? fstyle.accent : (caseMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
+                                border.width: caseChip.sel ? Theme.activeControlBorderWidth : 0
+                                border.color: fstyle.accent
+                                scale: caseMouse.pressed ? 0.95 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: caseChip.modelData.label
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: caseChip.sel ? Font.Bold : Font.Medium
+                                    color: caseChip.sel ? Theme.contrastInk(fstyle.accent) : Theme.fgSurface
+                                }
+                                MouseArea {
+                                    id: caseMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.batchCaseMode = caseChip.modelData.id
+                                }
+                            }
+                        }
+                    }
+
+                    // Live Diff Preview List
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Theme.r(10)
+                        color: Theme.surfaceContainerLowest
+                        border.width: 1
+                        border.color: Theme.m3Line
+                        clip: true
+
+                        ListView {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 4
+                            clip: true
+                            model: batchCard.plan.rows
+
+                            delegate: RowLayout {
+                                id: brPreviewRow
+                                required property var modelData
+                                width: ListView.view.width
+                                height: 22
+                                spacing: 8
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    text: String(brPreviewRow.modelData.oldName || "")
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(9)
+                                    color: Theme.fgSurfaceVariant
+                                    elide: Text.ElideMiddle
+                                }
+                                Text {
+                                    text: "→"
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(10)
+                                    color: brPreviewRow.modelData.err.length > 0 ? Theme.error : (brPreviewRow.modelData.changed ? fstyle.accent : Theme.outline)
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    text: String(brPreviewRow.modelData.newName || "")
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(9)
+                                    font.weight: brPreviewRow.modelData.changed ? Font.Bold : Font.Normal
+                                    color: brPreviewRow.modelData.err.length > 0 ? Theme.error : (brPreviewRow.modelData.changed ? fstyle.accent : Theme.fgSurfaceVariant)
+                                    elide: Text.ElideMiddle
+                                }
+                                Text {
+                                    visible: brPreviewRow.modelData.err.length > 0
+                                    text: String(brPreviewRow.modelData.err || "")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(8)
+                                    font.weight: Font.Bold
+                                    color: Theme.error
+                                }
+                            }
+                        }
+                    }
+
+                    // Footer Status & Actions
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: batchCard.plan.invalidCount > 0
+                                ? String(batchCard.plan.errorMsg || "Invalid target filename")
+                                : (batchCard.plan.changedCount + " change(s) · Atomic Undo (Ctrl+Z)")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            color: batchCard.plan.invalidCount > 0 ? Theme.error : Theme.fgSurfaceVariant
+                            elide: Text.ElideRight
+                        }
+
+                        Rectangle {
+                            implicitHeight: 30; implicitWidth: 78; radius: Theme.r(8)
+                            color: brCanMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
+                            border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
+                            scale: brCanMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Text { anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
+                            MouseArea { id: brCanMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchRenameOpen = false }
+                        }
+
+                        Rectangle {
+                            readonly property bool canApply: batchCard.plan.invalidCount === 0 && batchCard.plan.changedCount > 0
+                            implicitHeight: 30; implicitWidth: 108; radius: Theme.r(8)
+                            color: canApply ? (brAppMouse.containsMouse ? Qt.lighter(fstyle.accent, 1.08) : fstyle.accent) : Theme.subCardBg
+                            opacity: canApply ? 1.0 : 0.45
+                            scale: brAppMouse.pressed && canApply ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Text { anchors.centerIn: parent; text: "Apply Rename"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: parent.canApply ? fstyle.onAccent : Theme.fgSurfaceVariant }
+                            MouseArea { id: brAppMouse; anchors.fill: parent; enabled: parent.canApply; hoverEnabled: true; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: root.applyBatchRename() }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Properties & Interactive Chmod 3x3 Matrix Modal (Alt+Return)
+        Rectangle {
+            id: propsOverlay
+            opacity: root.propsModalOpen ? 1.0 : 0.0
+            visible: opacity > 0.01
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.50)
+            z: 34
+
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.propsModalOpen ? Easing.OutCubic : Easing.InCubic } }
+
+            MouseArea { anchors.fill: parent; onClicked: root.propsModalOpen = false }
+
+            Rectangle {
+                id: propsCard
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 430)
+                height: Math.min(parent.height - 48, propsCol.implicitHeight + 28)
+                radius: Theme.r(18)
+                color: Theme.isSimple ? Theme.surface : Theme.notchBg
+                border.width: 1
+                border.color: fstyle.accent
+                scale: root.propsModalOpen ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: root.propsModalOpen ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
+
+                MouseArea { anchors.fill: parent }
+
+                readonly property var pd: root.propsData || ({})
+
+                ColumnLayout {
+                    id: propsCol
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            text: fstyle.categoryIcon(String(propsCard.pd.category || "file"), String(propsCard.pd.ext || ""), !!propsCard.pd.isDir)
+                            font.family: Theme.iconFont
+                            font.pixelSize: Theme.fs(18)
+                            color: fstyle.accent
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                Layout.fillWidth: true
+                                text: String(propsCard.pd.name || root.baseName(String(propsCard.pd.path || "")))
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(13)
+                                font.weight: Font.Bold
+                                color: Theme.fgSurface
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: String(propsCard.pd.path || "")
+                                font.family: Theme.monoFont
+                                font.pixelSize: Theme.fs(9)
+                                color: Theme.fgSurfaceVariant
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                        Rectangle {
+                            implicitWidth: 26; implicitHeight: 26; radius: Theme.r(13)
+                            color: prpClsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.subCardBg
+                            scale: prpClsMouse.pressed ? 0.92 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: prpClsMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.fgSurfaceVariant }
+                            MouseArea { id: prpClsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.propsModalOpen = false }
+                        }
+                    }
+
+                    // Metadata Box
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: pmCol.implicitHeight + 14
+                        radius: Theme.r(10)
+                        color: Theme.subCardBg
+                        border.width: 1; border.color: Theme.cardBorder
+
+                        ColumnLayout {
+                            id: pmCol
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "Kind"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: propsCard.pd.isDir
+                                        ? "Folder"
+                                        : (String(propsCard.pd.category || "file").toUpperCase()
+                                            + (propsCard.pd.humanSize ? (" · " + String(propsCard.pd.humanSize)) : ""))
+                                    font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.fgSurface
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "Modified"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                                Item { Layout.fillWidth: true }
+                                Text { text: fstyle.formatMtime(propsCard.pd.mtime); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.fgSurface }
+                            }
+                            RowLayout {
+                                visible: !!propsCard.pd.isSymlink
+                                Layout.fillWidth: true
+                                Text { text: "Target"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                                Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideMiddle; text: String(propsCard.pd.target || ""); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.info }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "Current Mode"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                                Item { Layout.fillWidth: true }
+                                Text { text: String(propsCard.pd.perms || "") + " (" + String(propsCard.pd.modeOctal || root.propsOctalText) + ")"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: fstyle.accent }
+                            }
+                        }
+                    }
+
+                    // Interactive 3x3 Chmod Matrix
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: chmCol.implicitHeight + 16
+                        radius: Theme.r(10)
+                        color: Theme.subCardBg
+                        border.width: 1; border.color: Theme.cardBorder
+
+                        ColumnLayout {
+                            id: chmCol
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Text { Layout.preferredWidth: 70; text: "Permissions"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.fgSurface }
+                                Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "Read (4)"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                                Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "Write (2)"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                                Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "Exec (1)"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                            }
+
+                            Repeater {
+                                model: [
+                                    { label: "Owner", shift: 6 },
+                                    { label: "Group", shift: 3 },
+                                    { label: "Other", shift: 0 }
+                                ]
+                                delegate: RowLayout {
+                                    id: chmScopeRow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Text {
+                                        Layout.preferredWidth: 70
+                                        text: chmScopeRow.modelData.label
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fs(10)
+                                        font.weight: Font.DemiBold
+                                        color: Theme.fgSurface
+                                    }
+
+                                    Repeater {
+                                        model: [
+                                            { bit: 4, lbl: "R" },
+                                            { bit: 2, lbl: "W" },
+                                            { bit: 1, lbl: "X" }
+                                        ]
+                                        delegate: Rectangle {
+                                            id: chmBitBtn
+                                            required property var modelData
+                                            readonly property int mask: chmBitBtn.modelData.bit << chmScopeRow.modelData.shift
+                                            readonly property bool on: (root.propsBits & mask) !== 0
+                                            Layout.fillWidth: true
+                                            implicitHeight: 26
+                                            radius: Theme.r(chmBitBtn.on ? 8 : 13)
+                                            color: chmBitBtn.on ? fstyle.accent : (chmBitMouse.containsMouse ? Theme.controlFillHover : Theme.cardBg)
+                                            border.width: 1
+                                            border.color: chmBitBtn.on ? fstyle.accent : Theme.cardBorder
+                                            scale: chmBitMouse.pressed ? 0.94 : 1.0
+                                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: chmBitBtn.modelData.lbl
+                                                font.family: Theme.monoFont
+                                                font.pixelSize: Theme.fs(10)
+                                                font.weight: Font.Bold
+                                                color: chmBitBtn.on ? Theme.contrastInk(fstyle.accent) : Theme.fgSurfaceVariant
+                                            }
+                                            MouseArea {
+                                                id: chmBitMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.togglePropBit(chmBitBtn.mask)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Text { text: "Octal"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.fgSurfaceVariant }
+
+                                Rectangle {
+                                    Layout.preferredWidth: 74
+                                    implicitHeight: 26
+                                    radius: Theme.r(7)
+                                    color: Theme.cardBg
+                                    border.width: octInput.activeFocus ? 1.5 : 1
+                                    border.color: octInput.activeFocus ? fstyle.accent : Theme.cardBorder
+
+                                    TextField {
+                                        id: octInput
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        text: root.propsOctalText
+                                        color: Theme.fgSurface
+                                        font.family: Theme.monoFont
+                                        font.pixelSize: Theme.fs(10)
+                                        font.weight: Font.Bold
+                                        background: null
+                                        padding: 0
+                                        onTextEdited: root.setOctalFromInput(text)
+                                        onAccepted: root.applyPropertiesChmod()
+                                    }
+                                }
+
+                                Repeater {
+                                    model: ["0644", "0755", "0600", "0700"]
+                                    delegate: Rectangle {
+                                        id: octPreset
+                                        required property string modelData
+                                        readonly property bool sel: root.propsOctalText === octPreset.modelData
+                                        Layout.fillWidth: true
+                                        implicitHeight: 24
+                                        radius: Theme.r(6)
+                                        color: octPreset.sel ? Theme.withAlpha(fstyle.accent, 0.22) : (opPreMouse.containsMouse ? Theme.controlFillHover : Theme.cardBg)
+                                        border.width: 1
+                                        border.color: octPreset.sel ? fstyle.accent : Theme.cardBorder
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                        Text { anchors.centerIn: parent; text: octPreset.modelData; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: octPreset.sel ? Font.Bold : Font.Normal; color: octPreset.sel ? fstyle.accent : Theme.fgSurfaceVariant }
+                                        MouseArea { id: opPreMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.setOctalFromInput(octPreset.modelData) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Recursive Directory Option
+                    Rectangle {
+                        visible: !!(propsCard.pd.isDir && !propsCard.pd.isSymlink)
+                        Layout.fillWidth: true
+                        implicitHeight: 32
+                        radius: Theme.r(8)
+                        color: root.propsRecursive ? Theme.withAlpha(Theme.warning, 0.16) : Theme.subCardBg
+                        border.width: 1
+                        border.color: root.propsRecursive ? Theme.warning : Theme.cardBorder
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Rectangle {
+                                implicitWidth: 16; implicitHeight: 16; radius: Theme.r(4)
+                                color: root.propsRecursive ? Theme.warning : "transparent"
+                                border.width: 1; border.color: root.propsRecursive ? Theme.warning : Theme.outline
+                                Text { anchors.centerIn: parent; visible: root.propsRecursive; text: "✓"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.contrastInk(Theme.warning) }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Apply permissions recursively to subfolders & files"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                font.weight: root.propsRecursive ? Font.Bold : Font.Normal
+                                color: root.propsRecursive ? Theme.warning : Theme.fgSurface
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.propsRecursive = !root.propsRecursive
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            implicitHeight: 28; implicitWidth: 88; radius: Theme.r(8)
+                            color: prpCpMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
+                            border.width: 1; border.color: Theme.cardBorder
+                            scale: prpCpMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Text { anchors.centerIn: parent; text: "Copy Path"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
+                            MouseArea {
+                                id: prpCpMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.propsData && root.propsData.path) {
+                                        backend.copyText(String(root.propsData.path), null);
+                                        root.showToast("Path copied", false);
+                                    }
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Rectangle {
+                            implicitHeight: 28; implicitWidth: 74; radius: Theme.r(8)
+                            color: prpCanMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
+                            border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
+                            scale: prpCanMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Text { anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
+                            MouseArea { id: prpCanMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.propsModalOpen = false }
+                        }
+
+                        Rectangle {
+                            implicitHeight: 28; implicitWidth: 96; radius: Theme.r(8)
+                            color: prpAppMouse.containsMouse ? Qt.lighter(fstyle.accent, 1.08) : fstyle.accent
+                            scale: prpAppMouse.pressed ? 0.95 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Text { anchors.centerIn: parent; text: "Apply Chmod"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: fstyle.onAccent }
+                            MouseArea { id: prpAppMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.applyPropertiesChmod() }
                         }
                     }
                 }

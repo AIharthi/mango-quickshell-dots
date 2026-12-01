@@ -146,7 +146,15 @@ PanelWindow {
             enabled: !Theme.reducedMotion
             NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
         }
+        Behavior on radius {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+        }
         Behavior on color {
+            enabled: !Theme.reducedMotion
+            ColorAnimation { duration: 140 }
+        }
+        Behavior on border.color {
             enabled: !Theme.reducedMotion
             ColorAnimation { duration: 140 }
         }
@@ -163,6 +171,47 @@ PanelWindow {
             color: actCard.tintCol
         }
 
+        // Shrinking 4s confirmation countdown bar on pending destructive cards
+        Rectangle {
+            id: confirmTrack
+            visible: actCard.isPending
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 7
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(24, actCard.width - 36)
+            height: 3
+            radius: 1.5
+            color: Theme.withAlpha(Theme.m3OnError, 0.28)
+            clip: true
+
+            Rectangle {
+                id: confirmFill
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                radius: 1.5
+                color: Theme.m3OnError
+                width: confirmTrack.width
+
+                onVisibleChanged: {
+                    confirmShrinkAnim.stop();
+                    if (visible) {
+                        confirmFill.width = confirmTrack.width;
+                        if (!Theme.reducedMotion)
+                            confirmShrinkAnim.start();
+                    }
+                }
+
+                NumberAnimation on width {
+                    id: confirmShrinkAnim
+                    running: false
+                    to: 0
+                    duration: 4000
+                    easing.type: Easing.Linear
+                }
+            }
+        }
+
         Rectangle {
             anchors.top: parent.top
             anchors.right: parent.right
@@ -172,6 +221,11 @@ PanelWindow {
             radius: Theme.r(6)
             color: actCard.isPending ? Theme.withAlpha(Theme.m3OnError, 0.16) : Theme.subCardBg
 
+            Behavior on color {
+                enabled: !Theme.reducedMotion
+                ColorAnimation { duration: 140 }
+            }
+
             Text {
                 anchors.centerIn: parent
                 text: actCard.actionData.hotkey
@@ -179,6 +233,11 @@ PanelWindow {
                 font.pixelSize: Theme.fs(9)
                 font.weight: Font.Bold
                 color: actCard.isPending ? Theme.m3OnError : Theme.fgSurfaceVariant
+
+                Behavior on color {
+                    enabled: !Theme.reducedMotion
+                    ColorAnimation { duration: 140 }
+                }
             }
         }
 
@@ -199,6 +258,11 @@ PanelWindow {
                     return Theme.withAlpha(actCard.tintCol, 0.18);
                 }
 
+                Behavior on color {
+                    enabled: !Theme.reducedMotion
+                    ColorAnimation { duration: 140 }
+                }
+
                 Text {
                     anchors.centerIn: parent
                     text: actCard.actionData.icon
@@ -210,6 +274,11 @@ PanelWindow {
                         if (actCard.isSel || actMouse.containsMouse)
                             return Theme.contrastInk(actCard.tintCol);
                         return actCard.tintCol;
+                    }
+
+                    Behavior on color {
+                        enabled: !Theme.reducedMotion
+                        ColorAnimation { duration: 140 }
                     }
                 }
             }
@@ -311,7 +380,11 @@ PanelWindow {
             }
             Behavior on scale {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    duration: root.shown ? 240 : 160
+                    easing.type: root.shown ? Theme.m3Springy : Easing.InCubic
+                    easing.overshoot: 1.15
+                }
             }
 
             MouseArea {

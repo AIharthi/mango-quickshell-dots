@@ -22,6 +22,14 @@ ColumnLayout {
     property string snippetsError: ""
     property bool composerOpen: false
     property bool _composerClipboardMode: false
+    property int editingSnippetId: 0
+    property string clipFilter: "all"        // "all" | "pinned" | "text" | "images"
+    property int expandedClipId: 0
+    property bool confirmClearClip: false
+    property string snippetTagFilter: ""
+    property string emojiCat: "all"          // "all" | "faces" | "hands" | "tech" | "objects" | "nerd"
+    property var contextAppEntry: null
+    property string hoveredEmojiName: ""
     property var calcHistory: []
 
     property var hiddenConfig: ({
@@ -79,12 +87,25 @@ ColumnLayout {
     function isQuickCalcOrConvert(s: string): bool {
         if (!s || s.length === 0 || s.length > 160)
             return false;
-        if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s))
+        if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s))
             return true;
         if (/^rgb\s*\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(s))
             return true;
-        if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*[a-zA-Z°]+\s+(?:to|in)\s+[a-zA-Z°]+$/i.test(s))
+        if (/^hsl\s*\([^)]+\)$/i.test(s))
             return true;
+        if (/^contrast\s+\S+\s+\S+$/i.test(s))
+            return true;
+        if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*[a-zA-Z°/2]+\s+(?:to|in)\s+[a-zA-Z°/2]+$/i.test(s))
+            return true;
+        if (/^\d+(?:\.\d+)?%\s+of\s+/i.test(s))
+            return true;
+        if (/^[\d.~+\-*/%^()_eE\s!&|<>]+%$/.test(s) && /[+\-]/.test(s))
+            return true;
+        if (/^[(\d\-~]/.test(s) && !/^[a-zA-Z]/.test(s) && /[+\-*/%^!&|<>()]|!\s*$|^0[xbo]/i.test(s)) {
+            const v = parseSafeMath(s);
+            if (typeof v === "number" && isFinite(v) && !isNaN(v))
+                return true;
+        }
         return false;
     }
 
@@ -94,6 +115,9 @@ ColumnLayout {
             : "apps";
         root.activeMode = valid;
         root.composerOpen = false;
+        root.editingSnippetId = 0;
+        root.contextAppEntry = null;
+        root.confirmClearClip = false;
         searchInput.text = "";
         root.query = "";
         root.selectedIndex = 0;
@@ -101,6 +125,7 @@ ColumnLayout {
             refreshClipboard();
         else if (valid === "snippets")
             refreshSnippets();
+        Qt.callLater(ensureActiveModeChipVisible);
         if (root.active)
             focusTimer.restart();
     }
@@ -163,15 +188,25 @@ ColumnLayout {
         clipProc.running = true;
     }
 
-    function runClipboardAction(action: string, itemId: int): void {
+    Timer {
+        id: clipClearResetTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.confirmClearClip = false
+    }
+
+    function runClipboardAction(action: string, itemId: int, keepOpen: bool): void {
         if (action === "copy") {
             Quickshell.execDetached([Quickshell.shellPath("scripts/manage-clipboard.sh"), "copy", String(itemId)]);
-            root.closeRequested();
+            if (!keepOpen)
+                root.closeRequested();
             return;
         }
         if (clipProc.running)
             return;
         if (action === "clear") {
+            root.confirmClearClip = false;
+            clipClearResetTimer.stop();
             clipProc.command = [Quickshell.shellPath("scripts/manage-clipboard.sh"), "clear"];
         } else {
             clipProc.command = [Quickshell.shellPath("scripts/manage-clipboard.sh"), action, String(itemId)];
@@ -209,10 +244,16 @@ ColumnLayout {
         snippetsProc.running = true;
     }
 
-    function runSnippetAction(action: string, itemId: int): void {
+    function runSnippetAction(action: string, itemId: int, keepOpen: bool): void {
         if (action === "copy") {
-            Quickshell.execDetached([Quickshell.shellPath("bin/aurora-backend"), "snippets", "copy", String(itemId)]);
-            root.closeRequested();
+            const cmd = keepOpen
+                ? [Quickshell.shellPath("bin/aurora-backend"), "snippets", "copy", String(itemId), "--raw"]
+                : [Quickshell.shellPath("bin/aurora-backend"), "snippets", "copy", String(itemId)];
+            Quickshell.execDetached(cmd);
+            if (!keepOpen)
+                root.closeRequested();
+            else
+                refreshSnippets();
             return;
         }
         if (snippetsProc.running)
@@ -239,7 +280,13 @@ ColumnLayout {
             return;
         root.snippetsLoading = true;
         root.snippetsError = "";
-        if (root._composerClipboardMode) {
+        if (root.editingSnippetId > 0) {
+            snippetsProc.command = [
+                "sh", "-c",
+                "printf '%s' \"$5\" | \"$1\" snippets update \"$2\" \"$3\" \"$4\" --stdin",
+                "_", Quickshell.shellPath("bin/aurora-backend"), String(root.editingSnippetId), title, tag, body
+            ];
+        } else if (root._composerClipboardMode) {
             snippetsProc.command = [
                 Quickshell.shellPath("bin/aurora-backend"),
                 "snippets", "add", title, tag, "--from-clipboard"
@@ -254,12 +301,20 @@ ColumnLayout {
         snippetsProc.running = true;
     }
 
-    function openSnippetComposer(fromClipboard: bool): void {
+    function openSnippetComposer(fromClipboard: bool, initialBody: string, editItem: var): void {
         root._composerClipboardMode = fromClipboard;
         root.snippetsError = "";
-        snipTitleInput.text = "";
-        snipTagInput.text = "shell";
-        snipBodyInput.text = "";
+        if (editItem && Number(editItem.id || 0) > 0) {
+            root.editingSnippetId = Number(editItem.id);
+            snipTitleInput.text = String(editItem.title || "");
+            snipTagInput.text = String(editItem.tag || "general");
+            snipBodyInput.text = String(editItem.body || "");
+        } else {
+            root.editingSnippetId = 0;
+            snipTitleInput.text = "";
+            snipTagInput.text = root.snippetTagFilter.length > 0 ? root.snippetTagFilter : "shell";
+            snipBodyInput.text = initialBody ? String(initialBody) : "";
+        }
         root.composerOpen = true;
         snipTitleInput.forceActiveFocus();
     }
@@ -279,8 +334,11 @@ ColumnLayout {
                     if (Array.isArray(parsed)) {
                         root.snippetsError = "";
                         root.snippetItems = parsed;
-                        if (root.composerOpen)
+                        if (root.composerOpen) {
                             root.composerOpen = false;
+                            root.editingSnippetId = 0;
+                            searchInput.forceActiveFocus();
+                        }
                     } else if (parsed && parsed.ok === false) {
                         root.snippetsError = String(parsed.error || "Snippet command failed");
                     }
@@ -430,17 +488,6 @@ ColumnLayout {
             return [];
         const picked = [];
         const usedIds = {};
-
-        const addEntry = entry => {
-            if (!entry || picked.length >= 6)
-                return;
-            const key = String(entry.id || entry.name || "").replace(/\.desktop$/i, "").toLowerCase().trim();
-            if (key.length === 0 || usedIds[key])
-                return;
-            usedIds[key] = true;
-            picked.push(entry);
-        };
-
         const seenQuickIds = {};
         const addQuickEntry = entry => {
             if (!entry || picked.length >= 6)
@@ -474,6 +521,10 @@ ColumnLayout {
             return null;
         };
 
+        const pinned = Array.isArray(ShellState.pinnedAppIds) ? ShellState.pinnedAppIds : [];
+        for (let pn = 0; pn < pinned.length && picked.length < 6; pn++)
+            addQuickEntry(findByToken(pinned[pn]));
+
         const recents = Array.isArray(ShellState.recentAppIds) ? ShellState.recentAppIds : [];
         for (let r = 0; r < recents.length && picked.length < 6; r++)
             addQuickEntry(findByToken(recents[r]));
@@ -498,11 +549,57 @@ ColumnLayout {
         return picked;
     }
 
-    readonly property string webSearchQuery: {
+    readonly property var directActionInfo: {
         if (root.effectiveMode !== "apps")
-            return "";
-        const m = /^\?\s+(.+)$/.exec(root.cleanQuery);
-        return m ? m[1].trim() : "";
+            return null;
+        const cq = root.cleanQuery;
+        if (cq.length === 0)
+            return null;
+        if (/^https?:\/\/\S+$/i.test(cq))
+            return { kind: "url", query: cq, title: "Open URL: " + cq, engine: "Default Browser", url: cq, icon: "󰖟" };
+        if (cq === "~" || /^~\//.test(cq) || /^\/\S*/.test(cq))
+            return { kind: "path", query: cq, title: "Open in Aurora Files: " + cq, engine: "Dynamic File Manager", url: cq, icon: "󰉋" };
+        const bangs = {
+            "!g":   { engine: "Google",      tmpl: "https://www.google.com/search?q=" },
+            "!gh":  { engine: "GitHub",      tmpl: "https://github.com/search?q=" },
+            "!yt":  { engine: "YouTube",     tmpl: "https://www.youtube.com/results?search_query=" },
+            "!aw":  { engine: "ArchWiki",    tmpl: "https://wiki.archlinux.org/index.php?search=" },
+            "!gw":  { engine: "Gentoo Wiki", tmpl: "https://wiki.gentoo.org/index.php?search=" },
+            "!rs":  { engine: "docs.rs",     tmpl: "https://docs.rs/releases/search?query=" },
+            "!mdn": { engine: "MDN Web Docs",tmpl: "https://developer.mozilla.org/en-US/search?q=" },
+            "!w":   { engine: "Wikipedia",   tmpl: "https://en.wikipedia.org/wiki/Special:Search?search=" }
+        };
+        const bm = /^(!\w+)\s+(.+)$/.exec(cq);
+        if (bm && bangs[bm[1].toLowerCase()]) {
+            const spec = bangs[bm[1].toLowerCase()];
+            const term = bm[2].trim();
+            return { kind: "web", query: term, title: "Search " + spec.engine + " for \"" + term + "\"", engine: spec.engine, url: spec.tmpl + encodeURIComponent(term), icon: "󰖟" };
+        }
+        const qm = /^\?\s+(.+)$/.exec(cq);
+        if (qm) {
+            const term = qm[1].trim();
+            return { kind: "web", query: term, title: "Search web for \"" + term + "\"", engine: "DuckDuckGo", url: "https://duckduckgo.com/?q=" + encodeURIComponent(term), icon: "󰖟" };
+        }
+        return null;
+    }
+
+    readonly property string webSearchQuery: root.directActionInfo ? root.directActionInfo.query : ""
+
+    function launchDirectAction(info: var): void {
+        const act = info || root.directActionInfo;
+        if (!act)
+            return;
+        if (act.kind === "path") {
+            root.openFilesRequested(act.url);
+            root.closeRequested();
+            return;
+        }
+        Quickshell.execDetached([
+            Quickshell.shellPath("scripts/launch-app.sh"),
+            "browser",
+            act.url
+        ]);
+        root.closeRequested();
     }
 
     function launchWebSearch(q: string): void {
@@ -535,11 +632,11 @@ ColumnLayout {
         const q = root.cleanQuery.toLowerCase();
         if (q.length === 0) {
             const plain = [];
-            for (let k = 0; k < Math.min(60, list.length); k++)
+            for (let k = 0; k < Math.min(240, list.length); k++)
                 plain.push(list[k].entry);
             return plain;
         }
-        if (root.webSearchQuery.length > 0)
+        if (root.directActionInfo !== null)
             return [];
 
         const scored = [];
@@ -551,9 +648,11 @@ ColumnLayout {
             const kwScore = fuzzyScore(item.kwL, q);
             const best = Math.max(nameScore, genericScore, commentScore, kwScore);
             if (best > 0) {
-                const rank = ShellState.recentAppRank(item.entry.id || item.entry.name || "");
+                const aid = item.entry.id || item.entry.name || "";
+                const pinBoost = ShellState.isAppPinned(aid) ? 500 : 0;
+                const rank = ShellState.recentAppRank(aid);
                 const recencyBoost = rank < 16 ? (16 - rank) * 25 : 0;
-                scored.push({ entry: item.entry, score: best + recencyBoost });
+                scored.push({ entry: item.entry, score: best + recencyBoost + pinBoost });
             }
         }
 
@@ -564,7 +663,7 @@ ColumnLayout {
         });
 
         const out = [];
-        for (let j = 0; j < Math.min(60, scored.length); j++)
+        for (let j = 0; j < Math.min(100, scored.length); j++)
             out.push(scored[j].entry);
         return out;
     }
@@ -575,91 +674,215 @@ ColumnLayout {
             return [];
         const q = root.cleanQuery.toLowerCase();
         const items = root.clipboardItems || [];
-        if (q.length === 0)
-            return items;
         return items.filter(it => {
+            const isImg = String(it.kind || "text") === "image" && String(it.imagePath || "").length > 0;
+            if (root.clipFilter === "pinned" && !it.pinned)
+                return false;
+            if (root.clipFilter === "images" && !isImg)
+                return false;
+            if (root.clipFilter === "text" && isImg)
+                return false;
+            if (q.length === 0)
+                return true;
             const hay = (String(it.text || "") + " " + String(it.preview || "") + " " + String(it.kind || "")).toLowerCase();
             return hay.indexOf(q) !== -1;
         });
     }
 
     // --- Snippets Model ---
+    readonly property var snippetTags: {
+        const seen = {};
+        const out = [];
+        const items = root.snippetItems || [];
+        for (let i = 0; i < items.length; i++) {
+            const t = String(items[i].tag || "general").trim();
+            const tl = t.toLowerCase();
+            if (t.length > 0 && !seen[tl]) {
+                seen[tl] = true;
+                out.push(t);
+            }
+        }
+        out.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+        return out;
+    }
+
     readonly property var filteredSnippets: {
         if (root.effectiveMode !== "snippets")
             return [];
         const q = root.cleanQuery.toLowerCase();
+        const tagF = root.snippetTagFilter.toLowerCase();
         const items = root.snippetItems || [];
-        if (q.length === 0)
-            return items;
-        return items.filter(it =>
-            String(it.title || "").toLowerCase().indexOf(q) !== -1
-            || String(it.tag || "").toLowerCase().indexOf(q) !== -1
-            || String(it.body || "").toLowerCase().indexOf(q) !== -1
-        );
+        return items.filter(it => {
+            if (tagF.length > 0 && String(it.tag || "").toLowerCase() !== tagF)
+                return false;
+            if (q.length === 0)
+                return true;
+            if (q.startsWith("#")) {
+                const tq = q.slice(1).trim();
+                return tq.length === 0 || String(it.tag || "").toLowerCase().indexOf(tq) !== -1;
+            }
+            return String(it.title || "").toLowerCase().indexOf(q) !== -1
+                || String(it.tag || "").toLowerCase().indexOf(q) !== -1
+                || String(it.body || "").toLowerCase().indexOf(q) !== -1;
+        });
     }
 
     // --- Safe Calculator, Unit Converter & Color Inspector (zero eval) ---
-    function inspectColorExpr(s: string): var {
-        let r = -1;
-        let g = -1;
-        let b = -1;
+    function parseColorToken(trimmed: string): var {
+        const s = String(trimmed || "").trim();
         const mShort = /^#([0-9a-fA-F]{3})$/.exec(s);
         const mLong = /^#([0-9a-fA-F]{6})$/.exec(s);
+        const mAlpha = /^#([0-9a-fA-F]{8})$/.exec(s);
         const mRgb = /^rgb\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(s);
+        const mHsl = /^hsl\s*\(\s*(-?\d+(?:\.\d+)?)(?:deg)?\s*,\s*(\d+(?:\.\d+)?)%?\s*,\s*(\d+(?:\.\d+)?)%?\s*\)$/i.exec(s);
         if (mShort) {
             const h = mShort[1];
-            r = parseInt(h[0] + h[0], 16);
-            g = parseInt(h[1] + h[1], 16);
-            b = parseInt(h[2] + h[2], 16);
+            return { r: parseInt(h[0] + h[0], 16), g: parseInt(h[1] + h[1], 16), b: parseInt(h[2] + h[2], 16), a: -1 };
         } else if (mLong) {
             const h = mLong[1];
-            r = parseInt(h.slice(0, 2), 16);
-            g = parseInt(h.slice(2, 4), 16);
-            b = parseInt(h.slice(4, 6), 16);
+            return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: -1 };
+        } else if (mAlpha) {
+            const h = mAlpha[1];
+            return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: parseInt(h.slice(6, 8), 16) };
         } else if (mRgb) {
-            r = parseInt(mRgb[1], 10);
-            g = parseInt(mRgb[2], 10);
-            b = parseInt(mRgb[3], 10);
-            if (r > 255 || g > 255 || b > 255)
-                return null;
-        } else {
-            return null;
+            const r = parseInt(mRgb[1], 10), g = parseInt(mRgb[2], 10), b = parseInt(mRgb[3], 10);
+            if (r > 255 || g > 255 || b > 255) return null;
+            return { r: r, g: g, b: b, a: -1 };
+        } else if (mHsl) {
+            let h = ((parseFloat(mHsl[1]) % 360) + 360) % 360;
+            const sat = Math.max(0, Math.min(1, parseFloat(mHsl[2]) / 100.0));
+            const lit = Math.max(0, Math.min(1, parseFloat(mHsl[3]) / 100.0));
+            const c = (1.0 - Math.abs(2.0 * lit - 1.0)) * sat;
+            const x = c * (1.0 - Math.abs(((h / 60.0) % 2.0) - 1.0));
+            const m = lit - c / 2.0;
+            let r1 = 0, g1 = 0, b1 = 0;
+            const sector = Math.floor(h / 60.0);
+            if (sector === 0) { r1 = c; g1 = x; }
+            else if (sector === 1) { r1 = x; g1 = c; }
+            else if (sector === 2) { g1 = c; b1 = x; }
+            else if (sector === 3) { g1 = x; b1 = c; }
+            else if (sector === 4) { r1 = x; b1 = c; }
+            else { r1 = c; b1 = x; }
+            return {
+                r: Math.round(Math.max(0, Math.min(255, (r1 + m) * 255))),
+                g: Math.round(Math.max(0, Math.min(255, (g1 + m) * 255))),
+                b: Math.round(Math.max(0, Math.min(255, (b1 + m) * 255))),
+                a: -1
+            };
         }
+        return null;
+    }
+
+    function wcagRelLum(r: int, g: int, b: int): real {
+        const lin = c => {
+            const x = c / 255.0;
+            return x <= 0.03928 ? (x / 12.92) : Math.pow((x + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    }
+
+    function wcagRatio(c1: var, c2: var): real {
+        const l1 = wcagRelLum(c1.r, c1.g, c1.b);
+        const l2 = wcagRelLum(c2.r, c2.g, c2.b);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    function inspectColorExpr(s: string): var {
+        const mCon = /^contrast\s+(\S+)\s+(\S+)$/i.exec(s.trim());
+        if (mCon) {
+            const c1 = parseColorToken(mCon[1]);
+            const c2 = parseColorToken(mCon[2]);
+            if (c1 && c2) {
+                const ratio = wcagRatio(c1, c2);
+                const grade = ratio >= 7.0 ? "AAA" : (ratio >= 4.5 ? "AA" : (ratio >= 3.0 ? "AA Large" : "Fail"));
+                return [{
+                    title: ratio.toFixed(2) + ":1 · " + grade,
+                    sub: "WCAG Contrast " + mCon[1] + " vs " + mCon[2] + " · Enter to copy",
+                    copyVal: ratio.toFixed(2),
+                    swatch: mCon[1],
+                    icon: "󰏘"
+                }];
+            }
+        }
+        const tok = parseColorToken(s);
+        if (!tok)
+            return null;
+        const r = tok.r, g = tok.g, b = tok.b, a = tok.a;
 
         const hex2 = n => (n < 16 ? "0" : "") + n.toString(16).toUpperCase();
-        const hexStr = "#" + hex2(r) + hex2(g) + hex2(b);
-        const rgbStr = "rgb(" + r + ", " + g + ", " + b + ")";
+        const swatchHex = "#" + hex2(r) + hex2(g) + hex2(b);
+        const hexStr = a >= 0 ? (swatchHex + hex2(a)) : swatchHex;
+        const rgbStr = a >= 0 ? ("rgba(" + r + ", " + g + ", " + b + ", " + (a / 255.0).toFixed(2) + ")") : ("rgb(" + r + ", " + g + ", " + b + ")");
 
-        const rn = r / 255.0;
-        const gn = g / 255.0;
-        const bn = b / 255.0;
-        const maxC = Math.max(rn, gn, bn);
-        const minC = Math.min(rn, gn, bn);
+        const rn = r / 255.0, gn = g / 255.0, bn = b / 255.0;
+        const maxC = Math.max(rn, gn, bn), minC = Math.min(rn, gn, bn);
         const l = (maxC + minC) / 2.0;
-        let h = 0.0;
-        let sat = 0.0;
+        let h = 0.0, sat = 0.0;
         if (maxC !== minC) {
             const d = maxC - minC;
             sat = l > 0.5 ? d / (2.0 - maxC - minC) : d / (maxC + minC);
-            if (maxC === rn)
-                h = (gn - bn) / d + (gn < bn ? 6.0 : 0.0);
-            else if (maxC === gn)
-                h = (bn - rn) / d + 2.0;
-            else
-                h = (rn - gn) / d + 4.0;
+            if (maxC === rn) h = (gn - bn) / d + (gn < bn ? 6.0 : 0.0);
+            else if (maxC === gn) h = (bn - rn) / d + 2.0;
+            else h = (rn - gn) / d + 4.0;
             h /= 6.0;
         }
         const hslStr = "hsl(" + Math.round(h * 360) + ", " + Math.round(sat * 100) + "%, " + Math.round(l * 100) + "%)";
+        const lumPct = Math.round(wcagRelLum(r, g, b) * 100);
+        const cw = wcagRatio(tok, { r: 255, g: 255, b: 255 }).toFixed(1);
+        const cb = wcagRatio(tok, { r: 0, g: 0, b: 0 }).toFixed(1);
 
         return [
-            { title: hexStr + " · " + rgbStr, sub: hslStr + " · Enter to copy hex", copyVal: hexStr, icon: "󰏘" },
-            { title: rgbStr, sub: "CSS RGB · Enter to copy", copyVal: rgbStr, icon: "󰏘" },
-            { title: hslStr, sub: "CSS HSL · Enter to copy", copyVal: hslStr, icon: "󰏘" }
+            { title: hexStr + " · " + rgbStr, sub: "WCAG Lum " + lumPct + "% · vs White " + cw + ":1 · vs Black " + cb + ":1", copyVal: hexStr, swatch: swatchHex, icon: "󰏘" },
+            { title: rgbStr, sub: "CSS RGB · Enter to copy", copyVal: rgbStr, swatch: swatchHex, icon: "󰏘" },
+            { title: hslStr, sub: "CSS HSL · Enter to copy", copyVal: hslStr, swatch: swatchHex, icon: "󰏘" }
         ];
     }
 
     function convertUnitsExpr(s: string): var {
-        const m = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*([a-zA-Z°]+)\s+(?:to|in)\s+([a-zA-Z°]+)$/i.exec(s);
+        const trimmed = s.trim();
+        const fmtVal = v => {
+            if (Math.abs(v - Math.round(v)) < 1e-9 && Math.abs(v) < 1e15)
+                return String(Math.round(v));
+            return Number(v.toPrecision(8)).toString();
+        };
+
+        // Percentage phrasing: "15% of 240", "200 + 15%", "200 - 15%"
+        const mPctOf = /^(.+?)%\s+of\s+(.+)$/i.exec(trimmed);
+        if (mPctOf) {
+            const p = parseSafeMath(mPctOf[1]);
+            const base = parseSafeMath(mPctOf[2]);
+            if (isFinite(p) && isFinite(base)) {
+                const res = fmtVal(base * p / 100.0);
+                return [{ title: res, sub: fmtVal(p) + "% of " + fmtVal(base) + " · Enter to copy", copyVal: res, icon: "󰪚" }];
+            }
+        }
+        const mPctAdd = /^(.+?)\s*([+\-])\s*(\d+(?:\.\d+)?)%$/i.exec(trimmed);
+        if (mPctAdd) {
+            const base = parseSafeMath(mPctAdd[1]);
+            const pct = parseFloat(mPctAdd[3]);
+            if (isFinite(base) && isFinite(pct)) {
+                const sign = mPctAdd[2] === "+" ? 1 : -1;
+                const res = fmtVal(base * (1.0 + sign * pct / 100.0));
+                return [{ title: res, sub: fmtVal(base) + " " + mPctAdd[2] + " " + pct + "% · Enter to copy", copyVal: res, icon: "󰪚" }];
+            }
+        }
+
+        // Base conversions: "255 to hex", "0xff to dec", "255 to oct"
+        const mBase = /^(.+?)\s+(?:to|in)\s+(hex|bin|binary|oct|octal|dec|decimal)$/i.exec(trimmed);
+        if (mBase) {
+            const v = parseSafeMath(mBase[1]);
+            if (isFinite(v) && Math.abs(v - Math.round(v)) < 1e-9 && Math.abs(v) <= 0x7FFFFFFF) {
+                const iv = Math.round(v);
+                const tgt = mBase[2].toLowerCase();
+                let out = String(iv);
+                if (tgt === "hex") out = (iv < 0 ? "-0x" : "0x") + Math.abs(iv).toString(16).toUpperCase();
+                else if (tgt === "bin" || tgt === "binary") out = "0b" + (iv >>> 0).toString(2);
+                else if (tgt === "oct" || tgt === "octal") out = (iv < 0 ? "-0o" : "0o") + Math.abs(iv).toString(8);
+                return [{ title: out, sub: tgt.toUpperCase() + " conversion · Enter to copy", copyVal: out, icon: "󰅪" }];
+            }
+        }
+
+        const m = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*([a-zA-Z°/2]+)\s+(?:to|in)\s+([a-zA-Z°/2]+)$/i.exec(trimmed);
         if (!m)
             return null;
         const val = parseFloat(m[1]);
@@ -667,12 +890,6 @@ ColumnLayout {
             return null;
         const srcRaw = m[2].replace("°", "").toLowerCase();
         const dstRaw = m[3].replace("°", "").toLowerCase();
-
-        const fmtVal = v => {
-            if (Math.abs(v - Math.round(v)) < 1e-9)
-                return String(Math.round(v));
-            return Number(v.toPrecision(8)).toString();
-        };
 
         const tempNorm = u => (u === "c" || u === "celsius") ? "c" : ((u === "f" || u === "fahrenheit") ? "f" : ((u === "k" || u === "kelvin") ? "k" : ""));
         const tSrc = tempNorm(srcRaw);
@@ -698,7 +915,12 @@ ColumnLayout {
             { units: { mm: 0.001, cm: 0.01, m: 1.0, km: 1000.0, "in": 0.0254, inch: 0.0254, inches: 0.0254, ft: 0.3048, foot: 0.3048, feet: 0.3048, yd: 0.9144, yard: 0.9144, yards: 0.9144, mi: 1609.344, mile: 1609.344, miles: 1609.344 } },
             { units: { mg: 0.001, g: 1.0, gram: 1.0, grams: 1.0, kg: 1000.0, oz: 28.349523125, lb: 453.59237, lbs: 453.59237 } },
             { units: { b: 1.0, byte: 1.0, bytes: 1.0, kb: 1000.0, mb: 1e6, gb: 1e9, tb: 1e12, kib: 1024.0, mib: 1048576.0, gib: 1073741824.0, tib: 1099511627776.0 } },
-            { units: { ms: 0.001, s: 1.0, sec: 1.0, secs: 1.0, second: 1.0, seconds: 1.0, min: 60.0, mins: 60.0, minute: 60.0, minutes: 60.0, h: 3600.0, hr: 3600.0, hrs: 3600.0, hour: 3600.0, hours: 3600.0, d: 86400.0, day: 86400.0, days: 86400.0 } }
+            { units: { ms: 0.001, s: 1.0, sec: 1.0, secs: 1.0, second: 1.0, seconds: 1.0, min: 60.0, mins: 60.0, minute: 60.0, minutes: 60.0, h: 3600.0, hr: 3600.0, hrs: 3600.0, hour: 3600.0, hours: 3600.0, d: 86400.0, day: 86400.0, days: 86400.0 } },
+            { units: { "m/s": 1.0, mps: 1.0, "km/h": 1.0 / 3.6, kmh: 1.0 / 3.6, kph: 1.0 / 3.6, mph: 0.44704, kn: 0.5144444444, knot: 0.5144444444, knots: 0.5144444444 } },
+            { units: { ml: 1.0, l: 1000.0, liter: 1000.0, liters: 1000.0, litre: 1000.0, litres: 1000.0, floz: 29.5735295625, cup: 236.5882365, cups: 236.5882365, pint: 473.176473, quart: 946.352946, gal: 3785.411784, gallon: 3785.411784, gallons: 3785.411784 } },
+            { units: { mm2: 1e-6, sqmm: 1e-6, cm2: 1e-4, sqcm: 1e-4, m2: 1.0, sqm: 1.0, km2: 1e6, sqkm: 1e6, in2: 0.00064516, ft2: 0.09290304, sqft: 0.09290304, acre: 4046.8564224, acres: 4046.8564224, ha: 10000.0 } },
+            { units: { px: 1.0, rem: 16.0, em: 16.0, pt: 96.0 / 72.0 } },
+            { units: { bps: 0.125, kbps: 125.0, mbps: 125000.0, gbps: 125000000.0, "b/s": 1.0, "kb/s": 1000.0, "mb/s": 1e6, "gb/s": 1e9 } }
         ];
 
         for (let gi = 0; gi < groups.length; gi++) {
@@ -731,9 +953,9 @@ ColumnLayout {
                 if (ch === "0" && i + 1 < n && (src[i + 1] === "x" || src[i + 1] === "X" || src[i + 1] === "b" || src[i + 1] === "B" || src[i + 1] === "o" || src[i + 1] === "O")) {
                     const baseChar = src[i + 1].toLowerCase();
                     let j = i + 2;
-                    while (j < n && /[0-9a-fA-F]/.test(src[j]))
+                    while (j < n && /[0-9a-fA-F_]/.test(src[j]))
                         j++;
-                    const digits = src.slice(i + 2, j);
+                    const digits = src.slice(i + 2, j).replace(/_/g, "");
                     if (digits.length === 0)
                         return NaN;
                     const radix = baseChar === "x" ? 16 : (baseChar === "b" ? 2 : 8);
@@ -745,16 +967,16 @@ ColumnLayout {
                     continue;
                 }
                 let j = i;
-                while (j < n && ((src[j] >= "0" && src[j] <= "9") || src[j] === "."))
+                while (j < n && ((src[j] >= "0" && src[j] <= "9") || src[j] === "." || src[j] === "_"))
                     j++;
                 if (j < n && (src[j] === "e" || src[j] === "E")) {
                     j++;
                     if (j < n && (src[j] === "+" || src[j] === "-"))
                         j++;
-                    while (j < n && src[j] >= "0" && src[j] <= "9")
+                    while (j < n && (src[j] >= "0" && src[j] <= "9" || src[j] === "_"))
                         j++;
                 }
-                const numVal = Number(src.slice(i, j));
+                const numVal = Number(src.slice(i, j).replace(/_/g, ""));
                 if (!isFinite(numVal))
                     return NaN;
                 toks.push({ t: "num", v: numVal });
@@ -782,7 +1004,7 @@ ColumnLayout {
                 i++;
                 continue;
             }
-            if ("+-*/%^~&|".indexOf(ch) !== -1) {
+            if ("+-*/%^~&|!".indexOf(ch) !== -1) {
                 toks.push({ t: "op", v: ch });
                 i++;
                 continue;
@@ -805,13 +1027,23 @@ ColumnLayout {
             if (name === "sin" && args.length === 1) return Math.sin(args[0]);
             if (name === "cos" && args.length === 1) return Math.cos(args[0]);
             if (name === "tan" && args.length === 1) return Math.tan(args[0]);
+            if (name === "asin" && args.length === 1) return Math.asin(args[0]);
+            if (name === "acos" && args.length === 1) return Math.acos(args[0]);
+            if (name === "atan" && args.length === 1) return Math.atan(args[0]);
+            if (name === "atan2" && args.length === 2) return Math.atan2(args[0], args[1]);
+            if (name === "deg" && args.length === 1) return args[0] * 180.0 / Math.PI;
+            if (name === "rad" && args.length === 1) return args[0] * Math.PI / 180.0;
             if (name === "abs" && args.length === 1) return Math.abs(args[0]);
             if (name === "round" && args.length === 1) return Math.round(args[0]);
             if (name === "floor" && args.length === 1) return Math.floor(args[0]);
             if (name === "ceil" && args.length === 1) return Math.ceil(args[0]);
             if ((name === "log" || name === "ln") && args.length === 1) return Math.log(args[0]);
+            if (name === "log2" && args.length === 1) return Math.log2(args[0]);
             if (name === "log10" && args.length === 1) return Math.log10(args[0]);
             if (name === "exp" && args.length === 1) return Math.exp(args[0]);
+            if ((name === "xor" || name === "bxor") && args.length === 2) return ((args[0] | 0) ^ (args[1] | 0));
+            if (name === "sum" && args.length >= 1) return args.reduce((acc, x) => acc + x, 0);
+            if ((name === "avg" || name === "mean") && args.length >= 1) return args.reduce((acc, x) => acc + x, 0) / args.length;
             if (name === "min" && args.length >= 1) return Math.min.apply(null, args);
             if (name === "max" && args.length >= 1) return Math.max.apply(null, args);
             if (name === "pow" && args.length === 2) return Math.pow(args[0], args[1]);
@@ -869,8 +1101,23 @@ ColumnLayout {
             return NaN;
         };
 
+        const parsePostfix = () => {
+            let v = parsePrimary();
+            while (peek() && peek().t === "op" && peek().v === "!") {
+                consume();
+                if (!isFinite(v) || v < 0 || v > 20 || Math.abs(v - Math.round(v)) > 1e-9)
+                    return NaN;
+                let acc = 1;
+                const nInt = Math.round(v);
+                for (let k = 2; k <= nInt; k++)
+                    acc *= k;
+                v = acc;
+            }
+            return v;
+        };
+
         const parsePower = () => {
-            const base = parsePrimary();
+            const base = parsePostfix();
             if (peek() && peek().t === "op" && (peek().v === "^" || peek().v === "**")) {
                 consume();
                 const exp = parseUnary();
@@ -990,6 +1237,13 @@ ColumnLayout {
                 copyVal: binStr,
                 icon: "󰌋"
             });
+            const octStr = (iv < 0 ? "-0o" : "0o") + Math.abs(iv).toString(8);
+            cards.push({
+                title: octStr,
+                sub: "Octal",
+                copyVal: octStr,
+                icon: "󰅪"
+            });
         }
         return cards;
     }
@@ -1060,11 +1314,46 @@ ColumnLayout {
         { id: "net-speed",   title: "Toggle Network Speed in Bar",  sub: "Show or hide live ↓/↑ throughput in top bar", icon: "󰇚", kw: "network speed bandwidth bar" },
         { id: "eth-share",   title: "Toggle Ethernet Wi-Fi Share",  sub: "Share laptop Wi-Fi to PC over Ethernet or connect", icon: "󰈀", kw: "ethernet share wifi bridge tether pc laptop lan internet" },
         { id: "open-network",title: "Open Network & Ethernet Share",sub: "Configure Ethernet Wi-Fi sharing, IP, DNS & Wi-Fi", icon: "󰤨", kw: "network wifi ethernet share bridge tether dns ip settings" },
+        { id: "pip-toggle",  title: "Toggle Picture-in-Picture",    sub: "Float and pin active video window",  icon: "󰹙", kw: "pip picture in picture video float" },
+        { id: "pip-corner",  title: "Cycle PiP Corner",             sub: "Move floating video window corner",  icon: "󰹙", kw: "pip corner position move" },
+        { id: "kb-layout",   title: "Switch Keyboard Layout",       sub: "Cycle active XKB keyboard layout",   icon: "󰌌", kw: "keyboard layout language input" },
+        { id: "focus-timer", title: "Toggle Focus Timer",           sub: "Start or pause 25m countdown timer", icon: "󰔟", kw: "focus timer pomodoro start pause" },
+        { id: "notifications",title: "Open Alerts & Agenda",        sub: "Calendar, Pomodoro, Weather & Alerts",icon: "󰂚", kw: "notifications alerts calendar agenda" },
         { id: "hub-cycle",   title: "Cycle Hub Layout Style",       sub: "Switch Cupertino, Stage, Cockpit, Bento", icon: "󰕰", kw: "hub layout cycle cupertino stage cockpit bento" },
         { id: "bar-cycle",   title: "Cycle Top Bar UI Style",       sub: "Switch Island, Split, Sequoia, Modular", icon: "󰘔", kw: "bar style cycle island split menubar" },
         { id: "reload-wm",   title: "Reload MangoWC Config",        sub: "mmsg dispatch reload_config",        icon: "󰑐", kw: "reload mango config wm" },
         { id: "restart-qs",  title: "Restart Aurora Shell",         sub: "Reload Quickshell cleanly in place", icon: "󰑐", kw: "restart quickshell shell reload" }
     ]
+
+    function cmdStatusInfo(cmdId: string): var {
+        if (cmdId === "dnd")
+            return { has: true, active: ShellState.dnd, label: ShellState.dnd ? "ON" : "OFF" };
+        if (cmdId === "awake")
+            return { has: true, active: ShellState.keepAwake, label: ShellState.keepAwake ? "ON" : "OFF" };
+        if (cmdId === "game-mode")
+            return { has: true, active: ShellState.gameModeActive, label: ShellState.gameModeActive ? "ON" : "OFF" };
+        if (cmdId === "night-light")
+            return { has: true, active: ShellState.nightLightEnabled, label: ShellState.nightLightEnabled ? (ShellState.nightLightTemp + "K") : "OFF" };
+        if (cmdId === "toggle-mute")
+            return { has: true, active: MangoState.volMuted, label: MangoState.volMuted ? "Muted" : (MangoState.volPercent + "%") };
+        if (cmdId === "net-speed")
+            return { has: true, active: ShellState.barShowNetSpeed, label: ShellState.barShowNetSpeed ? "Shown" : "Hidden" };
+        if (cmdId === "eth-share")
+            return { has: true, active: ShellState.ethShareActive, label: ShellState.ethShareActive ? ShellState.ethShareRole.toUpperCase() : "OFF" };
+        if (cmdId === "record-area")
+            return { has: true, active: ShellState.recordingActive, label: ShellState.recordingActive ? "REC" : "Idle" };
+        if (cmdId === "focus-timer")
+            return { has: true, active: ShellState.timerActive, label: ShellState.timerActive ? ShellState.formatTimer(ShellState.timerRemainingSec) : "Ready" };
+        if (cmdId === "kb-layout")
+            return { has: true, active: false, label: MangoState.kbLayoutShort || "EN" };
+        if (cmdId === "dark-light")
+            return { has: true, active: Theme.scheme === "light", label: Theme.scheme === "light" ? "Light" : "Dark" };
+        if (cmdId === "hub-cycle")
+            return { has: true, active: false, label: ShellState.hubUiStyle };
+        if (cmdId === "bar-cycle")
+            return { has: true, active: false, label: ShellState.barUiStyle };
+        return { has: false, active: false, label: "" };
+    }
 
     readonly property var filteredCommands: {
         if (root.effectiveMode !== "cmds")
@@ -1086,77 +1375,110 @@ ColumnLayout {
 
     // --- Emoji & Nerd Font Glyph Model ---
     readonly property var allEmojis: [
-        { g: "🚀", n: "rocket launch ship deploy" },
-        { g: "🔥", n: "fire flame hot lit" },
-        { g: "✨", n: "sparkles magic shine stars" },
-        { g: "🎉", n: "party tada celebrate" },
-        { g: "❤️", n: "heart love red" },
-        { g: "👍", n: "thumbs up approve ok yes" },
-        { g: "👎", n: "thumbs down dislike no" },
-        { g: "👀", n: "eyes look watch see" },
-        { g: "🤔", n: "thinking hmm ponder" },
-        { g: "😄", n: "smile happy grin" },
-        { g: "😂", n: "laugh joy tears funny" },
-        { g: "🥳", n: "party celebrate hat" },
-        { g: "😎", n: "cool sunglasses" },
-        { g: "😭", n: "cry sad sob" },
-        { g: "🙏", n: "please thanks pray" },
-        { g: "💯", n: "100 percent perfect" },
-        { g: "✅", n: "check done pass green" },
-        { g: "❌", n: "cross fail error x" },
-        { g: "⚠️", n: "warning alert caution" },
-        { g: "💡", n: "idea bulb tip light" },
-        { g: "📌", n: "pin pushpin note" },
-        { g: "📝", n: "memo note edit write" },
-        { g: "🔒", n: "lock secure password" },
-        { g: "🔑", n: "key auth access" },
-        { g: "🛠️", n: "tools wrench hammer build" },
-        { g: "⚙️", n: "gear settings config" },
-        { g: "💻", n: "laptop computer dev code" },
-        { g: "🐧", n: "linux penguin tux" },
-        { g: "🦀", n: "rust crab ferris" },
-        { g: "🐍", n: "python snake" },
-        { g: "📁", n: "folder directory files" },
-        { g: "📦", n: "package box archive" },
-        { g: "🎨", n: "palette art theme color" },
-        { g: "🎵", n: "music note audio song" },
-        { g: "📷", n: "camera photo screenshot" },
-        { g: "🎥", n: "video record movie" },
-        { g: "📅", n: "calendar date schedule" },
-        { g: "⏰", n: "alarm clock timer" },
-        { g: "⚡", n: "lightning bolt fast power" },
-        { g: "🌙", n: "moon night dark" },
-        { g: "☀️", n: "sun light day" },
-        { g: "🌊", n: "wave ocean water" },
-        { g: "☕", n: "coffee tea awake" },
-        { g: "🍕", n: "pizza food" },
-        { g: "🎯", n: "target bullseye goal" },
-        { g: "🧠", n: "brain smart ai think" },
-        { g: "󰀻", n: "nerd apps grid launcher" },
-        { g: "󰌾", n: "nerd lock padlock" },
-        { g: "󰒓", n: "nerd settings gear" },
-        { g: "󰉋", n: "nerd folder files" },
-        { g: "󰏘", n: "nerd palette theme" },
-        { g: "󰂚", n: "nerd bell notification" },
-        { g: "󰍛", n: "nerd cpu chip" },
-        { g: "󰘚", n: "nerd ram memory" },
-        { g: "󰖩", n: "nerd wifi network" },
-        { g: "󰂯", n: "nerd bluetooth" },
-        { g: "󰎈", n: "nerd music note" },
-        { g: "󰹑", n: "nerd screenshot camera" },
-        { g: "󰑊", n: "nerd record circle" },
-        { g: "󰅌", n: "nerd clipboard paste" },
-        { g: "󰌌", n: "nerd keyboard shortcut" },
-        { g: "󰐥", n: "nerd power shutdown" }
+        { g: "🚀", cat: "objects", n: "rocket launch ship deploy" },
+        { g: "🔥", cat: "objects", n: "fire flame hot lit" },
+        { g: "✨", cat: "objects", n: "sparkles magic shine stars" },
+        { g: "🎉", cat: "objects", n: "party tada celebrate" },
+        { g: "❤️", cat: "faces",   n: "heart love red" },
+        { g: "🧡", cat: "faces",   n: "orange heart warm" },
+        { g: "💙", cat: "faces",   n: "blue heart cool" },
+        { g: "👍", cat: "hands",   n: "thumbs up approve ok yes" },
+        { g: "👎", cat: "hands",   n: "thumbs down dislike no" },
+        { g: "👏", cat: "hands",   n: "clap applause bravo" },
+        { g: "🙌", cat: "hands",   n: "raised hands hooray" },
+        { g: "🤝", cat: "hands",   n: "handshake deal agree" },
+        { g: "👋", cat: "hands",   n: "wave hello bye" },
+        { g: "✌️", cat: "hands",   n: "peace victory two" },
+        { g: "🤞", cat: "hands",   n: "crossed fingers luck" },
+        { g: "👀", cat: "faces",   n: "eyes look watch see" },
+        { g: "🤔", cat: "faces",   n: "thinking hmm ponder" },
+        { g: "😄", cat: "faces",   n: "smile happy grin" },
+        { g: "😂", cat: "faces",   n: "laugh joy tears funny" },
+        { g: "🥹", cat: "faces",   n: "holding back tears proud" },
+        { g: "🥳", cat: "faces",   n: "party celebrate hat" },
+        { g: "😎", cat: "faces",   n: "cool sunglasses" },
+        { g: "🤩", cat: "faces",   n: "star struck amazed" },
+        { g: "🫠", cat: "faces",   n: "melting face awkward" },
+        { g: "🤯", cat: "faces",   n: "mind blown exploding head" },
+        { g: "😭", cat: "faces",   n: "cry sad sob" },
+        { g: "🙏", cat: "hands",   n: "please thanks pray" },
+        { g: "💯", cat: "objects", n: "100 percent perfect" },
+        { g: "✅", cat: "objects", n: "check done pass green" },
+        { g: "❌", cat: "objects", n: "cross fail error x" },
+        { g: "⚠️", cat: "objects", n: "warning alert caution" },
+        { g: "💡", cat: "objects", n: "idea bulb tip light" },
+        { g: "📌", cat: "objects", n: "pin pushpin note" },
+        { g: "📝", cat: "objects", n: "memo note edit write" },
+        { g: "🔍", cat: "objects", n: "search inspect zoom" },
+        { g: "🔒", cat: "tech",    n: "lock secure password" },
+        { g: "🔑", cat: "tech",    n: "key auth access" },
+        { g: "🛠️", cat: "tech",    n: "tools wrench hammer build" },
+        { g: "⚙️", cat: "tech",    n: "gear settings config" },
+        { g: "🐛", cat: "tech",    n: "bug issue debug" },
+        { g: "🧪", cat: "tech",    n: "test experiment lab" },
+        { g: "💻", cat: "tech",    n: "laptop computer dev code" },
+        { g: "🖥️", cat: "tech",    n: "desktop monitor screen" },
+        { g: "🐧", cat: "tech",    n: "linux penguin tux" },
+        { g: "🦀", cat: "tech",    n: "rust crab ferris" },
+        { g: "🐍", cat: "tech",    n: "python snake" },
+        { g: "📁", cat: "tech",    n: "folder directory files" },
+        { g: "📦", cat: "tech",    n: "package box archive" },
+        { g: "🎨", cat: "objects", n: "palette art theme color" },
+        { g: "🎵", cat: "objects", n: "music note audio song" },
+        { g: "📷", cat: "objects", n: "camera photo screenshot" },
+        { g: "🎥", cat: "objects", n: "video record movie" },
+        { g: "📅", cat: "objects", n: "calendar date schedule" },
+        { g: "⏰", cat: "objects", n: "alarm clock timer" },
+        { g: "⚡", cat: "tech",    n: "lightning bolt fast power" },
+        { g: "🌙", cat: "objects", n: "moon night dark" },
+        { g: "☀️", cat: "objects", n: "sun light day" },
+        { g: "🌊", cat: "objects", n: "wave ocean water" },
+        { g: "☕", cat: "objects", n: "coffee tea awake" },
+        { g: "🍕", cat: "objects", n: "pizza food" },
+        { g: "🎯", cat: "objects", n: "target bullseye goal" },
+        { g: "🧠", cat: "tech",    n: "brain smart ai think" },
+        { g: "󰀻", cat: "nerd",    n: "nerd apps grid launcher" },
+        { g: "󰌾", cat: "nerd",    n: "nerd lock padlock" },
+        { g: "󰒓", cat: "nerd",    n: "nerd settings gear" },
+        { g: "󰉋", cat: "nerd",    n: "nerd folder files" },
+        { g: "󰏘", cat: "nerd",    n: "nerd palette theme" },
+        { g: "󰂚", cat: "nerd",    n: "nerd bell notification" },
+        { g: "󰍛", cat: "nerd",    n: "nerd cpu chip" },
+        { g: "󰘚", cat: "nerd",    n: "nerd ram memory" },
+        { g: "󰖩", cat: "nerd",    n: "nerd wifi network" },
+        { g: "󰂯", cat: "nerd",    n: "nerd bluetooth" },
+        { g: "󰎈", cat: "nerd",    n: "nerd music note" },
+        { g: "󰹑", cat: "nerd",    n: "nerd screenshot camera" },
+        { g: "󰑊", cat: "nerd",    n: "nerd record circle" },
+        { g: "󰅌", cat: "nerd",    n: "nerd clipboard paste" },
+        { g: "󰌌", cat: "nerd",    n: "nerd keyboard shortcut" },
+        { g: "󰐥", cat: "nerd",    n: "nerd power shutdown" },
+        { g: "󰊢", cat: "nerd",    n: "nerd git branch" },
+        { g: "󰣇", cat: "nerd",    n: "nerd arch linux distro" },
+        { g: "󰣨", cat: "nerd",    n: "nerd gentoo linux distro" },
+        { g: "󰣛", cat: "nerd",    n: "nerd fedora linux distro" }
     ]
 
     readonly property var filteredEmojis: {
         if (root.effectiveMode !== "emoji")
             return [];
         const q = root.cleanQuery.toLowerCase();
-        if (q.length === 0)
-            return root.allEmojis;
-        return root.allEmojis.filter(e => e.n.indexOf(q) !== -1 || e.g === q);
+        return root.allEmojis.filter(e => {
+            if (root.emojiCat !== "all" && e.cat !== root.emojiCat)
+                return false;
+            if (q.length === 0)
+                return true;
+            return e.n.indexOf(q) !== -1 || e.g === q;
+        });
+    }
+
+    function pickEmoji(glyph: string, keepOpen: bool): void {
+        if (!glyph || glyph.length === 0)
+            return;
+        root.copyPlainText(glyph);
+        ShellState.recordRecentEmoji(glyph);
+        if (!keepOpen)
+            root.closeRequested();
     }
 
     readonly property int currentCount: {
@@ -1182,15 +1504,16 @@ ColumnLayout {
         else if (root.effectiveMode === "apps") appList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
         else if (root.effectiveMode === "clip") clipList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
         else if (root.effectiveMode === "snippets") snipList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+        else if (root.effectiveMode === "calc") calcList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
         else if (root.effectiveMode === "cmds") cmdsList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
         else if (root.effectiveMode === "emoji") emojiGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
     }
 
-    function launchEntry(entry: var): void {
+    function launchEntry(entry: var, forceTerminal: bool): void {
         if (!entry)
             return;
         ShellState.recordAppLaunch(entry.id || entry.name || "");
-        if (entry.runInTerminal && entry.command && entry.command.length > 0) {
+        if ((forceTerminal || entry.runInTerminal) && entry.command && entry.command.length > 0) {
             Quickshell.execDetached([Quickshell.shellPath("scripts/launch-app.sh"), "terminal-exec"].concat(entry.command));
         } else {
             entry.execute();
@@ -1305,6 +1628,16 @@ ColumnLayout {
             ShellState.toggleEthShare();
         } else if (cmdId === "open-network") {
             root.openSettingsRequested("network");
+        } else if (cmdId === "pip-toggle") {
+            ShellState.togglePip();
+        } else if (cmdId === "pip-corner") {
+            ShellState.cyclePipCorner();
+        } else if (cmdId === "kb-layout") {
+            MangoState.switchKeyboardLayout();
+        } else if (cmdId === "focus-timer") {
+            ShellState.toggleTimer();
+        } else if (cmdId === "notifications") {
+            Quickshell.execDetached(["qs", "ipc", "call", "island", "toggleNotifications"]);
         } else if (cmdId === "hub-cycle") {
             ShellState.cycleHubUiStyle();
         } else if (cmdId === "bar-cycle") {
@@ -1316,29 +1649,37 @@ ColumnLayout {
         }
     }
 
-    function activateSelected(): void {
-        if (root.effectiveMode === "apps" && root.webSearchQuery.length > 0) {
-            root.launchWebSearch(root.webSearchQuery);
+    function activateSelected(keepOpen: bool): void {
+        if (root.effectiveMode === "apps" && root.directActionInfo !== null) {
+            root.launchDirectAction(root.directActionInfo);
+            return;
+        }
+        if (root.effectiveMode === "apps" && root.filteredApps.length === 0 && root.cleanQuery.length > 0) {
+            root.launchWebSearch(root.cleanQuery);
             return;
         }
         const idx = root.selectedIndex;
         if (root.effectiveMode === "apps" && idx < root.filteredApps.length) {
-            launchEntry(root.filteredApps[idx]);
+            launchEntry(root.filteredApps[idx], false);
         } else if (root.effectiveMode === "clip" && idx < root.filteredClipboard.length) {
-            runClipboardAction("copy", root.filteredClipboard[idx].id);
+            runClipboardAction("copy", root.filteredClipboard[idx].id, !!keepOpen);
         } else if (root.effectiveMode === "snippets" && idx < root.filteredSnippets.length) {
-            runSnippetAction("copy", root.filteredSnippets[idx].id);
+            runSnippetAction("copy", root.filteredSnippets[idx].id, !!keepOpen);
         } else if (root.effectiveMode === "calc" && idx < root.calcResults.length) {
             const item = root.calcResults[idx];
             if (!item.isHistory && root.cleanQuery.length > 0)
                 root.recordCalcHistory(root.cleanQuery, item.copyVal);
-            copyPlainText(item.copyVal);
-            root.closeRequested();
+            if (keepOpen) {
+                searchInput.text = "= " + String(item.copyVal || "");
+                searchInput.forceActiveFocus();
+            } else {
+                copyPlainText(item.copyVal);
+                root.closeRequested();
+            }
         } else if (root.effectiveMode === "cmds" && idx < root.filteredCommands.length) {
             runQuickCommand(root.filteredCommands[idx].id);
         } else if (root.effectiveMode === "emoji" && idx < root.filteredEmojis.length) {
-            copyPlainText(root.filteredEmojis[idx].g);
-            root.closeRequested();
+            pickEmoji(root.filteredEmojis[idx].g, !!keepOpen);
         }
     }
 
@@ -1438,6 +1779,56 @@ ColumnLayout {
                         if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)) {
                             root.cycleMode(event.key === Qt.Key_Backtab ? -1 : 1);
                             event.accepted = true;
+                            return;
+                        }
+                        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_P) {
+                            const idx = root.selectedIndex;
+                            if (root.effectiveMode === "apps" && idx < root.filteredApps.length) {
+                                const ent = root.filteredApps[idx];
+                                ShellState.togglePinnedApp(ent.id || ent.name || "");
+                                event.accepted = true;
+                                return;
+                            } else if (root.effectiveMode === "clip" && idx < root.filteredClipboard.length) {
+                                root.runClipboardAction("pin", root.filteredClipboard[idx].id, false);
+                                event.accepted = true;
+                                return;
+                            } else if (root.effectiveMode === "snippets" && idx < root.filteredSnippets.length) {
+                                root.runSnippetAction("pin", root.filteredSnippets[idx].id, false);
+                                event.accepted = true;
+                                return;
+                            }
+                        }
+                        if (root.effectiveMode === "snippets" && (event.modifiers & Qt.ControlModifier)) {
+                            if (event.key === Qt.Key_N) {
+                                root.openSnippetComposer(false, "", null);
+                                event.accepted = true;
+                                return;
+                            } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ShiftModifier)) {
+                                root.openSnippetComposer(true, "", null);
+                                event.accepted = true;
+                                return;
+                            }
+                        }
+                        if ((event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_Delete) {
+                            const idx = root.selectedIndex;
+                            if (root.effectiveMode === "clip" && idx < root.filteredClipboard.length) {
+                                root.runClipboardAction("delete", root.filteredClipboard[idx].id, false);
+                                event.accepted = true;
+                                return;
+                            } else if (root.effectiveMode === "snippets" && idx < root.filteredSnippets.length) {
+                                root.runSnippetAction("delete", root.filteredSnippets[idx].id, false);
+                                event.accepted = true;
+                                return;
+                            }
+                        }
+                        if (root.effectiveMode === "clip" && event.key === Qt.Key_Space && searchInput.text.length === 0) {
+                            const idx = root.selectedIndex;
+                            if (idx < root.filteredClipboard.length) {
+                                const cid = Number(root.filteredClipboard[idx].id || 0);
+                                root.expandedClipId = (root.expandedClipId === cid) ? 0 : cid;
+                                event.accepted = true;
+                                return;
+                            }
                         }
                     }
 
@@ -1477,10 +1868,12 @@ ColumnLayout {
                             root.moveSelection(-1);
                         }
                     }
-                    Keys.onReturnPressed: root.activateSelected()
-                    Keys.onEnterPressed: root.activateSelected()
+                    Keys.onReturnPressed: event => root.activateSelected(!!(event.modifiers & Qt.ShiftModifier))
+                    Keys.onEnterPressed: event => root.activateSelected(!!(event.modifiers & Qt.ShiftModifier))
                     Keys.onEscapePressed: {
-                        if (text.length > 0)
+                        if (root.contextAppEntry)
+                            root.contextAppEntry = null;
+                        else if (text.length > 0)
                             text = "";
                         else
                             root.closeRequested();
@@ -1521,6 +1914,23 @@ ColumnLayout {
         }
     }
 
+    function ensureActiveModeChipVisible(): void {
+        if (!modeFlick || !modeChipRow)
+            return;
+        for (let i = 0; i < modeRepeater.count; i++) {
+            const it = modeRepeater.itemAt(i);
+            if (it && it.selected) {
+                const left = it.x;
+                const right = it.x + it.width;
+                if (left < modeFlick.contentX)
+                    modeFlick.contentX = left;
+                else if (right > modeFlick.contentX + modeFlick.width)
+                    modeFlick.contentX = Math.max(0, right - modeFlick.width);
+                break;
+            }
+        }
+    }
+
     // --- M3 Expressive Morphing Mode Chips Row ---
     RowLayout {
         Layout.fillWidth: true
@@ -1531,6 +1941,7 @@ ColumnLayout {
         spacing: 6
 
             Flickable {
+                id: modeFlick
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 contentWidth: modeChipRow.implicitWidth
@@ -1538,12 +1949,25 @@ ColumnLayout {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: event => {
+                        const d = Math.abs(event.pixelDelta.x) > Math.abs(event.pixelDelta.y)
+                            ? event.pixelDelta.x
+                            : (event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y);
+                        const maxX = Math.max(0, modeFlick.contentWidth - modeFlick.width);
+                        modeFlick.contentX = Math.max(0, Math.min(maxX, modeFlick.contentX - d * 0.6));
+                        event.accepted = true;
+                    }
+                }
+
                 RowLayout {
                     id: modeChipRow
                     height: parent.height
                     spacing: 6
 
                 Repeater {
+                    id: modeRepeater
                     model: [
                         { id: "apps",     label: "Apps",      icon: "󰀻" },
                         { id: "clip",     label: "Clipboard", icon: "󰅌" },
@@ -1608,16 +2032,51 @@ ColumnLayout {
             }
         }
 
-        // Clear unpinned clipboard entries button
+        // Clear Calc History button
+        Rectangle {
+            visible: root.effectiveMode === "calc" && root.cleanQuery.length === 0 && root.calcHistory.length > 0
+            implicitHeight: 32
+            implicitWidth: clrCalcLbl.implicitWidth + 18
+            radius: Theme.r(clrCalcMouse.pressed ? 10 : 16)
+            scale: clrCalcMouse.pressed ? 0.94 : 1.0
+            color: clrCalcMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
+            border.width: 1
+            border.color: clrCalcMouse.containsMouse ? Theme.m3Error : Theme.m3Line
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+            Text {
+                id: clrCalcLbl
+                anchors.centerIn: parent
+                text: "Clear History"
+                font.family: Theme.fontFamily
+                font.pixelSize: 10
+                font.weight: Font.Bold
+                color: clrCalcMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
+            }
+
+            MouseArea {
+                id: clrCalcMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.calcHistory = []
+            }
+        }
+
+        // Clear unpinned clipboard entries button (2-step confirm)
         Rectangle {
             visible: root.effectiveMode === "clip" && root.clipboardItems.length > 0
             implicitHeight: 32
             implicitWidth: clrClipLbl.implicitWidth + 18
             radius: Theme.r(clrClipMouse.pressed ? 10 : 16)
             scale: clrClipMouse.pressed ? 0.94 : 1.0
-            color: clrClipMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
+            color: root.confirmClearClip
+                ? Theme.m3Error
+                : (clrClipMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC)
             border.width: 1
-            border.color: clrClipMouse.containsMouse ? Theme.m3Error : Theme.m3Line
+            border.color: (root.confirmClearClip || clrClipMouse.containsMouse) ? Theme.m3Error : Theme.m3Line
             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
             Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -1625,11 +2084,11 @@ ColumnLayout {
             Text {
                 id: clrClipLbl
                 anchors.centerIn: parent
-                text: "Clear Unpinned"
+                text: root.confirmClearClip ? "Confirm Clear?" : "Clear Unpinned"
                 font.family: Theme.fontFamily
                 font.pixelSize: 10
                 font.weight: Font.Bold
-                color: clrClipMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
+                color: root.confirmClearClip ? Theme.m3OnError : (clrClipMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim)
             }
 
             MouseArea {
@@ -1637,7 +2096,14 @@ ColumnLayout {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.runClipboardAction("clear", 0)
+                onClicked: {
+                    if (!root.confirmClearClip) {
+                        root.confirmClearClip = true;
+                        clipClearResetTimer.restart();
+                    } else {
+                        root.runClipboardAction("clear", 0, false);
+                    }
+                }
             }
         }
 
@@ -1651,7 +2117,7 @@ ColumnLayout {
                 implicitWidth: newSnipLbl.implicitWidth + 18
                 radius: Theme.r(newSnipMouse.pressed ? 10 : 16)
                 scale: newSnipMouse.pressed ? 0.94 : 1.0
-                color: (root.composerOpen && !root._composerClipboardMode)
+                color: (root.composerOpen && !root._composerClipboardMode && root.editingSnippetId === 0)
                     ? Theme.m3Primary
                     : (newSnipMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
@@ -1665,7 +2131,7 @@ ColumnLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: 10
                     font.weight: Font.Bold
-                    color: (root.composerOpen && !root._composerClipboardMode) ? Theme.m3OnPrimary : Theme.m3Ink
+                    color: (root.composerOpen && !root._composerClipboardMode && root.editingSnippetId === 0) ? Theme.m3OnPrimary : Theme.m3Ink
                 }
 
                 MouseArea {
@@ -1674,11 +2140,11 @@ ColumnLayout {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (root.composerOpen && !root._composerClipboardMode) {
+                        if (root.composerOpen && !root._composerClipboardMode && root.editingSnippetId === 0) {
                             root.composerOpen = false;
                             searchInput.forceActiveFocus();
                         } else {
-                            root.openSnippetComposer(false);
+                            root.openSnippetComposer(false, "", null);
                         }
                     }
                 }
@@ -1716,7 +2182,7 @@ ColumnLayout {
                             root.composerOpen = false;
                             searchInput.forceActiveFocus();
                         } else {
-                            root.openSnippetComposer(true);
+                            root.openSnippetComposer(true, "", null);
                         }
                     }
                 }
@@ -1724,11 +2190,19 @@ ColumnLayout {
         }
     }
 
-    // --- Quick Web Search Card (? query) ---
+    // --- Quick Web Search / Direct URL / File Path / Zero-Result Fallback Card ---
+    readonly property var _fallbackAction: {
+        if (root.directActionInfo)
+            return root.directActionInfo;
+        if (root.effectiveMode === "apps" && root.filteredApps.length === 0 && root.cleanQuery.length > 0)
+            return { kind: "web", query: root.cleanQuery, title: "Search web for \"" + root.cleanQuery + "\"", engine: "DuckDuckGo (!g !gh !yt !aw !rs !mdn !w)", url: "https://duckduckgo.com/?q=" + encodeURIComponent(root.cleanQuery), icon: "󰖟" };
+        return null;
+    }
+
     Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: false
-        visible: root.effectiveMode === "apps" && root.webSearchQuery.length > 0
+        visible: root._fallbackAction !== null
         implicitHeight: 62
         radius: Theme.r(webSearchMouse.pressed ? 16 : 22)
         scale: webSearchMouse.pressed ? 0.985 : 1.0
@@ -1747,7 +2221,7 @@ ColumnLayout {
                 implicitHeight: 38
                 radius: Theme.r(19)
                 color: Theme.m3Primary
-                Text { anchors.centerIn: parent; text: "󰖟"; font.family: Theme.iconFont; font.pixelSize: 18; color: Theme.m3OnPrimary }
+                Text { anchors.centerIn: parent; text: root._fallbackAction ? root._fallbackAction.icon : "󰖟"; font.family: Theme.iconFont; font.pixelSize: 18; color: Theme.m3OnPrimary }
             }
 
             ColumnLayout {
@@ -1756,14 +2230,16 @@ ColumnLayout {
                 Text {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: "Search web for \"" + root.webSearchQuery + "\""
+                    text: root._fallbackAction ? root._fallbackAction.title : ""
                     font.family: Theme.fontFamily
                     font.pixelSize: 13
                     font.weight: Font.Bold
                     color: Theme.m3OnPrimaryContainer
                 }
                 Text {
-                    text: "DuckDuckGo · Press Enter to open in browser"
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    text: (root._fallbackAction ? root._fallbackAction.engine : "") + " · Press Enter to open"
                     font.family: Theme.fontFamily
                     font.pixelSize: 10
                     color: Theme.m3OnPrimaryContainer
@@ -1775,7 +2251,7 @@ ColumnLayout {
                 implicitWidth: webGoLbl.implicitWidth + 16
                 radius: Theme.r(13)
                 color: Theme.m3Primary
-                Text { id: webGoLbl; anchors.centerIn: parent; text: "Search"; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.m3OnPrimary }
+                Text { id: webGoLbl; anchors.centerIn: parent; text: (root._fallbackAction && root._fallbackAction.kind === "path") ? "Files" : "Open"; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.m3OnPrimary }
             }
         }
 
@@ -1784,7 +2260,7 @@ ColumnLayout {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.launchWebSearch(root.webSearchQuery)
+            onClicked: root.launchDirectAction(root._fallbackAction)
         }
     }
 
@@ -1814,13 +2290,35 @@ ColumnLayout {
                 delegate: Rectangle {
                     id: qTile
                     required property var modelData
+                    readonly property bool isPinned: ShellState.isAppPinned(qTile.modelData.id || qTile.modelData.name || "")
                     width: Math.max(90, Math.min(114, Math.floor((root.width - 48) / Math.max(1, root.quickLaunchApps.length))))
                     height: 86
                     radius: Theme.r(qMouse.pressed ? 16 : 22)
+                    scale: qMouse.pressed ? 0.93 : 1.0
                     color: qMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
 
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 120 } }
                     Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 120 } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        visible: qTile.isPinned
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: 6
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        radius: 8
+                        color: Theme.m3PrimaryContainer
+                        z: 2
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰐃"
+                            font.family: Theme.iconFont
+                            font.pixelSize: 9
+                            color: Theme.m3OnPrimaryContainer
+                        }
+                    }
 
                     Column {
                         anchors.centerIn: parent
@@ -1874,8 +2372,14 @@ ColumnLayout {
                         id: qMouse
                         anchors.fill: parent
                         hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.launchEntry(qTile.modelData)
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton)
+                                root.contextAppEntry = qTile.modelData;
+                            else
+                                root.launchEntry(qTile.modelData, false);
+                        }
                     }
                 }
             }
@@ -1979,9 +2483,15 @@ ColumnLayout {
                     id: gridMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     onEntered: root.selectedIndex = gridTile.index
-                    onClicked: root.launchEntry(gridTile.modelData)
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton)
+                            root.contextAppEntry = gridTile.modelData;
+                        else
+                            root.launchEntry(gridTile.modelData, !!(mouse.modifiers & Qt.ShiftModifier));
+                    }
                 }
             }
         }
@@ -2108,180 +2618,496 @@ ColumnLayout {
                     id: rowMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     onEntered: root.selectedIndex = appRow.index
-                    onClicked: root.launchEntry(appRow.modelData)
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton)
+                            root.contextAppEntry = appRow.modelData;
+                        else
+                            root.launchEntry(appRow.modelData, !!(mouse.modifiers & Qt.ShiftModifier));
+                    }
                 }
             }
         }
 
-        // 2. Clipboard History List
-        ListView {
-            id: clipList
+        // Right-Click App Context Action Bar
+        Rectangle {
+            id: appCtxBar
+            visible: root.effectiveMode === "apps" && root.contextAppEntry !== null
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 6
+            height: 44
+            radius: Theme.r(16)
+            color: Theme.m3SurfaceHighest
+            border.width: 1
+            border.color: Theme.m3Primary
+            z: 20
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: root.contextAppEntry ? String(root.contextAppEntry.name || "") : ""
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    color: Theme.m3Ink
+                }
+
+                Rectangle {
+                    implicitHeight: 26
+                    implicitWidth: ctxPinLbl.implicitWidth + 14
+                    radius: Theme.r(13)
+                    color: Theme.m3PrimaryContainer
+                    Text {
+                        id: ctxPinLbl
+                        anchors.centerIn: parent
+                        text: root.contextAppEntry && ShellState.isAppPinned(root.contextAppEntry.id || root.contextAppEntry.name || "") ? "Unpin" : "Pin Top"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: Theme.m3OnPrimaryContainer
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.contextAppEntry)
+                                ShellState.togglePinnedApp(root.contextAppEntry.id || root.contextAppEntry.name || "");
+                            root.contextAppEntry = null;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.contextAppEntry && root.contextAppEntry.command && root.contextAppEntry.command.length > 0
+                    implicitHeight: 26
+                    implicitWidth: ctxTermLbl.implicitWidth + 14
+                    radius: Theme.r(13)
+                    color: Theme.m3SurfaceC
+                    Text {
+                        id: ctxTermLbl
+                        anchors.centerIn: parent
+                        text: "Terminal"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        color: Theme.m3Ink
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const ent = root.contextAppEntry;
+                            root.contextAppEntry = null;
+                            if (ent)
+                                root.launchEntry(ent, true);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 26
+                    implicitWidth: ctxHideLbl.implicitWidth + 14
+                    radius: Theme.r(13)
+                    color: Theme.m3ErrorContainer
+                    Text {
+                        id: ctxHideLbl
+                        anchors.centerIn: parent
+                        text: "Hide"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: Theme.m3OnErrorContainer
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const ent = root.contextAppEntry;
+                            if (ent) {
+                                const cid = String(ent.id || ent.name || "").replace(/\.desktop$/i, "").toLowerCase().trim();
+                                if (cid.length > 0) {
+                                    Quickshell.execDetached([
+                                        Quickshell.shellPath("scripts/manage-settings.sh"),
+                                        "hidden-apps-add", "id", cid
+                                    ]);
+                                }
+                            }
+                            root.contextAppEntry = null;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: 12
+                    color: Theme.m3SurfaceC
+                    Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: 11; color: Theme.m3InkDim }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.contextAppEntry = null
+                    }
+                }
+            }
+        }
+
+        // 2. Clipboard History List + Filters + Inline Preview
+        ColumnLayout {
+            id: clipWrap
             readonly property bool shownMode: root.effectiveMode === "clip"
             opacity: shownMode ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
-            spacing: 4
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.filteredClipboard
+            spacing: 6
 
-            delegate: Rectangle {
-                id: clipRow
-                required property var modelData
-                required property int index
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
 
-                readonly property bool isSelected: clipRow.index === root.selectedIndex
-                readonly property bool isImage: String(clipRow.modelData.kind || "text") === "image"
-                    && String(clipRow.modelData.imagePath || "").length > 0
-
-                width: clipList.width
-                height: clipRow.isImage ? 64 : 54
-                radius: Theme.r(clipMouse.pressed ? 14 : 20)
-                scale: clipMouse.pressed ? 0.985 : 1.0
-                color: clipRow.isSelected
-                    ? Theme.m3PrimaryContainer
-                    : (clipMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-
-                MouseArea {
-                    id: clipMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: root.selectedIndex = clipRow.index
-                    onClicked: root.runClipboardAction("copy", clipRow.modelData.id)
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: 10
-
-                    Rectangle {
-                        implicitWidth: 28
-                        implicitHeight: 28
-                        radius: Theme.r(pinMouse.pressed ? 9 : 14)
-                        scale: pinMouse.pressed ? 0.90 : 1.0
-                        color: clipRow.modelData.pinned
-                            ? Theme.m3Primary
-                            : (pinMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                Repeater {
+                    model: [
+                        { id: "all",    label: "All" },
+                        { id: "pinned", label: "Pinned" },
+                        { id: "text",   label: "Text" },
+                        { id: "images", label: "Images" }
+                    ]
+                    delegate: Rectangle {
+                        id: cfChip
+                        required property var modelData
+                        readonly property bool active: root.clipFilter === cfChip.modelData.id
+                        implicitHeight: 26
+                        implicitWidth: cfLbl.implicitWidth + 16
+                        radius: Theme.r(13)
+                        scale: cfMouse.pressed ? 0.94 : 1.0
+                        color: cfChip.active ? Theme.m3Primary : (cfMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
                         Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
+                            id: cfLbl
                             anchors.centerIn: parent
-                            text: "󰐃"
-                            font.family: Theme.iconFont
-                            font.pixelSize: 12
-                            color: clipRow.modelData.pinned ? Theme.m3OnPrimary : Theme.m3InkDim
+                            text: cfChip.modelData.label
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: cfChip.active ? Font.Bold : Font.Medium
+                            color: cfChip.active ? Theme.m3OnPrimary : Theme.m3InkDim
                         }
 
                         MouseArea {
-                            id: pinMouse
+                            id: cfMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runClipboardAction("pin", clipRow.modelData.id)
+                            onClicked: {
+                                root.clipFilter = cfChip.modelData.id;
+                                root.selectedIndex = 0;
+                            }
                         }
                     }
+                }
 
-                    ClippingRectangle {
-                        visible: clipRow.isImage
-                        implicitWidth: 56
-                        implicitHeight: 46
-                        radius: Theme.r(10)
-                        color: Theme.m3SurfaceHigh
-                        border.width: 1
-                        border.color: Theme.m3Line
+                Item { Layout.fillWidth: true }
 
-                        Image {
-                            anchors.fill: parent
-                            asynchronous: true
-                            fillMode: Image.PreserveAspectCrop
-                            sourceSize: Qt.size(112, 92)
-                            source: clipRow.isImage ? ("file://" + clipRow.modelData.imagePath) : ""
-                        }
+                Text {
+                    visible: root.filteredClipboard.length > 0
+                    text: "Space Preview · Ctrl+P Pin"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 9
+                    color: Theme.m3InkDim
+                }
+            }
+
+            ListView {
+                id: clipList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 4
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.filteredClipboard
+
+                remove: Transition {
+                    enabled: !Theme.reducedMotion
+                    ParallelAnimation {
+                        NumberAnimation { property: "opacity"; to: 0; duration: Theme.animFast; easing.type: Easing.InCubic }
+                        NumberAnimation { property: "x"; to: 28; duration: Theme.animFast; easing.type: Easing.InCubic }
+                    }
+                }
+                displaced: Transition {
+                    enabled: !Theme.reducedMotion
+                    NumberAnimation { property: "y"; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                }
+
+                delegate: Rectangle {
+                    id: clipRow
+                    required property var modelData
+                    required property int index
+
+                    readonly property bool isSelected: clipRow.index === root.selectedIndex
+                    readonly property bool isImage: String(clipRow.modelData.kind || "text") === "image"
+                        && String(clipRow.modelData.imagePath || "").length > 0
+                    readonly property bool isExpanded: Number(clipRow.modelData.id || 0) === root.expandedClipId
+
+                    width: clipList.width
+                    height: clipRow.isExpanded ? (clipRow.isImage ? 210 : 126) : (clipRow.isImage ? 64 : 54)
+                    radius: Theme.r(clipMouse.pressed ? 14 : 20)
+                    scale: clipMouse.pressed ? 0.985 : 1.0
+                    color: clipRow.isSelected
+                        ? Theme.m3PrimaryContainer
+                        : (clipMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    MouseArea {
+                        id: clipMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: root.selectedIndex = clipRow.index
+                        onClicked: mouse => root.runClipboardAction("copy", clipRow.modelData.id, !!(mouse.modifiers & Qt.ShiftModifier))
                     }
 
                     ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        anchors.topMargin: 8
+                        anchors.bottomMargin: 8
+                        spacing: 6
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 6
+                            spacing: 10
 
-                            Text {
+                            Rectangle {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Theme.r(pinMouse.pressed ? 9 : 14)
+                                scale: pinMouse.pressed ? 0.90 : 1.0
+                                color: clipRow.modelData.pinned
+                                    ? Theme.m3Primary
+                                    : (pinMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰐃"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: 12
+                                    color: clipRow.modelData.pinned ? Theme.m3OnPrimary : Theme.m3InkDim
+                                }
+
+                                MouseArea {
+                                    id: pinMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.runClipboardAction("pin", clipRow.modelData.id, false)
+                                }
+                            }
+
+                            ClippingRectangle {
+                                visible: clipRow.isImage && !clipRow.isExpanded
+                                implicitWidth: 56
+                                implicitHeight: 46
+                                radius: Theme.r(10)
+                                color: Theme.m3SurfaceHigh
+                                border.width: 1
+                                border.color: Theme.m3Line
+
+                                Image {
+                                    anchors.fill: parent
+                                    asynchronous: true
+                                    fillMode: Image.PreserveAspectCrop
+                                    sourceSize: Qt.size(112, 92)
+                                    source: clipRow.isImage ? ("file://" + clipRow.modelData.imagePath) : ""
+                                }
+                            }
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                text: clipRow.modelData.preview || (clipRow.isImage ? "Copied image" : "")
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                font.weight: clipRow.isSelected ? Font.Bold : Font.Medium
-                                color: clipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3Ink
+                                spacing: 2
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: clipRow.modelData.preview || (clipRow.isImage ? "Copied image" : "")
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 11
+                                        font.weight: clipRow.isSelected ? Font.Bold : Font.Medium
+                                        color: clipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3Ink
+                                    }
+
+                                    Rectangle {
+                                        visible: clipRow.isImage && Number(clipRow.modelData.width || 0) > 0 && Number(clipRow.modelData.height || 0) > 0
+                                        implicitHeight: 18
+                                        implicitWidth: imgDimLbl.implicitWidth + 10
+                                        radius: Theme.r(9)
+                                        color: clipRow.isSelected ? Theme.m3Primary : Theme.m3SecondaryContainer
+
+                                        Text {
+                                            id: imgDimLbl
+                                            anchors.centerIn: parent
+                                            text: Number(clipRow.modelData.width || 0) + "×" + Number(clipRow.modelData.height || 0)
+                                            font.family: Theme.monoFont
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                            color: clipRow.isSelected ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: (clipRow.isImage ? "PNG image · " : "")
+                                        + (clipRow.modelData.pinned ? "Pinned · " : "")
+                                        + (clipRow.modelData.time || "")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 9
+                                    color: clipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
+                                }
                             }
 
                             Rectangle {
-                                visible: clipRow.isImage && Number(clipRow.modelData.width || 0) > 0 && Number(clipRow.modelData.height || 0) > 0
-                                implicitHeight: 18
-                                implicitWidth: imgDimLbl.implicitWidth + 10
-                                radius: Theme.r(9)
-                                color: clipRow.isSelected ? Theme.m3Primary : Theme.m3SecondaryContainer
+                                visible: !clipRow.isImage && String(clipRow.modelData.text || "").trim().length > 0
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Theme.r(saveSnipClipMouse.pressed ? 9 : 14)
+                                scale: saveSnipClipMouse.pressed ? 0.90 : 1.0
+                                color: saveSnipClipMouse.containsMouse ? Theme.m3SecondaryContainer : "transparent"
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                 Text {
-                                    id: imgDimLbl
                                     anchors.centerIn: parent
-                                    text: Number(clipRow.modelData.width || 0) + "×" + Number(clipRow.modelData.height || 0)
-                                    font.family: Theme.monoFont
-                                    font.pixelSize: 9
-                                    font.weight: Font.Bold
-                                    color: clipRow.isSelected ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
+                                    text: "󰅍"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: 12
+                                    color: saveSnipClipMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim
+                                }
+
+                                MouseArea {
+                                    id: saveSnipClipMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const body = String(clipRow.modelData.text || "");
+                                        root.openInMode("snippets");
+                                        root.openSnippetComposer(false, body, null);
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Theme.r(expClipMouse.pressed ? 9 : 14)
+                                scale: expClipMouse.pressed ? 0.90 : 1.0
+                                color: clipRow.isExpanded ? Theme.m3Primary : (expClipMouse.containsMouse ? Theme.m3SurfaceHighest : "transparent")
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: clipRow.isExpanded ? "󰅃" : "󰈈"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: 12
+                                    color: clipRow.isExpanded ? Theme.m3OnPrimary : Theme.m3InkDim
+                                }
+
+                                MouseArea {
+                                    id: expClipMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const cid = Number(clipRow.modelData.id || 0);
+                                        root.expandedClipId = (root.expandedClipId === cid) ? 0 : cid;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Theme.r(delMouse.pressed ? 9 : 14)
+                                scale: delMouse.pressed ? 0.90 : 1.0
+                                color: delMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰆴"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: 12
+                                    color: delMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
+                                }
+
+                                MouseArea {
+                                    id: delMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.runClipboardAction("delete", clipRow.modelData.id, false)
                                 }
                             }
                         }
 
-                        Text {
-                            text: (clipRow.isImage ? "PNG image · " : "")
-                                + (clipRow.modelData.pinned ? "Pinned · " : "")
-                                + (clipRow.modelData.time || "")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 9
-                            color: clipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
-                        }
-                    }
+                        // Expandable full preview pane
+                        Rectangle {
+                            visible: clipRow.isExpanded
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: Theme.r(12)
+                            color: Theme.m3SurfaceC
+                            border.width: 1
+                            border.color: Theme.m3Line
+                            clip: true
 
-                    Rectangle {
-                        implicitWidth: 28
-                        implicitHeight: 28
-                        radius: Theme.r(delMouse.pressed ? 9 : 14)
-                        scale: delMouse.pressed ? 0.90 : 1.0
-                        color: delMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
-                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Image {
+                                visible: clipRow.isImage
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectFit
+                                source: (clipRow.isImage && clipRow.isExpanded) ? ("file://" + clipRow.modelData.imagePath) : ""
+                            }
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰆴"
-                            font.family: Theme.iconFont
-                            font.pixelSize: 12
-                            color: delMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
-                        }
-
-                        MouseArea {
-                            id: delMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runClipboardAction("delete", clipRow.modelData.id)
+                            Text {
+                                visible: !clipRow.isImage
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                text: String(clipRow.modelData.text || clipRow.modelData.preview || "")
+                                wrapMode: Text.WrapAnywhere
+                                elide: Text.ElideRight
+                                maximumLineCount: 4
+                                font.family: Theme.monoFont
+                                font.pixelSize: 10
+                                color: Theme.m3Ink
+                            }
                         }
                     }
                 }
@@ -2301,12 +3127,22 @@ ColumnLayout {
             boundsBehavior: Flickable.StopAtBounds
             model: root.calcResults
 
+            remove: Transition {
+                enabled: !Theme.reducedMotion
+                NumberAnimation { property: "opacity"; to: 0; duration: Theme.animFast; easing.type: Easing.InCubic }
+            }
+            displaced: Transition {
+                enabled: !Theme.reducedMotion
+                NumberAnimation { property: "y"; duration: Theme.animFast; easing.type: Easing.OutCubic }
+            }
+
             delegate: Rectangle {
                 id: calcRow
                 required property var modelData
                 required property int index
 
                 readonly property bool isSelected: calcRow.index === root.selectedIndex
+                readonly property bool hasSwatch: !!calcRow.modelData.swatch && String(calcRow.modelData.swatch).length > 0
 
                 width: calcList.width
                 height: 62
@@ -2318,6 +3154,25 @@ ColumnLayout {
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                MouseArea {
+                    id: calcMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: root.selectedIndex = calcRow.index
+                    onClicked: mouse => {
+                        if (!calcRow.modelData.isHistory && root.cleanQuery.length > 0)
+                            root.recordCalcHistory(root.cleanQuery, calcRow.modelData.copyVal);
+                        if (mouse.modifiers & Qt.ShiftModifier) {
+                            searchInput.text = "= " + String(calcRow.modelData.copyVal || "");
+                            searchInput.forceActiveFocus();
+                        } else {
+                            root.copyPlainText(calcRow.modelData.copyVal);
+                            root.closeRequested();
+                        }
+                    }
+                }
 
                 RowLayout {
                     anchors.fill: parent
@@ -2332,12 +3187,14 @@ ColumnLayout {
                         M3Blob {
                             anchors.fill: parent
                             kind: ShellState.m3Shape
-                            color: calcRow.isSelected ? Theme.m3Primary : Theme.m3SecondaryContainer
+                            color: calcRow.hasSwatch
+                                ? calcRow.modelData.swatch
+                                : (calcRow.isSelected ? Theme.m3Primary : Theme.m3SecondaryContainer)
                         }
 
                         Text {
                             anchors.centerIn: parent
-                            text: calcRow.modelData.icon
+                            text: calcRow.hasSwatch ? "" : calcRow.modelData.icon
                             font.family: Theme.iconFont
                             font.pixelSize: 17
                             color: calcRow.isSelected ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
@@ -2360,6 +3217,8 @@ ColumnLayout {
 
                         Text {
                             text: calcRow.modelData.sub
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
                             color: calcRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
@@ -2413,20 +3272,6 @@ ColumnLayout {
                             font.weight: Font.Bold
                             color: calcRow.isSelected ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
                         }
-                    }
-                }
-
-                MouseArea {
-                    id: calcMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: root.selectedIndex = calcRow.index
-                    onClicked: {
-                        if (!calcRow.modelData.isHistory && root.cleanQuery.length > 0)
-                            root.recordCalcHistory(root.cleanQuery, calcRow.modelData.copyVal);
-                        root.copyPlainText(calcRow.modelData.copyVal);
-                        root.closeRequested();
                     }
                 }
             }
@@ -2509,6 +3354,25 @@ ColumnLayout {
                     }
 
                     Rectangle {
+                        readonly property var stInfo: root.cmdStatusInfo(cmdRow.modelData.id)
+                        visible: stInfo.has
+                        implicitHeight: 22
+                        implicitWidth: cmdStateLbl.implicitWidth + 12
+                        radius: Theme.r(11)
+                        color: stInfo.active ? Theme.m3Primary : Theme.m3SurfaceHigh
+
+                        Text {
+                            id: cmdStateLbl
+                            anchors.centerIn: parent
+                            text: stInfo.label
+                            font.family: Theme.monoFont
+                            font.pixelSize: 9
+                            font.weight: Font.Bold
+                            color: stInfo.active ? Theme.m3OnPrimary : Theme.m3InkDim
+                        }
+                    }
+
+                    Rectangle {
                         visible: cmdRow.isSelected
                         implicitHeight: 24
                         implicitWidth: runHintLbl.implicitWidth + 16
@@ -2538,62 +3402,177 @@ ColumnLayout {
             }
         }
 
-        // 5. Emoji & Nerd Font Picker
-        GridView {
-            id: emojiGrid
-            readonly property int gridCols: Math.max(6, Math.floor(Math.max(360, width) / 60))
+        // 5. Emoji & Nerd Font Picker (with Categories, Recents & Name Bar)
+        ColumnLayout {
+            id: emojiWrap
             readonly property bool shownMode: root.effectiveMode === "emoji"
             opacity: shownMode ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
-            cellWidth: Math.floor(width / gridCols)
-            cellHeight: 56
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.filteredEmojis
+            spacing: 6
 
-            delegate: Rectangle {
-                id: emojiCell
-                required property var modelData
-                required property int index
-                readonly property bool isSelected: emojiCell.index === root.selectedIndex
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
 
-                width: emojiGrid.cellWidth - 4
-                height: emojiGrid.cellHeight - 4
-                radius: Theme.r(emojiCell.isSelected ? 12 : 16)
-                color: emojiCell.isSelected
-                    ? Theme.m3PrimaryContainer
-                    : (emojiMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
-                scale: emojiMouse.pressed ? 0.92 : (emojiMouse.containsMouse ? 1.06 : 1.0)
+                Repeater {
+                    model: [
+                        { id: "all",     label: "All" },
+                        { id: "faces",   label: "Faces" },
+                        { id: "hands",   label: "Hands" },
+                        { id: "tech",    label: "Tech" },
+                        { id: "objects", label: "Objects" },
+                        { id: "nerd",    label: "Nerd" }
+                    ]
+                    delegate: Rectangle {
+                        id: emCatChip
+                        required property var modelData
+                        readonly property bool active: root.emojiCat === emCatChip.modelData.id
+                        implicitHeight: 26
+                        implicitWidth: emCatLbl.implicitWidth + 14
+                        radius: Theme.r(13)
+                        scale: emCatMouse.pressed ? 0.94 : 1.0
+                        color: emCatChip.active ? Theme.m3Primary : (emCatMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Text {
+                            id: emCatLbl
+                            anchors.centerIn: parent
+                            text: emCatChip.modelData.label
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: emCatChip.active ? Font.Bold : Font.Medium
+                            color: emCatChip.active ? Theme.m3OnPrimary : Theme.m3InkDim
+                        }
 
-                Text {
-                    anchors.centerIn: parent
-                    text: emojiCell.modelData.g
-                    font.family: Theme.iconFont
-                    font.pixelSize: 21
-                    color: emojiCell.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3Ink
+                        MouseArea {
+                            id: emCatMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.emojiCat = emCatChip.modelData.id;
+                                root.selectedIndex = 0;
+                            }
+                        }
+                    }
                 }
 
-                MouseArea {
-                    id: emojiMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: root.selectedIndex = emojiCell.index
-                    onClicked: {
-                        root.copyPlainText(emojiCell.modelData.g);
-                        root.closeRequested();
+                Item { Layout.fillWidth: true }
+
+                Text {
+                    visible: root.hoveredEmojiName.length > 0 || (root.selectedIndex < root.filteredEmojis.length)
+                    text: root.hoveredEmojiName.length > 0
+                        ? root.hoveredEmojiName
+                        : (root.selectedIndex < root.filteredEmojis.length ? root.filteredEmojis[root.selectedIndex].n : "")
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: 210
+                    font.family: Theme.monoFont
+                    font.pixelSize: 10
+                    color: Theme.m3InkDim
+                }
+            }
+
+            // Recent Emojis Strip
+            RowLayout {
+                visible: ShellState.recentEmojis && ShellState.recentEmojis.length > 0 && root.cleanQuery.length === 0
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Recent:"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    color: Theme.m3InkDim
+                }
+
+                Repeater {
+                    model: (ShellState.recentEmojis || []).slice(0, 10)
+                    delegate: Rectangle {
+                        id: recEmPill
+                        required property string modelData
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        radius: Theme.r(9)
+                        scale: recEmMouse.pressed ? 0.90 : 1.0
+                        color: recEmMouse.containsMouse ? Theme.m3PrimaryContainer : Theme.m3SurfaceHigh
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: recEmPill.modelData
+                            font.family: Theme.iconFont
+                            font.pixelSize: 15
+                        }
+
+                        MouseArea {
+                            id: recEmMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mouse => root.pickEmoji(recEmPill.modelData, !!(mouse.modifiers & Qt.ShiftModifier))
+                        }
+                    }
+                }
+            }
+
+            GridView {
+                id: emojiGrid
+                readonly property int gridCols: Math.max(6, Math.floor(Math.max(360, width) / 60))
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                cellWidth: Math.floor(width / gridCols)
+                cellHeight: 56
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.filteredEmojis
+
+                delegate: Rectangle {
+                    id: emojiCell
+                    required property var modelData
+                    required property int index
+                    readonly property bool isSelected: emojiCell.index === root.selectedIndex
+
+                    width: emojiGrid.cellWidth - 4
+                    height: emojiGrid.cellHeight - 4
+                    radius: Theme.r(emojiCell.isSelected ? 12 : 16)
+                    color: emojiCell.isSelected
+                        ? Theme.m3PrimaryContainer
+                        : (emojiMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+                    scale: emojiMouse.pressed ? 0.92 : (emojiMouse.containsMouse ? 1.06 : 1.0)
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: emojiCell.modelData.g
+                        font.family: Theme.iconFont
+                        font.pixelSize: 21
+                        color: emojiCell.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3Ink
+                    }
+
+                    MouseArea {
+                        id: emojiMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: {
+                            root.selectedIndex = emojiCell.index;
+                            root.hoveredEmojiName = emojiCell.modelData.n;
+                        }
+                        onExited: root.hoveredEmojiName = ""
+                        onClicked: mouse => root.pickEmoji(emojiCell.modelData.g, !!(mouse.modifiers & Qt.ShiftModifier))
                     }
                 }
             }
         }
 
-        // 6. Snippets Vault List + Inline Composer
+        // 6. Snippets Vault List + Animated Inline Composer
         ColumnLayout {
             id: snippetsWrap
             readonly property bool shownMode: root.effectiveMode === "snippets"
@@ -2604,18 +3583,93 @@ ColumnLayout {
             anchors.margins: 10
             spacing: 8
 
-            Rectangle {
-                visible: root.composerOpen
+            // Tag Filter Chips
+            Flickable {
+                visible: root.snippetTags.length > 0
                 Layout.fillWidth: true
-                implicitHeight: compCol.implicitHeight + 18
+                implicitHeight: 28
+                contentWidth: snipTagRow.implicitWidth
+                contentHeight: height
+                clip: true
+
+                RowLayout {
+                    id: snipTagRow
+                    spacing: 6
+
+                    Rectangle {
+                        implicitHeight: 26
+                        implicitWidth: allTagLbl.implicitWidth + 14
+                        radius: Theme.r(13)
+                        color: root.snippetTagFilter.length === 0 ? Theme.m3Primary : Theme.m3SurfaceHigh
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Text {
+                            id: allTagLbl
+                            anchors.centerIn: parent
+                            text: "All"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: root.snippetTagFilter.length === 0 ? Font.Bold : Font.Medium
+                            color: root.snippetTagFilter.length === 0 ? Theme.m3OnPrimary : Theme.m3InkDim
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.snippetTagFilter = ""
+                        }
+                    }
+
+                    Repeater {
+                        model: root.snippetTags
+                        delegate: Rectangle {
+                            id: tagChip
+                            required property string modelData
+                            readonly property bool active: root.snippetTagFilter.toLowerCase() === tagChip.modelData.toLowerCase()
+                            implicitHeight: 26
+                            implicitWidth: tChipLbl.implicitWidth + 14
+                            radius: Theme.r(13)
+                            color: tagChip.active ? Theme.m3Primary : (tChipMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Text {
+                                id: tChipLbl
+                                anchors.centerIn: parent
+                                text: "#" + tagChip.modelData
+                                font.family: Theme.monoFont
+                                font.pixelSize: 9
+                                font.weight: tagChip.active ? Font.Bold : Font.Medium
+                                color: tagChip.active ? Theme.m3OnPrimary : Theme.m3InkDim
+                            }
+                            MouseArea {
+                                id: tChipMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.snippetTagFilter = tagChip.active ? "" : tagChip.modelData
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                id: composerBox
+                Layout.fillWidth: true
+                readonly property real targetHeight: root.composerOpen ? (compCol.implicitHeight + 20) : 0
+                implicitHeight: targetHeight
+                opacity: root.composerOpen ? 1.0 : 0.0
+                visible: implicitHeight > 1 || opacity > 0.01
+                clip: true
                 radius: Theme.r(18)
                 color: Theme.m3SurfaceC
-                border.width: 1
+                border.width: root.composerOpen ? 1 : 0
                 border.color: Theme.m3Line
+                Behavior on implicitHeight { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 ColumnLayout {
                     id: compCol
-                    anchors.fill: parent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     anchors.margins: 10
                     spacing: 8
 
@@ -2636,7 +3690,7 @@ ColumnLayout {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 12
                                 visible: snipTitleInput.text.length === 0
-                                text: "Snippet title"
+                                text: root.editingSnippetId > 0 ? "Edit snippet title" : "Snippet title"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 color: Theme.m3InkDim
@@ -2657,6 +3711,7 @@ ColumnLayout {
                                 Keys.onTabPressed: snipTagInput.forceActiveFocus()
                                 Keys.onEscapePressed: {
                                     root.composerOpen = false;
+                                    root.editingSnippetId = 0;
                                     searchInput.forceActiveFocus();
                                 }
                                 Keys.onReturnPressed: {
@@ -2707,11 +3762,14 @@ ColumnLayout {
                                 }
                                 Keys.onEscapePressed: {
                                     root.composerOpen = false;
+                                    root.editingSnippetId = 0;
                                     searchInput.forceActiveFocus();
                                 }
                                 Keys.onReturnPressed: {
                                     if (root._composerClipboardMode)
                                         root.saveComposerSnippet();
+                                    else
+                                        snipBodyInput.forceActiveFocus();
                                 }
                             }
                         }
@@ -2720,37 +3778,61 @@ ColumnLayout {
                     Rectangle {
                         visible: !root._composerClipboardMode
                         Layout.fillWidth: true
-                        implicitHeight: 66
+                        implicitHeight: 74
                         radius: Theme.r(14)
                         color: Theme.m3SurfaceHigh
                         border.width: snipBodyInput.activeFocus ? 1 : 0
                         border.color: Theme.m3Primary
+                        clip: true
 
                         Text {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.margins: 10
                             visible: snipBodyInput.text.length === 0
-                            text: "Enter reusable command, path, or template text..."
+                            text: "Command or template (supports {{date}}, {{time}}, {{iso}}, {{uuid}})..."
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             color: Theme.m3InkDim
                         }
 
-                        TextEdit {
-                            id: snipBodyInput
+                        Flickable {
+                            id: snipBodyFlick
                             anchors.fill: parent
-                            anchors.margins: 10
-                            color: Theme.m3Ink
-                            selectionColor: Theme.m3Primary
-                            selectedTextColor: Theme.m3OnPrimary
-                            font.family: Theme.monoFont
-                            font.pixelSize: 11
-                            wrapMode: TextEdit.Wrap
+                            anchors.margins: 8
+                            contentWidth: width
+                            contentHeight: Math.max(height, snipBodyInput.contentHeight)
                             clip: true
-                            Keys.onEscapePressed: {
-                                root.composerOpen = false;
-                                searchInput.forceActiveFocus();
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            TextEdit {
+                                id: snipBodyInput
+                                width: snipBodyFlick.width
+                                height: Math.max(snipBodyFlick.height, contentHeight)
+                                color: Theme.m3Ink
+                                selectionColor: Theme.m3Primary
+                                selectedTextColor: Theme.m3OnPrimary
+                                font.family: Theme.monoFont
+                                font.pixelSize: 11
+                                wrapMode: TextEdit.Wrap
+                                onCursorRectangleChanged: {
+                                    const cr = cursorRectangle;
+                                    if (cr.y < snipBodyFlick.contentY)
+                                        snipBodyFlick.contentY = cr.y;
+                                    else if (cr.y + cr.height > snipBodyFlick.contentY + snipBodyFlick.height)
+                                        snipBodyFlick.contentY = cr.y + cr.height - snipBodyFlick.height;
+                                }
+                                Keys.onPressed: event => {
+                                    if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                                        root.saveComposerSnippet();
+                                        event.accepted = true;
+                                    }
+                                }
+                                Keys.onEscapePressed: {
+                                    root.composerOpen = false;
+                                    root.editingSnippetId = 0;
+                                    searchInput.forceActiveFocus();
+                                }
                             }
                         }
                     }
@@ -2763,7 +3845,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: root.snippetsError.length > 0
                                 ? root.snippetsError
-                                : (root._composerClipboardMode ? "Reads current clipboard text safely into vault" : "Saved with 0600 permissions")
+                                : (root._composerClipboardMode ? "Reads current clipboard text safely into vault" : "Ctrl+Enter to save · {{date}} {{time}} {{uuid}}")
                             elide: Text.ElideRight
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
@@ -2792,6 +3874,7 @@ ColumnLayout {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     root.composerOpen = false;
+                                    root.editingSnippetId = 0;
                                     searchInput.forceActiveFocus();
                                 }
                             }
@@ -2806,7 +3889,7 @@ ColumnLayout {
                             Text {
                                 id: svSnipTxt
                                 anchors.centerIn: parent
-                                text: "Save snippet"
+                                text: root.editingSnippetId > 0 ? "Update snippet" : "Save snippet"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
@@ -2824,15 +3907,55 @@ ColumnLayout {
                 }
             }
 
+            Rectangle {
+                visible: !root.composerOpen && root.snippetsError.length > 0
+                Layout.fillWidth: true
+                implicitHeight: 30
+                radius: Theme.r(10)
+                color: Theme.m3ErrorContainer
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 8
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: root.snippetsError
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 10
+                        color: Theme.m3OnErrorContainer
+                    }
+                    Text {
+                        text: "󰅖"
+                        font.family: Theme.iconFont
+                        font.pixelSize: 11
+                        color: Theme.m3OnErrorContainer
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.snippetsError = "" }
+                    }
+                }
+            }
+
             ListView {
                 id: snipList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: !root.snippetsLoading && root.snippetsError.length === 0 && root.filteredSnippets.length > 0
+                visible: !root.snippetsLoading && root.filteredSnippets.length > 0
                 spacing: 4
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.filteredSnippets
+
+                remove: Transition {
+                    enabled: !Theme.reducedMotion
+                    ParallelAnimation {
+                        NumberAnimation { property: "opacity"; to: 0; duration: Theme.animFast; easing.type: Easing.InCubic }
+                        NumberAnimation { property: "x"; to: 28; duration: Theme.animFast; easing.type: Easing.InCubic }
+                    }
+                }
+                displaced: Transition {
+                    enabled: !Theme.reducedMotion
+                    NumberAnimation { property: "y"; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                }
 
                 delegate: Rectangle {
                     id: snipRow
@@ -2858,7 +3981,7 @@ ColumnLayout {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onEntered: root.selectedIndex = snipRow.index
-                        onClicked: root.runSnippetAction("copy", snipRow.modelData.id)
+                        onClicked: mouse => root.runSnippetAction("copy", snipRow.modelData.id, !!(mouse.modifiers & Qt.ShiftModifier))
                     }
 
                     RowLayout {
@@ -2891,7 +4014,7 @@ ColumnLayout {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.runSnippetAction("pin", snipRow.modelData.id)
+                                onClicked: root.runSnippetAction("pin", snipRow.modelData.id, false)
                             }
                         }
 
@@ -2927,6 +4050,23 @@ ColumnLayout {
                                         font.pixelSize: 9
                                         color: snipRow.isSelected ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
                                     }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            const tg = String(snipRow.modelData.tag || "");
+                                            root.snippetTagFilter = (root.snippetTagFilter === tg) ? "" : tg;
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    visible: Number(snipRow.modelData.useCount || 0) > 0
+                                    text: "×" + Number(snipRow.modelData.useCount || 0)
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: 9
+                                    color: snipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
                                 }
                             }
 
@@ -2938,6 +4078,32 @@ ColumnLayout {
                                 font.family: Theme.monoFont
                                 font.pixelSize: 10
                                 color: snipRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
+                            }
+                        }
+
+                        Rectangle {
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            radius: Theme.r(snipEditMouse.pressed ? 9 : 14)
+                            scale: snipEditMouse.pressed ? 0.90 : 1.0
+                            color: snipEditMouse.containsMouse ? Theme.m3SecondaryContainer : "transparent"
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰏫"
+                                font.family: Theme.iconFont
+                                font.pixelSize: 12
+                                color: snipEditMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim
+                            }
+
+                            MouseArea {
+                                id: snipEditMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.openSnippetComposer(false, "", snipRow.modelData)
                             }
                         }
 
@@ -2963,7 +4129,7 @@ ColumnLayout {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.runSnippetAction("delete", snipRow.modelData.id)
+                                onClicked: root.runSnippetAction("delete", snipRow.modelData.id, false)
                             }
                         }
                     }
@@ -2974,10 +4140,10 @@ ColumnLayout {
         // Empty / Loading / Error State Text
         ColumnLayout {
             anchors.centerIn: parent
-            visible: (root.effectiveMode === "apps" && root.webSearchQuery.length > 0)
+            visible: (root._fallbackAction !== null)
                 ? false
                 : (root.effectiveMode === "snippets"
-                    ? (!root.composerOpen && (root.snippetsLoading || root.snippetsError.length > 0 || root.filteredSnippets.length === 0))
+                    ? (!root.composerOpen && (root.snippetsLoading || root.filteredSnippets.length === 0))
                     : (root.currentCount === 0))
             spacing: 10
 
@@ -3060,12 +4226,22 @@ ColumnLayout {
             spacing: 12
 
             Repeater {
-                model: [
-                    { k: "Arrows", l: "Navigate" },
-                    { k: "Enter",  l: "Open" },
-                    { k: "Esc",    l: "Close" },
-                    { k: "> = ; :", l: "Modes" }
-                ]
+                model: {
+                    if (root.effectiveMode === "clip")
+                        return [{ k: "Space", l: "Preview" }, { k: "Ctrl+P", l: "Pin" }, { k: "Shift+Enter", l: "Copy Only" }, { k: "Shift+Del", l: "Delete" }];
+                    if (root.effectiveMode === "snippets")
+                        return [{ k: "Ctrl+N", l: "New" }, { k: "Ctrl+P", l: "Pin" }, { k: "Shift+Enter", l: "Raw Copy" }, { k: "Alt+1..6", l: "Modes" }];
+                    if (root.effectiveMode === "calc")
+                        return [{ k: "Enter", l: "Copy" }, { k: "Shift+Enter", l: "Chain" }, { k: "Esc", l: "Clear" }, { k: "Alt+1..6", l: "Modes" }];
+                    if (root.effectiveMode === "emoji")
+                        return [{ k: "Arrows", l: "Navigate" }, { k: "Enter", l: "Copy" }, { k: "Shift+Enter", l: "Multi-Pick" }, { k: "Alt+1..6", l: "Modes" }];
+                    return [
+                        { k: "Ctrl+P", l: "Pin" },
+                        { k: "Right-Click", l: "Menu" },
+                        { k: "Alt+1..6", l: "Modes" },
+                        { k: "? !g > = ; :", l: "Bangs" }
+                    ];
+                }
                 delegate: RowLayout {
                     id: khFoot
                     required property var modelData

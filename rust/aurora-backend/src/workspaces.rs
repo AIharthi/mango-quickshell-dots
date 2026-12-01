@@ -373,6 +373,73 @@ pub fn delete_session_in(path: &Path, id: u64) -> Result<Vec<WorkspaceSession>, 
     Ok(list)
 }
 
+pub fn rename_session_in(
+    path: &Path,
+    id: u64,
+    new_name: &str,
+) -> Result<Vec<WorkspaceSession>, String> {
+    let clean_name = sanitize_label(new_name, MAX_NAME_CHARS);
+    if clean_name.is_empty() {
+        return Err("Session name cannot be empty".to_string());
+    }
+    let _lock = FileLock::acquire(path)?;
+    let mut list = load_sessions_from(path);
+    let mut found = false;
+    for s in &mut list {
+        if s.id == id {
+            s.name = clean_name;
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err(format!("Workspace session {id} not found"));
+    }
+    save_sessions_to(path, &list)?;
+    Ok(list)
+}
+
+fn current_running_appids() -> HashSet<String> {
+    let mut set = HashSet::new();
+    let Some(raw) = which("mmsg").and_then(|_| run_stdout("mmsg", &["get", "all-clients"])) else {
+        return set;
+    };
+    let Ok(val) = json::parse(&raw) else {
+        return set;
+    };
+    let Some(arr) = val
+        .get("clients")
+        .and_then(|v| v.as_arr())
+        .or_else(|| val.as_arr())
+    else {
+        return set;
+    };
+    for c in arr {
+        if let Some(aid) = c.get_str("appid") {
+            let norm = aid.trim().to_ascii_lowercase();
+            if !norm.is_empty() {
+                set.insert(norm);
+            }
+        }
+    }
+    set
+}
+
+fn is_app_running(app: &SavedApp, running: &HashSet<String>) -> bool {
+    let candidates = [
+        app.appid.trim().to_ascii_lowercase(),
+        app.exec_bin.trim().to_ascii_lowercase(),
+        app.desktop_id
+            .trim()
+            .strip_suffix(".desktop")
+            .unwrap_or(app.desktop_id.trim())
+            .to_ascii_lowercase(),
+    ];
+    candidates
+        .iter()
+        .any(|c| !c.is_empty() && running.contains(c))
+}
+
 pub fn cmd_workspaces(args: &[String]) -> Result<(), String> {
     let op = args.first().map(String::as_str).unwrap_or("list");
     let rest = args.get(1..).unwrap_or(&[]);
@@ -391,18 +458,39 @@ pub fn cmd_workspaces(args: &[String]) -> Result<(), String> {
             println!("{}", sessions_to_json(&updated));
             Ok(())
         }
+        "rename" => {
+            let id: u64 = rest
+                .first()
+                .and_then(|s| s.parse().ok())
+                .ok_or_else(|| "Usage: workspaces rename <id> <new_name>".to_string())?;
+            let new_name = rest.get(1..).unwrap_or(&[]).join(" ");
+            let updated = rename_session_in(&path, id, &new_name)?;
+            println!("{}", sessions_to_json(&updated));
+            Ok(())
+        }
         "restore" => {
             let id: u64 = rest
                 .first()
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(|| "Missing workspace session id".to_string())?;
+            let skip_running = rest.iter().any(|s| s == "--skip-running");
             let sessions = load_sessions_from(&path);
             let target = sessions
                 .into_iter()
                 .find(|s| s.id == id)
                 .ok_or_else(|| format!("Workspace session {id} not found"))?;
+            let running = if skip_running {
+                current_running_appids()
+            } else {
+                HashSet::new()
+            };
             let mut launched = 0u64;
+            let mut skipped = 0u64;
             for app in &target.apps {
+                if skip_running && is_app_running(app, &running) {
+                    skipped += 1;
+                    continue;
+                }
                 if launch_saved_app(app) {
                     launched += 1;
                 }
@@ -411,6 +499,7 @@ pub fn cmd_workspaces(args: &[String]) -> Result<(), String> {
             o.obj_start();
             o.kv_bool("ok", true);
             o.kv_u64("launched", launched);
+            o.kv_u64("skipped", skipped);
             o.obj_end();
             println!("{}", o.finish());
             Ok(())
@@ -452,6 +541,14 @@ mod tests {
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].name, "Dev Work");
         assert_eq!(saved[0].window_count, 1);
+
+        let renamed = rename_session_in(&path, saved[0].id, "Coding").expect("rename ok");
+        assert_eq!(renamed[0].name, "Coding");
+
+        let mut running = HashSet::new();
+        running.insert("foot".to_string());
+        assert!(is_app_running(&renamed[0].apps[0], &running));
+        assert!(!is_app_running(&renamed[0].apps[0], &HashSet::new()));
 
         let after_del = delete_session_in(&path, saved[0].id).expect("delete ok");
         assert!(after_del.is_empty());

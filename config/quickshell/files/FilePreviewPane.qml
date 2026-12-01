@@ -317,6 +317,9 @@ Rectangle {
                         color: thImpMouse.containsMouse ? Theme.success : Theme.withAlpha(Theme.success, 0.16)
                         border.width: Theme.activeControlBorderWidth
                         border.color: Theme.success
+                        scale: thImpMouse.pressed ? 0.96 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -344,6 +347,9 @@ Rectangle {
                         color: exMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
                         border.width: Theme.activeControlBorderWidth
                         border.color: root.fileStyle.accent
+                        scale: exMouse.pressed ? 0.96 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -439,6 +445,9 @@ Rectangle {
                                 : (bmMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                             border.width: root.isBookmarked ? Theme.activeControlBorderWidth : 0
                             border.color: root.fileStyle.accent
+                            scale: bmMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -600,9 +609,12 @@ Rectangle {
                                 implicitHeight: 16
                                 implicitWidth: xLbl.implicitWidth + 8
                                 radius: Theme.r(4)
-                                color: root.isExecNow ? Theme.success : Theme.cardBg
+                                color: root.isExecNow ? Theme.success : (xToggleMouse.containsMouse ? Theme.controlFillHover : Theme.cardBg)
                                 border.width: root.isExecNow ? Theme.activeControlBorderWidth : Theme.subBorderWidth
                                 border.color: root.isExecNow ? Theme.success : Theme.hairlineBorder
+                                scale: xToggleMouse.pressed ? 0.92 : 1.0
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     id: xLbl
@@ -614,7 +626,9 @@ Rectangle {
                                     color: root.isExecNow ? Theme.contrastInk(Theme.success) : Theme.fgSurfaceVariant
                                 }
                                 MouseArea {
+                                    id: xToggleMouse
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.chmodRequested(root.pPath, root.toggledExecMode())
                                 }
@@ -644,6 +658,9 @@ Rectangle {
                             color: cpMouse.containsMouse ? Theme.controlFillHover : Theme.cardBg
                             border.width: Theme.activeControlBorderWidth
                             border.color: Theme.cardBorder
+                            scale: cpMouse.pressed ? 0.96 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -668,6 +685,9 @@ Rectangle {
                             radius: Theme.r(6)
                             color: extraMouse.containsMouse ? Theme.controlFillHover : Theme.cardBg
                             border.width: 0
+                            scale: extraMouse.pressed ? 0.96 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent

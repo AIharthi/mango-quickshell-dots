@@ -22,8 +22,34 @@ RowLayout {
     property string timerMode: "timer"               // "timer" | "stopwatch"
     property string bottomWidget: "timer"            // "timer" | "notes"
     property string notifQuery: ""
+    property string notifFilter: "all"               // "all" | "urgent"
     property int expandedNotifUid: -1
     property bool notesCopied: false
+    property string calCopiedToast: ""
+    property bool pomoSettingsOpen: false
+    property bool weatherForecastOpen: false
+    property bool confirmClearNote: false
+    property string clearedNoteBackup: ""
+    property var clearedNotifsBackup: []
+    property bool showNotifUndo: false
+    property bool scratchSaving: false
+    property real _calWheelAccum: 0
+    property bool _calWheelReady: true
+
+    SystemClock {
+        id: dayClock
+        precision: SystemClock.Minutes
+    }
+
+    readonly property string todayDayKey: Qt.formatDateTime(dayClock.date, "yyyy-MM-dd")
+    readonly property bool isViewingCurrentMonth: root.viewYear === dayClock.date.getFullYear() && root.viewMonth === dayClock.date.getMonth()
+    readonly property int currentIsoWeek: {
+        const d = new Date(Date.UTC(root.viewYear, root.viewMonth, root.isViewingCurrentMonth ? dayClock.date.getDate() : 1));
+        const dayNum = d.getUTCDay() || 7;
+        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    }
 
     readonly property var monthNames: [
         "January", "February", "March", "April", "May", "June",
@@ -65,13 +91,26 @@ RowLayout {
     function copyTextToClipboard(textVal: string): void {
         if (!textVal || textVal.length === 0)
             return;
+        Quickshell.clipboardText = textVal;
         Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "_", textVal]);
     }
 
+    function formatRelTime(item: var): string {
+        const ts = Number(item && item.timestampMs ? item.timestampMs : 0);
+        if (ts > 0) {
+            const diffSec = Math.max(0, Math.floor((dayClock.date.getTime() - ts) / 1000));
+            if (diffSec < 60) return "just now";
+            if (diffSec < 3600) return Math.floor(diffSec / 60) + "m ago";
+            if (diffSec < 86400) return Math.floor(diffSec / 3600) + "h ago";
+        }
+        return String((item && item.timeStr) || "");
+    }
+
     readonly property var calendarCells: {
+        const _key = root.todayDayKey;
         const y = root.viewYear;
         const m = root.viewMonth;
-        const now = new Date();
+        const now = dayClock.date;
         const todayY = now.getFullYear();
         const todayM = now.getMonth();
         const todayD = now.getDate();
@@ -82,18 +121,21 @@ RowLayout {
 
         const cells = [];
         for (let i = firstWeekday - 1; i >= 0; i--) {
-            cells.push({ day: daysInPrev - i, inMonth: false, isToday: false });
+            cells.push({ day: daysInPrev - i, inMonth: false, isToday: false, isoDate: "" });
         }
         for (let d = 1; d <= daysInMonth; d++) {
+            const mm = (m + 1 < 10 ? "0" : "") + (m + 1);
+            const dd = (d < 10 ? "0" : "") + d;
             cells.push({
                 day: d,
                 inMonth: true,
-                isToday: (y === todayY && m === todayM && d === todayD)
+                isToday: (y === todayY && m === todayM && d === todayD),
+                isoDate: y + "-" + mm + "-" + dd
             });
         }
         let nextDay = 1;
         while (cells.length < 42) {
-            cells.push({ day: nextDay++, inMonth: false, isToday: false });
+            cells.push({ day: nextDay++, inMonth: false, isToday: false, isoDate: "" });
         }
         return cells;
     }
@@ -101,9 +143,11 @@ RowLayout {
     readonly property var filteredNotifications: {
         const list = ShellState.notificationHistory || [];
         const q = (root.notifQuery || "").trim().toLowerCase();
-        if (q.length === 0)
-            return list;
         return list.filter(item => {
+            if (root.notifFilter === "urgent" && Number(item.urgency || 0) !== 2)
+                return false;
+            if (q.length === 0)
+                return true;
             const hay = (String(item.appName || "") + " " + String(item.summary || "") + " " + String(item.body || "")).toLowerCase();
             return hay.indexOf(q) !== -1;
         });
@@ -119,10 +163,44 @@ RowLayout {
     }
 
     Timer {
+        id: calWheelTimer
+        interval: 200
+        repeat: false
+        onTriggered: {
+            root._calWheelReady = true;
+            root._calWheelAccum = 0;
+        }
+    }
+
+    Timer {
+        id: calCopiedTimer
+        interval: 1600
+        repeat: false
+        onTriggered: root.calCopiedToast = ""
+    }
+
+    Timer {
         id: copiedResetTimer
         interval: 1400
         repeat: false
         onTriggered: root.notesCopied = false
+    }
+
+    Timer {
+        id: noteClearConfirmTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.confirmClearNote = false
+    }
+
+    Timer {
+        id: notifUndoTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            root.showNotifUndo = false;
+            root.clearedNotifsBackup = [];
+        }
     }
 
     // Sync scratchpad text from ShellState without fighting active user edits
@@ -139,6 +217,7 @@ RowLayout {
         interval: 450
         repeat: false
         onTriggered: {
+            root.scratchSaving = false;
             if (scratchInput.text !== ShellState.scratchpadText)
                 ShellState.setPref("scratchpadText", scratchInput.text);
         }
@@ -182,9 +261,17 @@ RowLayout {
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: function(e) {
+                    if (!root._calWheelReady)
+                        return;
                     const dy = (e.pixelDelta && e.pixelDelta.y !== 0) ? e.pixelDelta.y : e.angleDelta.y;
-                    if (Math.abs(dy) >= 24)
-                        root.shiftMonth(dy < 0 ? 1 : -1);
+                    root._calWheelAccum += dy;
+                    if (Math.abs(root._calWheelAccum) >= 36) {
+                        const dir = root._calWheelAccum < 0 ? 1 : -1;
+                        root._calWheelAccum = 0;
+                        root._calWheelReady = false;
+                        calWheelTimer.restart();
+                        root.shiftMonth(dir);
+                    }
                 }
             }
 
@@ -205,6 +292,22 @@ RowLayout {
                         font.pixelSize: Theme.fs(13)
                         font.weight: Font.DemiBold
                         color: Theme.m3Ink
+                    }
+
+                    Rectangle {
+                        implicitHeight: 18
+                        implicitWidth: wkTxt.implicitWidth + 10
+                        radius: Theme.r(9)
+                        color: Theme.m3SurfaceHigh
+                        Text {
+                            id: wkTxt
+                            anchors.centerIn: parent
+                            text: root.calCopiedToast.length > 0 ? root.calCopiedToast : ("W" + root.currentIsoWeek)
+                            font.family: Theme.monoFont
+                            font.pixelSize: Theme.fs(8)
+                            font.weight: Font.Bold
+                            color: root.calCopiedToast.length > 0 ? Theme.m3Primary : Theme.m3InkDim
+                        }
                     }
 
                     Item { Layout.fillWidth: true }
@@ -236,6 +339,7 @@ RowLayout {
                     }
 
                     Rectangle {
+                        visible: !root.isViewingCurrentMonth
                         implicitHeight: 26
                         implicitWidth: todayLbl.implicitWidth + 14
                         radius: Theme.r(todayM.pressed ? 8 : 13)
@@ -357,6 +461,14 @@ RowLayout {
                                 id: dayHover
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                cursorShape: dayCell.modelData.inMonth ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: {
+                                    if (dayCell.modelData.inMonth && dayCell.modelData.isoDate.length > 0) {
+                                        root.copyTextToClipboard(dayCell.modelData.isoDate);
+                                        root.calCopiedToast = "Copied " + dayCell.modelData.isoDate;
+                                        calCopiedTimer.restart();
+                                    }
+                                }
                             }
                         }
                     }
@@ -402,11 +514,17 @@ RowLayout {
 
                         Text {
                             anchors.centerIn: parent
-                            text: bwTab.modelData.label
+                            text: {
+                                if (bwTab.modelData.id === "timer" && ShellState.timerActive)
+                                    return "󰔛 " + ShellState.formatTimer(ShellState.timerRemainingSec);
+                                if (bwTab.modelData.id === "timer" && ShellState.stopwatchActive)
+                                    return "󰔛 " + ShellState.formatTimer(ShellState.stopwatchElapsedSec);
+                                return bwTab.modelData.label;
+                            }
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(10)
                             font.weight: bwTab.sel ? Font.Bold : Font.Medium
-                            color: bwTab.sel ? Theme.m3OnPrimary : Theme.m3InkDim
+                            color: bwTab.sel ? Theme.m3OnPrimary : (bwTab.modelData.id === "timer" && (ShellState.timerActive || ShellState.stopwatchActive) ? Theme.m3Primary : Theme.m3InkDim)
                         }
 
                         MouseArea {
@@ -571,17 +689,161 @@ RowLayout {
                         }
                     }
 
-                    Text {
-                        visible: ShellState.weatherEnabled
-                        text: root.timerMode === "timer"
-                            ? ShellState.formatTimer(ShellState.timerRemainingSec)
-                            : ShellState.formatTimer(ShellState.stopwatchElapsedSec)
-                        font.family: Theme.monoFont
-                        font.pixelSize: 16
-                        font.weight: Font.Bold
-                        color: (root.timerMode === "timer" ? ShellState.timerActive : ShellState.stopwatchActive)
+                    // Pomodoro Config Popover Toggle
+                    Rectangle {
+                        visible: root.timerMode === "timer" && ShellState.pomodoroEnabled
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        radius: Theme.r(12)
+                        color: root.pomoSettingsOpen
                             ? Theme.m3Primary
-                            : Theme.m3Ink
+                            : (pomoCfgMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                        scale: pomoCfgMouse.pressed ? 0.92 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰒓"
+                            font.family: Theme.iconFont
+                            font.pixelSize: Theme.fs(11)
+                            color: root.pomoSettingsOpen ? Theme.m3OnPrimary : Theme.m3InkDim
+                        }
+
+                        MouseArea {
+                            id: pomoCfgMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.pomoSettingsOpen = !root.pomoSettingsOpen
+                        }
+                    }
+
+                    // Compact Time Display + Adjusters when Weather is Enabled
+                    RowLayout {
+                        visible: ShellState.weatherEnabled
+                        spacing: 4
+
+                        Rectangle {
+                            visible: root.timerMode === "timer"
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: Theme.r(10)
+                            color: cmpMinusMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                            Text { anchors.centerIn: parent; text: "-"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.m3InkDim }
+                            MouseArea { id: cmpMinusMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.adjustTimerMinutes(-1) }
+                        }
+
+                        Text {
+                            text: root.timerMode === "timer"
+                                ? ShellState.formatTimer(ShellState.timerRemainingSec)
+                                : ShellState.formatTimer(ShellState.stopwatchElapsedSec)
+                            font.family: Theme.monoFont
+                            font.pixelSize: 15
+                            font.weight: Font.Bold
+                            color: (root.timerMode === "timer" ? ShellState.timerActive : ShellState.stopwatchActive)
+                                ? Theme.m3Primary
+                                : Theme.m3Ink
+                        }
+
+                        Rectangle {
+                            visible: root.timerMode === "timer"
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: Theme.r(10)
+                            color: cmpPlusMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                            Text { anchors.centerIn: parent; text: "+"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.m3InkDim }
+                            MouseArea { id: cmpPlusMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.adjustTimerMinutes(1) }
+                        }
+                    }
+                }
+
+                // Compact Phase Status when Weather is Enabled
+                Text {
+                    visible: ShellState.weatherEnabled && (ShellState.pomodoroEnabled || ShellState.timerActive || ShellState.stopwatchActive)
+                    Layout.alignment: Qt.AlignHCenter
+                    text: {
+                        if (root.timerMode === "stopwatch")
+                            return ShellState.stopwatchActive ? "Stopwatch running" : "Stopwatch paused";
+                        if (ShellState.pomodoroEnabled) {
+                            const phaseLabel = ShellState.pomodoroPhase === "work"
+                                ? ("Focus " + ShellState.pomodoroSession + "/4")
+                                : (ShellState.pomodoroPhase === "longBreak" ? "Long Break" : "Short Break");
+                            return phaseLabel + (ShellState.timerActive ? " · Active" : " · Ready")
+                                + (ShellState.pomodoroCompleted > 0 ? (" · " + ShellState.pomodoroCompleted + " done") : "");
+                        }
+                        return ShellState.timerActive ? "Focus running" : "";
+                    }
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(9)
+                    color: Theme.m3InkDim
+                }
+
+                // Inline Pomodoro Duration Settings Bar
+                RowLayout {
+                    visible: root.timerMode === "timer" && ShellState.pomodoroEnabled && root.pomoSettingsOpen
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Repeater {
+                        model: [
+                            { key: "pomodoroWorkMin",       label: "Work",  minV: 5,  maxV: 120, val: ShellState.pomodoroWorkMin },
+                            { key: "pomodoroShortBreakMin", label: "Short", minV: 1,  maxV: 45,  val: ShellState.pomodoroShortBreakMin },
+                            { key: "pomodoroLongBreakMin",  label: "Long",  minV: 5,  maxV: 60,  val: ShellState.pomodoroLongBreakMin }
+                        ]
+                        delegate: Rectangle {
+                            id: pCfgItem
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: 24
+                            radius: Theme.r(10)
+                            color: Theme.m3SurfaceHigh
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 5
+                                anchors.rightMargin: 5
+                                spacing: 2
+                                Text {
+                                    text: pCfgItem.modelData.label
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(8)
+                                    color: Theme.m3InkDim
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: "-"
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: Font.Bold
+                                    color: Theme.m3Primary
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.setPref(pCfgItem.modelData.key, Math.max(pCfgItem.modelData.minV, pCfgItem.modelData.val - (pCfgItem.modelData.key === "pomodoroShortBreakMin" ? 1 : 5)))
+                                    }
+                                }
+                                Text {
+                                    text: pCfgItem.modelData.val + "m"
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(9)
+                                    font.weight: Font.Bold
+                                    color: Theme.m3Ink
+                                }
+                                Text {
+                                    text: "+"
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: Font.Bold
+                                    color: Theme.m3Primary
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.setPref(pCfgItem.modelData.key, Math.min(pCfgItem.modelData.maxV, pCfgItem.modelData.val + (pCfgItem.modelData.key === "pomodoroShortBreakMin" ? 1 : 5)))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -844,11 +1106,14 @@ RowLayout {
                         }
 
                         Rectangle {
+                            id: lapBtn
+                            readonly property bool canLap: ShellState.stopwatchActive && ShellState.stopwatchElapsedSec > 0
                             Layout.fillWidth: true
                             implicitHeight: 28
                             radius: Theme.r(lapMouse.pressed ? 9 : 14)
-                            color: lapMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
-                            scale: lapMouse.pressed ? 0.95 : 1.0
+                            opacity: canLap ? 1.0 : 0.45
+                            color: (canLap && lapMouse.containsMouse) ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer
+                            scale: (canLap && lapMouse.pressed) ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                             Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
@@ -863,9 +1128,40 @@ RowLayout {
                             MouseArea {
                                 id: lapMouse
                                 anchors.fill: parent
+                                enabled: lapBtn.canLap
+                                hoverEnabled: true
+                                cursorShape: lapBtn.canLap ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: ShellState.addStopwatchLap()
+                            }
+                        }
+
+                        Rectangle {
+                            visible: (ShellState.stopwatchLaps || []).length > 0
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            radius: Theme.r(swCopyMouse.pressed ? 9 : 14)
+                            color: swCopyMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
+                            scale: swCopyMouse.pressed ? 0.90 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰆏"
+                                font.family: Theme.iconFont
+                                font.pixelSize: 11
+                                color: swCopyMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim
+                            }
+                            MouseArea {
+                                id: swCopyMouse
+                                anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: ShellState.addStopwatchLap()
+                                onClicked: {
+                                    const laps = ShellState.stopwatchLaps || [];
+                                    const txt = laps.map((l, idx) => "#" + (laps.length - idx) + " " + String(l.text || l) + (l.splitText ? (" (" + l.splitText + ")") : "")).join("\n");
+                                    root.copyTextToClipboard(txt);
+                                }
                             }
                         }
 
@@ -915,6 +1211,25 @@ RowLayout {
                                     id: lapBadge
                                     required property var modelData
                                     required property int index
+                                    readonly property var allLaps: ShellState.stopwatchLaps || []
+                                    readonly property int splitVal: (lapBadge.modelData && typeof lapBadge.modelData === "object" && typeof lapBadge.modelData.splitSec === "number")
+                                        ? lapBadge.modelData.splitSec : -1
+                                    readonly property int minSplit: {
+                                        if (allLaps.length < 2) return -1;
+                                        let m = 999999;
+                                        for (let i = 0; i < allLaps.length; i++)
+                                            if (typeof allLaps[i].splitSec === "number") m = Math.min(m, allLaps[i].splitSec);
+                                        return m;
+                                    }
+                                    readonly property int maxSplit: {
+                                        if (allLaps.length < 2) return -1;
+                                        let m = -1;
+                                        for (let i = 0; i < allLaps.length; i++)
+                                            if (typeof allLaps[i].splitSec === "number") m = Math.max(m, allLaps[i].splitSec);
+                                        return m;
+                                    }
+                                    readonly property bool isFastest: allLaps.length >= 2 && minSplit < maxSplit && splitVal === minSplit
+                                    readonly property bool isSlowest: allLaps.length >= 2 && minSplit < maxSplit && splitVal === maxSplit
                                     readonly property string totalTxt: typeof lapBadge.modelData === "string"
                                         ? lapBadge.modelData
                                         : String(lapBadge.modelData.text || "")
@@ -924,7 +1239,9 @@ RowLayout {
                                     implicitHeight: 18
                                     implicitWidth: lapTxt.implicitWidth + 10
                                     radius: Theme.r(9)
-                                    color: Theme.m3SurfaceHigh
+                                    color: lapBadge.isFastest
+                                        ? Theme.withAlpha(Theme.success, 0.22)
+                                        : (lapBadge.isSlowest ? Theme.withAlpha(Theme.error, 0.20) : Theme.m3SurfaceHigh)
 
                                     Text {
                                         id: lapTxt
@@ -934,7 +1251,7 @@ RowLayout {
                                             + (lapBadge.splitTxt.length > 0 ? (" (" + lapBadge.splitTxt + ")") : "")
                                         font.family: Theme.monoFont
                                         font.pixelSize: 8
-                                        color: Theme.m3InkDim
+                                        color: lapBadge.isFastest ? Theme.success : (lapBadge.isSlowest ? Theme.error : Theme.m3InkDim)
                                     }
                                 }
                             }
@@ -944,96 +1261,193 @@ RowLayout {
             }
         }
 
-            // --- Opt-In Compact Weather Card ---
+            // --- Opt-In Compact Weather Card + 3-Day Forecast ---
             Rectangle {
                 visible: ShellState.weatherEnabled
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                implicitHeight: wCol.implicitHeight + 20
+                implicitHeight: wMainCol.implicitHeight + 18
                 radius: Theme.r(24)
                 color: Theme.m3SurfaceC
                 border.width: 1
                 border.color: Theme.m3Line
                 clip: true
+                Behavior on implicitHeight { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-                RowLayout {
-                    id: wCol
+                ColumnLayout {
+                    id: wMainCol
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
+                    anchors.margins: 11
+                    spacing: 6
 
-                    Text {
-                        text: ShellState.weatherIcon
-                        font.family: Theme.iconFont
-                        font.pixelSize: 22
-                        color: Theme.m3Primary
-                    }
-
-                    ColumnLayout {
+                    RowLayout {
+                        id: wCol
                         Layout.fillWidth: true
-                        spacing: 0
+                        spacing: 8
 
-                        Text {
+                        MouseArea {
                             Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: ShellState.weatherAvailable
-                                ? (ShellState.weatherTemp + " · " + ShellState.weatherCondition)
-                                : "Weather unavailable"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            color: Theme.m3Ink
-                        }
+                            implicitHeight: wHeaderRow.implicitHeight
+                            cursorShape: (ShellState.weatherForecast && ShellState.weatherForecast.length > 0) ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (ShellState.weatherForecast && ShellState.weatherForecast.length > 0)
+                                    root.weatherForecastOpen = !root.weatherForecastOpen;
+                            }
 
-                        Text {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: ShellState.weatherAvailable
-                                ? (ShellState.weatherCity + " · 󰖎 " + ShellState.weatherHumidity + " · " + ShellState.weatherWind)
-                                : "Click refresh or check Settings under Shell"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 9
-                            color: Theme.m3InkDim
-                        }
-                    }
+                            RowLayout {
+                                id: wHeaderRow
+                                anchors.fill: parent
+                                spacing: 8
 
-                    Rectangle {
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        radius: Theme.r(wRefMouse.pressed ? 8 : 13)
-                        color: wRefMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
-                        scale: wRefMouse.pressed ? 0.90 : 1.0
-                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                Text {
+                                    text: ShellState.weatherIcon
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: 22
+                                    color: Theme.m3Primary
+                                }
 
-                        Text {
-                            id: wRefIcon
-                            anchors.centerIn: parent
-                            text: "󰑐"
-                            font.family: Theme.iconFont
-                            font.pixelSize: 11
-                            color: Theme.m3InkDim
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
 
-                            RotationAnimation {
-                                id: wSpinAnim
-                                target: wRefIcon
-                                property: "rotation"
-                                from: 0
-                                to: 360
-                                duration: Theme.reducedMotion ? 0 : 420
-                                easing.type: Easing.OutCubic
+                                    Text {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: ShellState.weatherAvailable
+                                            ? (ShellState.weatherTemp
+                                                + (ShellState.weatherFeelsLike.length > 0 ? (" (feels " + ShellState.weatherFeelsLike + ")") : "")
+                                                + " · " + ShellState.weatherCondition)
+                                            : "Weather unavailable"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                        color: Theme.m3Ink
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: ShellState.weatherAvailable
+                                            ? (ShellState.weatherCity + " · 󰖎 " + ShellState.weatherHumidity + " · " + ShellState.weatherWind
+                                                + (ShellState.weatherUpdated.length > 0 ? (" · " + ShellState.weatherUpdated) : ""))
+                                            : "Click refresh or configure location in Settings"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 9
+                                        color: Theme.m3InkDim
+                                    }
+                                }
                             }
                         }
 
-                        MouseArea {
-                            id: wRefMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (!Theme.reducedMotion)
-                                    wSpinAnim.restart();
-                                ShellState.refreshWeather(true);
+                        Rectangle {
+                            implicitHeight: 22
+                            implicitWidth: unitLbl.implicitWidth + 10
+                            radius: Theme.r(11)
+                            color: unitMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Text {
+                                id: unitLbl
+                                anchors.centerIn: parent
+                                text: "°" + (ShellState.weatherUnits === "F" ? "F" : "C")
+                                font.family: Theme.monoFont
+                                font.pixelSize: Theme.fs(9)
+                                font.weight: Font.Bold
+                                color: unitMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim
+                            }
+                            MouseArea {
+                                id: unitMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    ShellState.setPref("weatherUnits", ShellState.weatherUnits === "F" ? "C" : "F");
+                                    ShellState.refreshWeather(true);
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            radius: Theme.r(wRefMouse.pressed ? 8 : 13)
+                            color: wRefMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                            scale: wRefMouse.pressed ? 0.90 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                id: wRefIcon
+                                anchors.centerIn: parent
+                                text: "󰑐"
+                                font.family: Theme.iconFont
+                                font.pixelSize: 11
+                                color: ShellState.weatherLoading ? Theme.m3Primary : Theme.m3InkDim
+
+                                RotationAnimation {
+                                    target: wRefIcon
+                                    property: "rotation"
+                                    from: 0
+                                    to: 360
+                                    duration: 850
+                                    loops: Animation.Infinite
+                                    running: ShellState.weatherLoading && !Theme.reducedMotion
+                                }
+                            }
+
+                            MouseArea {
+                                id: wRefMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.refreshWeather(true)
+                            }
+                        }
+                    }
+
+                    // Expandable 3-Day Forecast Strip
+                    RowLayout {
+                        visible: root.weatherForecastOpen && ShellState.weatherForecast && ShellState.weatherForecast.length > 0
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: ShellState.weatherForecast || []
+                            delegate: Rectangle {
+                                id: fcCard
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 42
+                                radius: Theme.r(12)
+                                color: Theme.m3SurfaceHigh
+
+                                ColumnLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 1
+                                    RowLayout {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        spacing: 4
+                                        Text {
+                                            text: String(fcCard.modelData.icon || "󰖐")
+                                            font.family: Theme.iconFont
+                                            font.pixelSize: 12
+                                            color: Theme.m3Primary
+                                        }
+                                        Text {
+                                            text: String(fcCard.modelData.date || "").slice(5)
+                                            font.family: Theme.monoFont
+                                            font.pixelSize: Theme.fs(8)
+                                            color: Theme.m3InkDim
+                                        }
+                                    }
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: fcCard.modelData.min + "° / " + fcCard.modelData.max + "°"
+                                        font.family: Theme.monoFont
+                                        font.pixelSize: Theme.fs(9)
+                                        font.weight: Font.Bold
+                                        color: Theme.m3Ink
+                                    }
+                                }
                             }
                         }
                     }
@@ -1041,11 +1455,15 @@ RowLayout {
             }
         }
 
-        // --- Quick Scratchpad Card (Scrollable + Copy All) ---
+        // --- Quick Scratchpad Card (Scrollable + Copy All + Task + Word Count) ---
         Rectangle {
             anchors.fill: parent
             visible: opacity > 0.01
             opacity: root.bottomWidget === "notes" ? 1.0 : 0.0
+            transform: Translate {
+                y: root.bottomWidget === "notes" ? 0 : (Theme.reducedMotion ? 0 : 8)
+                Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            }
             radius: Theme.r(24)
             color: Theme.m3SurfaceC
             border.width: 1
@@ -1062,7 +1480,7 @@ RowLayout {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 6
 
                     Text {
                         text: "Notes"
@@ -1072,17 +1490,60 @@ RowLayout {
                         color: Theme.m3InkDim
                     }
 
+                    Text {
+                        readonly property int words: scratchInput.text.trim().length === 0 ? 0 : scratchInput.text.trim().split(/\s+/).length
+                        text: root.scratchSaving ? "Saving..." : (words + "w · " + scratchInput.text.length + "c")
+                        font.family: Theme.monoFont
+                        font.pixelSize: Theme.fs(8)
+                        color: root.scratchSaving ? Theme.m3Primary : Theme.m3InkDim
+                    }
+
                     Item { Layout.fillWidth: true }
 
-                    Text {
-                        visible: scratchInput.text.length > 0
-                        text: root.notesCopied ? "Copied" : "Copy"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fs(10)
-                        font.weight: Font.Bold
-                        color: root.notesCopied ? Theme.m3Primary : (copyNoteMouse.containsMouse ? Theme.m3Primary : Theme.m3InkDim)
+                    Rectangle {
+                        implicitHeight: 22
+                        implicitWidth: taskNoteLbl.implicitWidth + 10
+                        radius: Theme.r(11)
+                        color: taskNoteMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
+                        scale: taskNoteMouse.pressed ? 0.93 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Text { id: taskNoteLbl; anchors.centerIn: parent; text: "+ Task"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: taskNoteMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim }
+                        MouseArea {
+                            id: taskNoteMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const cur = scratchInput.text;
+                                const sep = (cur.length > 0 && !cur.endsWith("\n")) ? "\n" : "";
+                                scratchInput.text = cur + sep + "- [ ] ";
+                                scratchInput.forceActiveFocus();
+                                scratchInput.cursorPosition = scratchInput.text.length;
+                                root.scratchSaving = true;
+                                scratchSaveTimer.restart();
+                            }
+                        }
+                    }
 
+                    Rectangle {
+                        visible: scratchInput.text.length > 0
+                        implicitHeight: 22
+                        implicitWidth: cpNoteLbl.implicitWidth + 12
+                        radius: Theme.r(11)
+                        color: root.notesCopied ? Theme.m3Primary : (copyNoteMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh)
+                        scale: copyNoteMouse.pressed ? 0.93 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Text {
+                            id: cpNoteLbl
+                            anchors.centerIn: parent
+                            text: root.notesCopied ? "Copied" : "Copy"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(9)
+                            font.weight: Font.Bold
+                            color: root.notesCopied ? Theme.m3OnPrimary : (copyNoteMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim)
+                        }
                         MouseArea {
                             id: copyNoteMouse
                             anchors.fill: parent
@@ -1096,23 +1557,58 @@ RowLayout {
                         }
                     }
 
-                    Text {
-                        visible: scratchInput.text.length > 0
-                        text: "Clear"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fs(10)
-                        font.weight: Font.Bold
-                        color: clrNoteMouse.containsMouse ? Theme.m3Error : Theme.m3InkDim
-                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Rectangle {
+                        visible: root.clearedNoteBackup.length > 0 && scratchInput.text.length === 0
+                        implicitHeight: 22
+                        implicitWidth: undoNoteLbl.implicitWidth + 12
+                        radius: Theme.r(11)
+                        color: Theme.m3PrimaryContainer
+                        Text { id: undoNoteLbl; anchors.centerIn: parent; text: "Undo"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.m3OnPrimaryContainer }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                scratchInput.text = root.clearedNoteBackup;
+                                root.clearedNoteBackup = "";
+                                ShellState.setPref("scratchpadText", scratchInput.text);
+                            }
+                        }
+                    }
 
+                    Rectangle {
+                        visible: scratchInput.text.length > 0
+                        implicitHeight: 22
+                        implicitWidth: clrNoteLbl.implicitWidth + 12
+                        radius: Theme.r(11)
+                        color: root.confirmClearNote ? Theme.m3Error : (clrNoteMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceHigh)
+                        scale: clrNoteMouse.pressed ? 0.93 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Text {
+                            id: clrNoteLbl
+                            anchors.centerIn: parent
+                            text: root.confirmClearNote ? "Confirm?" : "Clear"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(9)
+                            font.weight: Font.Bold
+                            color: root.confirmClearNote ? Theme.m3OnError : (clrNoteMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim)
+                        }
                         MouseArea {
                             id: clrNoteMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                scratchInput.text = "";
-                                ShellState.setPref("scratchpadText", "");
+                                if (!root.confirmClearNote) {
+                                    root.confirmClearNote = true;
+                                    noteClearConfirmTimer.restart();
+                                } else {
+                                    noteClearConfirmTimer.stop();
+                                    root.confirmClearNote = false;
+                                    root.clearedNoteBackup = scratchInput.text;
+                                    scratchInput.text = "";
+                                    ShellState.setPref("scratchpadText", "");
+                                }
                             }
                         }
                     }
@@ -1161,13 +1657,17 @@ RowLayout {
                             }
 
                             onTextChanged: {
-                                if (activeFocus)
+                                if (activeFocus) {
+                                    root.scratchSaving = true;
                                     scratchSaveTimer.restart();
+                                }
                             }
                             onActiveFocusChanged: {
                                 root.inputFocusChanged(activeFocus || notifSearchInput.activeFocus);
-                                if (!activeFocus && scratchInput.text !== ShellState.scratchpadText)
+                                if (!activeFocus && scratchInput.text !== ShellState.scratchpadText) {
+                                    root.scratchSaving = false;
                                     ShellState.setPref("scratchpadText", scratchInput.text);
+                                }
                             }
                         }
                     }
@@ -1248,7 +1748,9 @@ RowLayout {
                             color: ShellState.dnd ? Theme.m3OnPrimary : Theme.m3InkDim
                         }
                         Text {
-                            text: ShellState.dnd ? "DND On" : "DND"
+                            text: ShellState.dnd
+                                ? (ShellState.dndSnoozeLabel.length > 0 ? ("DND " + ShellState.dndSnoozeLabel) : "DND On")
+                                : "DND"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(10)
                             font.weight: Font.Medium
@@ -1262,6 +1764,25 @@ RowLayout {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: ShellState.toggleDnd()
+                    }
+                }
+
+                Rectangle {
+                    visible: root.showNotifUndo && root.clearedNotifsBackup && root.clearedNotifsBackup.length > 0 && (ShellState.notificationHistory || []).length === 0
+                    implicitHeight: 28
+                    implicitWidth: undoAllLbl.implicitWidth + 16
+                    radius: Theme.r(14)
+                    color: Theme.m3PrimaryContainer
+                    Text { id: undoAllLbl; anchors.centerIn: parent; text: "Undo Clear"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.m3OnPrimaryContainer }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            ShellState.restoreNotificationHistory(root.clearedNotifsBackup);
+                            root.showNotifUndo = false;
+                            root.clearedNotifsBackup = [];
+                            notifUndoTimer.stop();
+                        }
                     }
                 }
 
@@ -1291,7 +1812,88 @@ RowLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.clearHistory()
+                        onClicked: {
+                            root.clearedNotifsBackup = (ShellState.notificationHistory || []).slice();
+                            root.showNotifUndo = root.clearedNotifsBackup.length > 0;
+                            if (root.showNotifUndo)
+                                notifUndoTimer.restart();
+                            ShellState.clearHistory();
+                        }
+                    }
+                }
+            }
+
+            // Notification Filter + DND Snooze Row
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { id: "all",    label: "All" },
+                        { id: "urgent", label: "Urgent" }
+                    ]
+                    delegate: Rectangle {
+                        id: nfChip
+                        required property var modelData
+                        readonly property bool sel: root.notifFilter === nfChip.modelData.id
+                        implicitHeight: 24
+                        implicitWidth: nfLbl.implicitWidth + 14
+                        radius: Theme.r(12)
+                        color: nfChip.sel ? Theme.m3Primary : Theme.m3SurfaceHigh
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Text {
+                            id: nfLbl
+                            anchors.centerIn: parent
+                            text: nfChip.modelData.label
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(9)
+                            font.weight: nfChip.sel ? Font.Bold : Font.Medium
+                            color: nfChip.sel ? Theme.m3OnPrimary : Theme.m3InkDim
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.notifFilter = nfChip.modelData.id
+                        }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Text {
+                    text: "Snooze:"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(9)
+                    color: Theme.m3InkDim
+                }
+
+                Repeater {
+                    model: [30, 60]
+                    delegate: Rectangle {
+                        id: snzPill
+                        required property int modelData
+                        implicitHeight: 24
+                        implicitWidth: snzLbl.implicitWidth + 12
+                        radius: Theme.r(12)
+                        color: snzMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Text {
+                            id: snzLbl
+                            anchors.centerIn: parent
+                            text: snzPill.modelData === 60 ? "1h" : "30m"
+                            font.family: Theme.monoFont
+                            font.pixelSize: Theme.fs(9)
+                            font.weight: Font.Bold
+                            color: snzMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim
+                        }
+                        MouseArea {
+                            id: snzMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.enableDndForMinutes(snzPill.modelData)
+                        }
                     }
                 }
             }
@@ -1346,6 +1948,11 @@ RowLayout {
                             clip: true
                             onTextChanged: root.notifQuery = text
                             onActiveFocusChanged: root.inputFocusChanged(activeFocus || scratchInput.activeFocus)
+                            Keys.onEscapePressed: {
+                                text = "";
+                                root.notifQuery = "";
+                                focus = false;
+                            }
                         }
                     }
 
@@ -1406,11 +2013,14 @@ RowLayout {
                         required property var modelData
                         readonly property bool urgent: Number(nCard.modelData.urgency || 0) === 2
                         readonly property bool expanded: root.expandedNotifUid === Number(nCard.modelData.uid || -1)
+                        readonly property string notifImg: String((nCard.modelData && nCard.modelData.image) || "")
+
+                        HoverHandler { id: nCardHover }
 
                         width: notifList.width
                         implicitHeight: nCol.implicitHeight + 22
                         radius: Theme.r(24)
-                        color: nCardMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                        color: nCardHover.hovered ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                         border.width: nCard.urgent ? 1 : 0
                         border.color: Theme.m3Error
                         clip: true
@@ -1488,7 +2098,7 @@ RowLayout {
                                     }
 
                                     Text {
-                                        text: nCard.modelData.timeStr || ""
+                                        text: root.formatRelTime(nCard.modelData)
                                         font.family: Theme.monoFont
                                         font.pixelSize: Theme.fs(9)
                                         color: Theme.m3InkDim
@@ -1497,7 +2107,7 @@ RowLayout {
                                     Item { Layout.fillWidth: true }
 
                                     Rectangle {
-                                        visible: nCardMouse.containsMouse
+                                        visible: nCardHover.hovered
                                         implicitWidth: 22
                                         implicitHeight: 22
                                         radius: Theme.r(11)
@@ -1580,6 +2190,21 @@ RowLayout {
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fs(11)
                                     color: Theme.m3InkDim
+                                }
+
+                                ClippingRectangle {
+                                    visible: nCard.notifImg.length > 0 && nCardImg.status === Image.Ready
+                                    Layout.fillWidth: true
+                                    implicitHeight: nCard.expanded ? 110 : 54
+                                    radius: Theme.r(12)
+                                    color: Theme.m3SurfaceC
+                                    Image {
+                                        id: nCardImg
+                                        anchors.fill: parent
+                                        asynchronous: true
+                                        fillMode: nCard.expanded ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                        source: nCard.notifImg
+                                    }
                                 }
                             }
                         }

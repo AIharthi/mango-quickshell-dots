@@ -86,9 +86,41 @@ ColumnLayout {
     property string backupStatus: ""
     property var doctorReport: ({ ok: true, summary: "Running diagnostics...", passCount: 0, warnCount: 0, failCount: 0, checks: [] })
     property bool doctorRunning: false
+    property bool diagnosticsCopied: false
     property var distroStatus: ({ ok: false, family: "", prettyName: "", initSystem: "", seatManager: "", hasOpenRcUser: false, packageManager: "", installedCount: 0, worldCount: 0, repos: [], syncStatus: "", updatesChecked: false, pendingCount: 0, dbLocked: false, preservedRebuild: false, aurHelper: "", flatpakCount: 0, updateCmd: "" })
     property bool distroLoading: false
     property string distroError: ""
+
+    Timer {
+        id: diagCopyTimer
+        interval: 2000
+        repeat: false
+        onTriggered: root.diagnosticsCopied = false
+    }
+
+    function copyDiagnosticsReport(): void {
+        const lines = [];
+        lines.push("=== Aurora Shell 2.1 Diagnostics ===");
+        lines.push("User: " + (root.userInfo.user || "user") + " (UID " + (root.userInfo.uid || 1000) + ") · " + (root.userInfo.desktop || "mango") + " / " + (root.userInfo.sessionType || "wayland"));
+        if (root.distroStatus && root.distroStatus.prettyName)
+            lines.push("Distro: " + root.distroStatus.prettyName + " · Init: " + (root.distroStatus.initSystem || "unknown") + " · Pkg: " + (root.distroStatus.packageManager || "unknown"));
+        if (root.cpuInfo.length > 0)
+            lines.push("CPU: " + root.cpuInfo);
+        if (Array.isArray(root.gpusInfo) && root.gpusInfo.length > 0)
+            lines.push("GPU: " + root.gpusInfo.join(", "));
+        lines.push("RAM: " + root.memUsedGb + " / " + root.memTotalGb + " GB (" + root.memUsedPct + "%) · Uptime: " + (root.uptimeStr || "n/a"));
+        lines.push("Doctor Summary: " + String(root.doctorReport.summary || ""));
+        const chks = Array.isArray(root.doctorReport.checks) ? root.doctorReport.checks : [];
+        for (let i = 0; i < chks.length; i++) {
+            const c = chks[i];
+            if (!c)
+                continue;
+            lines.push("  [" + String(c.status || "ok").toUpperCase() + "] " + String(c.label || "") + ": " + String(c.detail || ""));
+        }
+        Quickshell.execDetached(["wl-copy", "--", lines.join("\n")]);
+        root.diagnosticsCopied = true;
+        diagCopyTimer.restart();
+    }
 
     function runDoctor(): void {
         if (doctorProc.running)
@@ -555,6 +587,9 @@ ColumnLayout {
                     radius: Theme.r(8)
                     color: runDocMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
                     border.width: 0
+                    scale: runDocMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: runDocLbl
@@ -572,6 +607,38 @@ ColumnLayout {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.runDoctor()
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 26
+                    implicitWidth: copyDocLbl.implicitWidth + 16
+                    radius: Theme.r(8)
+                    color: root.diagnosticsCopied
+                        ? Theme.withAlpha(Theme.success, 0.20)
+                        : (copyDocMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
+                    border.width: root.diagnosticsCopied ? 1 : 0
+                    border.color: Theme.success
+                    scale: copyDocMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                    Text {
+                        id: copyDocLbl
+                        anchors.centerIn: parent
+                        text: root.diagnosticsCopied ? "󰄬 Copied!" : "󰆏 Copy Diagnostics"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.DemiBold
+                        color: root.diagnosticsCopied ? Theme.success : Theme.fgSurface
+                    }
+
+                    MouseArea {
+                        id: copyDocMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.copyDiagnosticsReport()
                     }
                 }
             }
@@ -1659,9 +1726,13 @@ ColumnLayout {
                     Layout.fillWidth: true
                     implicitHeight: diskInner.implicitHeight + 14
                     radius: Theme.r(10)
-                    color: Theme.subCardBg
+                    color: diskRowMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
-                    border.color: Theme.cardBorder
+                    border.color: diskRowMouse.containsMouse ? Theme.primary : Theme.cardBorder
+                    scale: diskRowMouse.pressed ? 0.99 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     ColumnLayout {
                         id: diskInner
@@ -1696,6 +1767,15 @@ ColumnLayout {
                                 font.pixelSize: Theme.fs(10)
                                 color: Theme.fgSurfaceVariant
                             }
+
+                            Text {
+                                text: "󰏌"
+                                font.family: Theme.iconFont
+                                font.pixelSize: Theme.fs(11)
+                                color: Theme.primary
+                                opacity: diskRowMouse.containsMouse ? 1.0 : 0.40
+                                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
+                            }
                         }
 
                         Rectangle {
@@ -1716,6 +1796,14 @@ ColumnLayout {
                                 }
                             }
                         }
+                    }
+
+                    MouseArea {
+                        id: diskRowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Quickshell.execDetached(["qs", "ipc", "call", "aurora", "openFiles", String(diskRow.modelData.mount || "/")])
                     }
                 }
             }
@@ -2399,9 +2487,11 @@ ColumnLayout {
                 implicitHeight: 26
                 implicitWidth: rstLocalLbl.implicitWidth + 16
                 radius: Theme.r(8)
-                color: rstLocalMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.22) : Theme.subCardBg
+                color: root.confirmResetLocal
+                    ? Theme.error
+                    : (rstLocalMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.22) : Theme.subCardBg)
                 border.width: Theme.subBorderWidth
-                border.color: Theme.cardBorder
+                border.color: root.confirmResetLocal ? Theme.error : Theme.cardBorder
                 scale: rstLocalMouse.pressed ? 0.95 : 1.0
 
                 Behavior on color {
@@ -2416,11 +2506,11 @@ ColumnLayout {
                 Text {
                     id: rstLocalLbl
                     anchors.centerIn: parent
-                    text: "Reset local.conf"
+                    text: root.confirmResetLocal ? "Confirm Reset?" : "Reset local.conf"
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(10)
                     font.weight: Font.Bold
-                    color: rstLocalMouse.containsMouse ? Theme.error : Theme.fgSurface
+                    color: root.confirmResetLocal ? Theme.fgError : (rstLocalMouse.containsMouse ? Theme.error : Theme.fgSurface)
                 }
 
                 MouseArea {
@@ -2428,7 +2518,16 @@ ColumnLayout {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.resetOverrides()
+                    onClicked: {
+                        if (!root.confirmResetLocal) {
+                            root.clearSysConfirms();
+                            root.confirmResetLocal = true;
+                            sysConfirmTimer.restart();
+                            return;
+                        }
+                        root.clearSysConfirms();
+                        root.resetOverrides();
+                    }
                 }
             }
         }
@@ -2437,6 +2536,8 @@ ColumnLayout {
     property bool confirmResetApp: false
     property bool confirmResetBar: false
     property bool confirmFactoryAll: false
+    property bool confirmResetLocal: false
+    property string confirmRestorePath: ""
 
     Timer {
         id: sysConfirmTimer
@@ -2446,6 +2547,8 @@ ColumnLayout {
             root.confirmResetApp = false;
             root.confirmResetBar = false;
             root.confirmFactoryAll = false;
+            root.confirmResetLocal = false;
+            root.confirmRestorePath = "";
         }
     }
 
@@ -2460,6 +2563,8 @@ ColumnLayout {
         root.confirmResetApp = false;
         root.confirmResetBar = false;
         root.confirmFactoryAll = false;
+        root.confirmResetLocal = false;
+        root.confirmRestorePath = "";
         sysConfirmTimer.stop();
     }
 
@@ -2527,13 +2632,16 @@ ColumnLayout {
                     implicitWidth: bkpLbl.implicitWidth + 14
                     radius: Theme.r(8)
                     color: bkpMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                    scale: bkpMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text { id: bkpLbl; anchors.centerIn: parent; text: "Export Backup"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.fgPrimary }
                     MouseArea { id: bkpMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.exportBackup() }
                 }
             }
 
-            // Recent Backup Archives (1-click Restore)
+            // Recent Backup Archives (2-step Restore)
             Flow {
                 visible: root.backupsList.length > 0
                 Layout.fillWidth: true
@@ -2545,19 +2653,36 @@ ColumnLayout {
                     delegate: Rectangle {
                         id: bkpItem
                         required property var modelData
+                        readonly property string bkpPath: String(bkpItem.modelData.path || "")
+                        readonly property bool confirming: root.confirmRestorePath === bkpPath
                         implicitHeight: 24
                         implicitWidth: bkpItemRow.implicitWidth + 12
                         radius: Theme.r(7)
-                        color: bkpItemMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
+                        color: bkpItem.confirming ? Theme.warning : (bkpItemMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg)
                         border.width: Theme.subBorderWidth
-                        border.color: bkpItemMouse.containsMouse ? Theme.primary : Theme.cardBorder
+                        border.color: bkpItem.confirming ? Theme.warning : (bkpItemMouse.containsMouse ? Theme.primary : Theme.cardBorder)
+                        scale: bkpItemMouse.pressed ? 0.95 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: bkpItemRow
                             anchors.centerIn: parent
                             spacing: 5
-                            Text { text: "󰑐 Restore " + bkpItem.modelData.name; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Medium; color: Theme.fgSurface }
-                            Text { text: "(" + bkpItem.modelData.sizeKb + " KB)"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(8); color: Theme.primary }
+                            Text {
+                                text: bkpItem.confirming ? ("Confirm Restore " + bkpItem.modelData.name + "?") : ("󰑐 Restore " + bkpItem.modelData.name)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(9)
+                                font.weight: bkpItem.confirming ? Font.Bold : Font.Medium
+                                color: bkpItem.confirming ? Theme.contrastInk(Theme.warning) : Theme.fgSurface
+                            }
+                            Text {
+                                visible: !bkpItem.confirming
+                                text: "(" + bkpItem.modelData.sizeKb + " KB)"
+                                font.family: Theme.monoFont
+                                font.pixelSize: Theme.fs(8)
+                                color: Theme.primary
+                            }
                         }
 
                         MouseArea {
@@ -2565,7 +2690,17 @@ ColumnLayout {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.restoreBackup(bkpItem.modelData.path)
+                            onClicked: {
+                                const bp = bkpItem.bkpPath;
+                                if (root.confirmRestorePath !== bp) {
+                                    root.clearSysConfirms();
+                                    root.confirmRestorePath = bp;
+                                    sysConfirmTimer.restart();
+                                } else {
+                                    root.clearSysConfirms();
+                                    root.restoreBackup(bp);
+                                }
+                            }
                         }
                     }
                 }
@@ -2585,6 +2720,9 @@ ColumnLayout {
                         : (rstSysAppMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                     border.width: Theme.activeControlBorderWidth
                     border.color: root.confirmResetApp ? Theme.warning : Theme.cardBorder
+                    scale: rstSysAppMouse.pressed ? 0.96 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -2623,6 +2761,9 @@ ColumnLayout {
                         : (rstSysBarMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                     border.width: Theme.activeControlBorderWidth
                     border.color: root.confirmResetBar ? Theme.secondary : Theme.cardBorder
+                    scale: rstSysBarMouse.pressed ? 0.96 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -2661,6 +2802,9 @@ ColumnLayout {
                         : (rstFactoryMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.18) : Theme.subCardBg)
                     border.width: Theme.activeControlBorderWidth
                     border.color: root.confirmFactoryAll ? Theme.error : Theme.withAlpha(Theme.error, 0.45)
+                    scale: rstFactoryMouse.pressed ? 0.96 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent

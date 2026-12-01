@@ -131,6 +131,40 @@ pub fn bookmark_remove(raw_path: &str) -> Result<String, String> {
     get_places()
 }
 
+pub fn reorder_bookmark_vec(items: &mut [BookmarkItem], targets: &[&str], delta: i64) -> bool {
+    let Some(idx) = items
+        .iter()
+        .position(|b| targets.iter().any(|t| !t.is_empty() && b.path == *t))
+    else {
+        return false;
+    };
+    if delta < 0 && idx > 0 {
+        items.swap(idx, idx - 1);
+        return true;
+    }
+    if delta > 0 && idx + 1 < items.len() {
+        items.swap(idx, idx + 1);
+        return true;
+    }
+    false
+}
+
+pub fn bookmark_reorder(raw_path: &str, delta: i64) -> Result<String, String> {
+    let target = expand_path(raw_path);
+    let canonical = fs::canonicalize(&target).unwrap_or_else(|_| target.clone());
+    let cand1 = target.to_string_lossy().into_owned();
+    let cand2 = canonical.to_string_lossy().into_owned();
+    let mut items = load_bookmarks();
+    if reorder_bookmark_vec(
+        &mut items,
+        &[cand1.as_str(), cand2.as_str(), raw_path],
+        delta,
+    ) {
+        save_bookmarks(&items)?;
+    }
+    get_places()
+}
+
 fn unescape_mount_field(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let bytes = s.as_bytes();
@@ -402,4 +436,32 @@ pub fn get_places() -> Result<String, String> {
 
     out.obj_end();
     Ok(out.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reorders_bookmarks_within_bounds() {
+        let mut list = vec![
+            BookmarkItem {
+                name: "A".to_string(),
+                path: "/tmp/a".to_string(),
+            },
+            BookmarkItem {
+                name: "B".to_string(),
+                path: "/tmp/b".to_string(),
+            },
+            BookmarkItem {
+                name: "C".to_string(),
+                path: "/tmp/c".to_string(),
+            },
+        ];
+        assert!(reorder_bookmark_vec(&mut list, &["/tmp/b"], -1));
+        assert_eq!(list[0].path, "/tmp/b");
+        assert!(!reorder_bookmark_vec(&mut list, &["/tmp/b"], -1));
+        assert!(reorder_bookmark_vec(&mut list, &["/tmp/b"], 1));
+        assert_eq!(list[1].path, "/tmp/b");
+    }
 }

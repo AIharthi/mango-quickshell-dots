@@ -203,6 +203,16 @@ fn serve_loop() {
                 let path = req.get_str("path").unwrap_or("");
                 send_reply(&writer, &shutdown, id, places::bookmark_remove(path))
             }
+            "bookmark_reorder" => {
+                let path = req.get_str("path").unwrap_or("");
+                let delta = req.get_i64("delta").unwrap_or(0);
+                send_reply(
+                    &writer,
+                    &shutdown,
+                    id,
+                    places::bookmark_reorder(path, delta),
+                )
+            }
             "preview" => {
                 let path = req.get_str("path").unwrap_or("");
                 send_reply(&writer, &shutdown, id, preview::preview_path(path))
@@ -299,6 +309,17 @@ fn serve_loop() {
                 let new_name = req.get_str("newName").unwrap_or("");
                 send_reply(&writer, &shutdown, id, ops::rename_item(path, new_name))
             }
+            "batch_rename" => {
+                let mut pairs: Vec<(String, String)> = Vec::new();
+                if let Some(arr) = req.get_arr("items") {
+                    for ent in arr {
+                        if let (Some(p), Some(n)) = (ent.get_str("path"), ent.get_str("newName")) {
+                            pairs.push((p.to_string(), n.to_string()));
+                        }
+                    }
+                }
+                send_reply(&writer, &shutdown, id, ops::batch_rename(&pairs))
+            }
             "copy" | "move" => {
                 let is_move = op == "move";
                 let sources = collect_paths(&req);
@@ -368,7 +389,37 @@ fn serve_loop() {
             "chmod" => {
                 let path = req.get_str("path").unwrap_or("");
                 let mode = req.get_str("mode").unwrap_or("");
-                send_reply(&writer, &shutdown, id, ops::chmod_path(path, mode))
+                let recursive = req.get_bool("recursive").unwrap_or(false);
+                send_reply(
+                    &writer,
+                    &shutdown,
+                    id,
+                    ops::chmod_path(path, mode, recursive),
+                )
+            }
+            "git_status" => {
+                let path = req.get_str("path").unwrap_or("~").to_string();
+                let Some(guard) = try_acquire_worker(&active_workers) else {
+                    if !send_reply(
+                        &writer,
+                        &shutdown,
+                        id,
+                        Err("Too many concurrent file operations; please wait".to_string()),
+                    ) {
+                        break;
+                    }
+                    continue;
+                };
+                let w = Arc::clone(&writer);
+                let sd = Arc::clone(&shutdown);
+                thread::spawn(move || {
+                    let _guard = guard;
+                    let res = ops::git_status(&path);
+                    if !sd.load(Ordering::Relaxed) {
+                        send_reply(&w, &sd, id, res);
+                    }
+                });
+                true
             }
             "compress" => {
                 let sources = collect_paths(&req);

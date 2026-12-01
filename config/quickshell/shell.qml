@@ -815,6 +815,7 @@ ShellRoot {
                         anchors.fill: parent
                         active: Theme.isSimple
                         screenName: screenScope.modelData ? screenScope.modelData.name : ""
+                        player: root.activePlayer
                         onToggleDashboardRequested: if (screenScope.island) screenScope.island.toggleDashboard()
                         onToggleLauncherRequested: if (screenScope.island) screenScope.island.toggleLauncher()
                         onToggleSettingsRequested: root.toggleSettings()

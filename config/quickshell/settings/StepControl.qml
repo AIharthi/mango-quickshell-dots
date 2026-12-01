@@ -73,7 +73,14 @@ RowLayout {
         Layout.preferredWidth: Math.max(64, valTxt.implicitWidth + 16)
         implicitHeight: 30
         radius: Theme.r(15)
-        color: Theme.m3PrimaryContainer
+        color: Theme.withAlpha(root.accentColor, 0.18)
+        border.width: 1
+        border.color: Theme.withAlpha(root.accentColor, 0.40)
+
+        Behavior on color {
+            enabled: !Theme.reducedMotion
+            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+        }
 
         Text {
             id: valTxt
@@ -82,7 +89,7 @@ RowLayout {
             font.family: Theme.monoFont
             font.pixelSize: Theme.fs(11)
             font.weight: Font.Bold
-            color: Theme.m3OnPrimaryContainer
+            color: root.accentColor
         }
     }
 

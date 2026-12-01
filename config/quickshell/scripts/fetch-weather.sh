@@ -112,6 +112,21 @@ try:
     hum_val = str(cur.get("humidity", "0"))
     wind_val = str(cur.get("windspeedKmph", "0")) + " km/h"
     code = str(cur.get("weatherCode", "113"))
+    forecast = []
+    for day in (data.get("weather") or [])[:3]:
+        if not isinstance(day, dict):
+            continue
+        hourly = day.get("hourly") or []
+        mid = hourly[len(hourly) // 2] if hourly else {}
+        f_code = str(mid.get("weatherCode", code))
+        f_desc = ((mid.get("weatherDesc") or [{}])[0]).get("value", cond_val)
+        forecast.append({
+            "date": str(day.get("date", "")),
+            "min": str(day.get("mintempF" if units == "F" else "mintempC", "")),
+            "max": str(day.get("maxtempF" if units == "F" else "maxtempC", "")),
+            "icon": map_icon(f_code),
+            "desc": str(f_desc),
+        })
     payload = {
         "available": True,
         "temp": f"{temp_val}°{units}",
@@ -122,6 +137,7 @@ try:
         "location": area_name,
         "icon": map_icon(code),
         "updated": time.strftime("%H:%M"),
+        "forecast": forecast,
         "_ts": time.time(),
         "_location": location,
         "_units": units,

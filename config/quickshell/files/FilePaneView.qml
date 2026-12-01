@@ -19,6 +19,7 @@ Rectangle {
     property string parentDir: ""
     property int focusedIndex: -1
     property var selectedPaths: []
+    property var gitEntries: ({})
     property bool loading: false
     property string emptyMessage: "Folder is empty"
     readonly property int gridColumns: gridView.colCount
@@ -41,6 +42,21 @@ Rectangle {
     clip: true
 
     Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+    function gitBadgeFor(name: string): string {
+        if (root.isTrashView || root.isSearchView || !root.gitEntries || name.length === 0)
+            return "";
+        const code = root.gitEntries[name];
+        return code ? String(code) : "";
+    }
+
+    function gitBadgeColor(code: string): color {
+        if (code === "A") return Theme.success;
+        if (code === "D" || code === "U") return Theme.error;
+        if (code === "R") return Theme.info;
+        if (code === "M") return Theme.warning;
+        return Theme.fgSurfaceVariant;
+    }
 
     function isSelected(p: string): bool {
         return root.selectedPaths && root.selectedPaths.indexOf(p) !== -1;
@@ -100,6 +116,9 @@ Rectangle {
                     color: empMouse.containsMouse ? Theme.error : Theme.withAlpha(Theme.error, 0.18)
                     border.width: Theme.activeControlBorderWidth
                     border.color: Theme.error
+                    scale: empMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: empLbl
@@ -258,6 +277,7 @@ Rectangle {
                     readonly property bool sel: root.isSelected(itemPath)
                     readonly property bool foc: root.focusedIndex === rowCard.index
                     readonly property bool isDir: !!rowCard.modelData.isDir
+                    readonly property string gitCode: root.gitBadgeFor(String(rowCard.modelData.name || ""))
 
                     width: listView.width
                     height: root.fileStyle.rowHeight
@@ -362,6 +382,27 @@ Rectangle {
                             }
                         }
 
+                        // Git Status Badge
+                        Rectangle {
+                            visible: rowCard.gitCode.length > 0
+                            implicitWidth: 16
+                            implicitHeight: 16
+                            radius: Theme.r(4)
+                            readonly property color gc: root.gitBadgeColor(rowCard.gitCode)
+                            color: Theme.withAlpha(gc, 0.18)
+                            border.width: 1
+                            border.color: Theme.withAlpha(gc, 0.45)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: rowCard.gitCode
+                                font.family: Theme.monoFont
+                                font.pixelSize: Theme.fs(8)
+                                font.weight: Font.Bold
+                                color: parent.gc
+                            }
+                        }
+
                         // Perms
                         Text {
                             Layout.preferredWidth: 74
@@ -406,6 +447,9 @@ Rectangle {
                             color: rstRowMouse.containsMouse ? root.fileStyle.accent : Theme.withAlpha(root.fileStyle.accent, 0.18)
                             border.width: Theme.activeControlBorderWidth
                             border.color: root.fileStyle.accent
+                            scale: rstRowMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: rstRowLbl
@@ -479,6 +523,7 @@ Rectangle {
                     readonly property bool foc: root.focusedIndex === gridWrap.index
                     readonly property bool isDir: !!gridWrap.modelData.isDir
                     readonly property bool showImg: ShellState.fmShowThumbnails && String(gridWrap.modelData.category || "") === "image"
+                    readonly property string gitCode: root.gitBadgeFor(String(gridWrap.modelData.name || ""))
 
                     Rectangle {
                         anchors.fill: parent
@@ -531,6 +576,28 @@ Rectangle {
                                     font.family: Theme.iconFont
                                     font.pixelSize: Math.max(24, Math.round(ShellState.fmGridSize * 0.28))
                                     color: root.fileStyle.categoryColor(String(gridWrap.modelData.category || "file"), gridWrap.isDir, !!gridWrap.modelData.isBroken)
+                                }
+
+                                Rectangle {
+                                    visible: gridWrap.gitCode.length > 0
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    width: 16
+                                    height: 16
+                                    radius: Theme.r(5)
+                                    readonly property color gc: root.gitBadgeColor(gridWrap.gitCode)
+                                    color: Theme.withAlpha(gc, 0.22)
+                                    border.width: 1
+                                    border.color: Theme.withAlpha(gc, 0.50)
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: gridWrap.gitCode
+                                        font.family: Theme.monoFont
+                                        font.pixelSize: Theme.fs(8)
+                                        font.weight: Font.Bold
+                                        color: parent.gc
+                                    }
                                 }
                             }
 
@@ -675,6 +742,7 @@ Rectangle {
                             readonly property string itemPath: String(milCurRow.modelData.path || "")
                             readonly property bool sel: root.isSelected(itemPath)
                             readonly property bool foc: root.focusedIndex === milCurRow.index
+                            readonly property string gitCode: root.gitBadgeFor(String(milCurRow.modelData.name || ""))
 
                             width: millerCurView.width
                             height: root.fileStyle.rowHeight
@@ -717,6 +785,22 @@ Rectangle {
                                     font.weight: milCurRow.modelData.isDir ? Font.DemiBold : Font.Normal
                                     color: Theme.fgSurface
                                     elide: Text.ElideMiddle
+                                }
+                                Rectangle {
+                                    visible: milCurRow.gitCode.length > 0
+                                    implicitWidth: 15
+                                    implicitHeight: 15
+                                    radius: Theme.r(4)
+                                    readonly property color gc: root.gitBadgeColor(milCurRow.gitCode)
+                                    color: Theme.withAlpha(gc, 0.18)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: milCurRow.gitCode
+                                        font.family: Theme.monoFont
+                                        font.pixelSize: Theme.fs(8)
+                                        font.weight: Font.Bold
+                                        color: parent.gc
+                                    }
                                 }
                                 Text {
                                     visible: !!milCurRow.modelData.isDir

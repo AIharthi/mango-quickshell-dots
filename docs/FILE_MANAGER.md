@@ -20,7 +20,11 @@ Switch views on the fly inside the File Manager toolbar or Customize Drawer:
 - **List View**: Detailed rows with size, permissions, modified time, and optional zebra striping.
 - **Grid View**: Scaled icon & async image thumbnail cards.
 - **3-Column Miller View**: Classic `Parent | Current | Child` column navigation with optional inspector preview pane.
-- **Dual-Pane Split (`F3`) & Multi-Tab (`Ctrl+T` / `Ctrl+W`)**: Copy/move across panes seamlessly.
+- **Dual-Pane Split (`F3`) & Multi-Tab (`Ctrl+T` / `Ctrl+W`)**: Copy (`F5`) / move (`F6`) across panes seamlessly, switch tabs via `Ctrl+Tab`/`Ctrl+Shift+Tab` or `Ctrl+1..9`, and middle-click any tab to close.
+- **Batch Rename Modal (`F2` on multi-selection)**: Supports literal Find/Replace, Prefix/Suffix, `{n}` / `{n:02}` / `{n:03}` zero-padded counters, Case transforms (`lower`, `UPPER`, `Title`), live diff & collision validation, and single atomic `Ctrl+Z` undo.
+- **Properties & Interactive Chmod 3×3 Matrix (`Alt+Return`)**: Displays full metadata alongside Owner/Group/Other × `R/W/X` toggles bidirectionally synced with octal input (`0644`/`0755`), quick presets, and symlink-safe recursive directory chmod.
+- **Async Git Status Integration**: Displays a compact branch/ahead/behind/dirty pill in the footer and per-entry `M`/`A`/`D`/`R`/`?`/`U` badges across List, Grid, and Miller views.
+- **Expanded Archives & Bookmark Reordering**: Compress selections into `.tar.gz`, `.tar.xz`, `.tar.zst`, or `.zip`; toggle current-folder bookmarks via `Ctrl+B`; and reorder pinned sidebar bookmarks with inline Up/Down controls (`bookmark_reorder`).
 
 ### Four One-Click Workflow Presets
 
@@ -75,4 +79,4 @@ aurora-fm copy-text <text...>
 
 ### Persistent Daemon (`serve` NDJSON Operations)
 
-`ping`, `list`, `dir_stamp`, `places`, `bookmark_add`, `bookmark_remove`, `preview`, `checksum`, `dir_size`, `search`, `mkdir`, `touch`, `rename`, `copy`, `move`, `trash`, `trash_list`, `trash_restore`, `trash_empty`, `delete`, `chmod`, `compress`, `extract`, `copy_uri`, `copy_text`, `open`, `open_with`, `terminal`, `quit`.
+`ping`, `list`, `dir_stamp`, `git_status`, `places`, `bookmark_add`, `bookmark_remove`, `bookmark_reorder`, `preview`, `checksum`, `dir_size`, `search`, `mkdir`, `touch`, `rename`, `batch_rename`, `copy`, `move`, `trash`, `trash_list`, `trash_restore`, `trash_empty`, `delete`, `chmod`, `compress`, `extract`, `copy_uri`, `copy_text`, `open`, `open_with`, `terminal`, `quit`.

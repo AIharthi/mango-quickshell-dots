@@ -39,6 +39,13 @@ impl JsonVal {
         }
     }
 
+    pub fn get_i64(&self, key: &str) -> Option<i64> {
+        match self.get(key) {
+            Some(JsonVal::Num(n)) if n.is_finite() => Some(*n as i64),
+            _ => None,
+        }
+    }
+
     pub fn get_arr(&self, key: &str) -> Option<&[JsonVal]> {
         match self.get(key) {
             Some(JsonVal::Arr(a)) => Some(a.as_slice()),

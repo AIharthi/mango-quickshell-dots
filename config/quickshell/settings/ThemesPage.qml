@@ -40,13 +40,34 @@ ColumnLayout {
     property string _pendingActionMsg: ""
     property string _lastActionCmd: ""
     property string _lastActionStderr: ""
+    property var _queuedAction: null
     property bool confirmResetTheme: false
+    property string confirmDeleteThemeSlug: ""
+    property string wallpaperFilter: ""
+
+    readonly property var filteredWallpapers: {
+        const list = Array.isArray(root.wallpapersList) ? root.wallpapersList : [];
+        const q = (root.wallpaperFilter || "").trim().toLowerCase();
+        if (q.length === 0)
+            return list;
+        return list.filter(w => {
+            const hay = (String(w.name || "") + " " + String(w.path || "")).toLowerCase();
+            return hay.indexOf(q) !== -1;
+        });
+    }
 
     Timer {
         id: themeResetConfirmTimer
         interval: 4000
         repeat: false
         onTriggered: root.confirmResetTheme = false
+    }
+
+    Timer {
+        id: delThemeConfirmTimer
+        interval: 4000
+        repeat: false
+        onTriggered: root.confirmDeleteThemeSlug = ""
     }
 
     readonly property var vibeModels: [
@@ -202,8 +223,10 @@ ColumnLayout {
     }
 
     function runAction(args: list<string>, okMessage: string): void {
-        if (actionProc.running)
+        if (actionProc.running) {
+            root._queuedAction = { args: args, msg: okMessage };
             return;
+        }
         root._pendingActionMsg = okMessage;
         root._lastActionCmd = args.length > 0 ? args[0] : "";
         root._lastActionStderr = "";
@@ -370,6 +393,11 @@ ColumnLayout {
                 root.showStatus(root._lastActionStderr.length > 0 ? root._lastActionStderr : ("Theme action failed (" + exitCode + ")"), true);
             } else if (root._lastActionCmd === "apply-mango-overrides" && root._pendingActionMsg.length > 0) {
                 root.showStatus(root._pendingActionMsg, false);
+            }
+            if (root._queuedAction !== null) {
+                const q = root._queuedAction;
+                root._queuedAction = null;
+                Qt.callLater(() => root.runAction(q.args, q.msg));
             }
         }
     }
@@ -577,6 +605,9 @@ ColumnLayout {
                         : (rstThmMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
                     border.width: Theme.activeControlBorderWidth
                     border.color: root.confirmResetTheme ? Theme.warning : Theme.cardBorder
+                    scale: rstThmMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: rstThmLbl
@@ -972,6 +1003,14 @@ ColumnLayout {
                                 root.seedHex = h;
                                 root.syncSeedRgbFromHex(h);
                                 Theme.applyAccentColor(h);
+                                root.showStatus("Generated Material You theme from " + h, false);
+                            }
+                            Keys.onEnterPressed: {
+                                const h = root.normalizeHex(root.seedHex, "#cba6f7");
+                                root.seedHex = h;
+                                root.syncSeedRgbFromHex(h);
+                                Theme.applyAccentColor(h);
+                                root.showStatus("Generated Material You theme from " + h, false);
                             }
                         }
                     }
@@ -982,6 +1021,9 @@ ColumnLayout {
                     implicitWidth: genLbl.implicitWidth + 18
                     radius: Theme.r(8)
                     color: genMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                    scale: genMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: genLbl
@@ -1015,6 +1057,9 @@ ColumnLayout {
                     color: solidUseMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: solidUseMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: solidUseLbl
@@ -1101,6 +1146,9 @@ ColumnLayout {
                     color: rndMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: rndMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: rndLbl
@@ -1129,6 +1177,9 @@ ColumnLayout {
                     implicitWidth: reExtLbl.implicitWidth + 14
                     radius: Theme.r(7)
                     color: reExtMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                    scale: reExtMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: reExtLbl
@@ -1191,6 +1242,15 @@ ColumnLayout {
                             clip: true
                             selectByMouse: true
                             onTextEdited: root.wallpaperDirInput = text
+                            function submitDir(): void {
+                                const dir = root.wallpaperDirInput.trim() || "~/Pictures/Wallpapers";
+                                ShellState.setPref("wallpaperDir", dir);
+                                wallpapersProc.command = [Quickshell.shellPath("scripts/manage-themes.sh"), "wallpapers-list", dir];
+                                wallpapersProc.running = true;
+                                root.showStatus("Loaded wallpapers from " + dir, false);
+                            }
+                            Keys.onReturnPressed: submitDir()
+                            Keys.onEnterPressed: submitDir()
                         }
                     }
                 }
@@ -1202,6 +1262,9 @@ ColumnLayout {
                     color: setDirMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: setDirMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: setDirLbl
@@ -1259,6 +1322,8 @@ ColumnLayout {
                             color: solidSwatch.modelData
                             border.width: 1
                             border.color: Theme.hairlineBorder
+                            scale: solidSwatchMouse.pressed ? 0.88 : (solidSwatchMouse.containsMouse ? 1.12 : 1.0)
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1270,6 +1335,7 @@ ColumnLayout {
                             }
 
                             MouseArea {
+                                id: solidSwatchMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -1280,10 +1346,86 @@ ColumnLayout {
                 }
             }
 
+            // Wallpaper Search Filter
+            Rectangle {
+                Layout.fillWidth: true
+                visible: root.wallpapersList.length > 0
+                implicitHeight: 28
+                radius: Theme.r(8)
+                color: Theme.subCardBg
+                border.width: wpSearchInput.activeFocus ? 1 : Theme.subBorderWidth
+                border.color: wpSearchInput.activeFocus ? Theme.primary : Theme.cardBorder
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 6
+
+                    Text {
+                        text: "󰍉"
+                        font.family: Theme.iconFont
+                        font.pixelSize: Theme.fs(11)
+                        color: wpSearchInput.activeFocus ? Theme.primary : Theme.fgSurfaceVariant
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: 18
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Filter wallpapers (" + root.filteredWallpapers.length + "/" + root.wallpapersList.length + ")..."
+                            visible: wpSearchInput.text.length === 0
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            color: Theme.fgSurfaceVariant
+                        }
+
+                        TextInput {
+                            id: wpSearchInput
+                            anchors.fill: parent
+                            verticalAlignment: TextInput.AlignVCenter
+                            text: root.wallpaperFilter
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            color: Theme.fgSurface
+                            clip: true
+                            onTextEdited: root.wallpaperFilter = text
+                        }
+                    }
+
+                    Rectangle {
+                        visible: root.wallpaperFilter.length > 0
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        radius: Theme.r(8)
+                        color: wpClrMouse.containsMouse ? Theme.hoverBg : "transparent"
+                        scale: wpClrMouse.pressed ? 0.90 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                        Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
+                        MouseArea {
+                            id: wpClrMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.wallpaperFilter = "";
+                                wpSearchInput.text = "";
+                            }
+                        }
+                    }
+                }
+            }
+
             // Thumbnail Gallery
             Text {
-                visible: root.wallpapersList.length === 0
-                text: "No .png / .jpg / .webp images found in wallpaper folder."
+                visible: root.wallpapersList.length === 0 || root.filteredWallpapers.length === 0
+                text: root.wallpapersList.length === 0
+                    ? "No .png / .jpg / .webp images found in wallpaper folder."
+                    : "No wallpapers match \"" + root.wallpaperFilter + "\"."
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fs(10)
                 color: Theme.fgSurfaceVariant
@@ -1292,14 +1434,14 @@ ColumnLayout {
             GridView {
                 id: wpGridView
                 Layout.fillWidth: true
-                visible: root.wallpapersList.length > 0
-                implicitHeight: Math.min(200, Math.max(84, Math.ceil(root.wallpapersList.length / 3) * 82))
+                visible: root.filteredWallpapers.length > 0
+                implicitHeight: Math.min(200, Math.max(84, Math.ceil(root.filteredWallpapers.length / 3) * 82))
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 cacheBuffer: 160
                 cellWidth: Math.max(96, Math.floor(width / 3))
                 cellHeight: 82
-                model: root.wallpapersList
+                model: root.filteredWallpapers
 
                 delegate: Item {
                     id: wpSlot
@@ -1317,12 +1459,15 @@ ColumnLayout {
                         clip: true
                         border.width: wpTile.selected ? Theme.activeControlBorderWidth : 0
                         border.color: Theme.primary
+                        scale: wpTileMouse.pressed ? 0.96 : (wpTileMouse.containsMouse ? 1.02 : 1.0)
+                        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
                         Image {
                             anchors.fill: parent
                             source: root.fileUrl(wpSlot.modelData.path)
                             asynchronous: true
-                            cache: false
+                            cache: true
                             fillMode: Image.PreserveAspectCrop
                             sourceSize.width: 220
                             sourceSize.height: 124
@@ -1370,6 +1515,7 @@ ColumnLayout {
                         }
 
                         MouseArea {
+                            id: wpTileMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
@@ -1754,6 +1900,16 @@ ColumnLayout {
                             clip: true
                             selectByMouse: true
                             onTextEdited: root.saveThemeName = text
+                            function submitSaveTheme(): void {
+                                const nm = root.saveThemeName.trim();
+                                if (nm.length === 0) {
+                                    root.showStatus("Enter a name before saving custom theme", true);
+                                    return;
+                                }
+                                root.runAction(["custom-save", nm], "Saved custom theme: " + nm);
+                            }
+                            Keys.onReturnPressed: submitSaveTheme()
+                            Keys.onEnterPressed: submitSaveTheme()
                         }
                     }
                 }
@@ -1763,6 +1919,9 @@ ColumnLayout {
                     implicitWidth: saveThemeLbl.implicitWidth + 14
                     radius: Theme.r(8)
                     color: saveThemeMouse.containsMouse ? Qt.lighter(Theme.secondary, 1.08) : Theme.secondary
+                    scale: saveThemeMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: saveThemeLbl
@@ -1799,6 +1958,7 @@ ColumnLayout {
                     id: custItem
                     required property var modelData
                     readonly property bool selected: Theme.themeMode === "custom" && Theme.customTheme === custItem.modelData.slug
+                    readonly property bool confirmingDel: root.confirmDeleteThemeSlug === String(custItem.modelData.slug || "")
 
                     Layout.fillWidth: true
                     implicitHeight: 36
@@ -1844,6 +2004,9 @@ ColumnLayout {
                             implicitWidth: cApLbl.implicitWidth + 12
                             radius: Theme.r(6)
                             color: cApMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                            scale: cApMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: cApLbl
@@ -1874,6 +2037,9 @@ ColumnLayout {
                             color: cExMouse.containsMouse ? Theme.hoverBg : Theme.cardBg
                             border.width: Theme.cardBorderWidth
                             border.color: Theme.cardBorder
+                            scale: cExMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: cExLbl
@@ -1897,17 +2063,21 @@ ColumnLayout {
                             implicitHeight: 22
                             implicitWidth: cDelLbl.implicitWidth + 12
                             radius: Theme.r(6)
-                            color: cDelMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.22) : Theme.cardBg
+                            color: custItem.confirmingDel ? Theme.error : (cDelMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.22) : Theme.cardBg)
                             border.width: Theme.cardBorderWidth
-                            border.color: Theme.cardBorder
+                            border.color: custItem.confirmingDel ? Theme.error : Theme.cardBorder
+                            scale: cDelMouse.pressed ? 0.94 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: cDelLbl
                                 anchors.centerIn: parent
-                                text: "Delete"
+                                text: custItem.confirmingDel ? "Confirm?" : "Delete"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fs(9)
-                                color: Theme.error
+                                font.weight: custItem.confirmingDel ? Font.Bold : Font.Normal
+                                color: custItem.confirmingDel ? Theme.fgError : Theme.error
                             }
 
                             MouseArea {
@@ -1915,7 +2085,17 @@ ColumnLayout {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.runAction(["custom-delete", custItem.modelData.slug], "Deleted theme: " + custItem.modelData.name)
+                                onClicked: {
+                                    const slug = String(custItem.modelData.slug || "");
+                                    if (root.confirmDeleteThemeSlug !== slug) {
+                                        root.confirmDeleteThemeSlug = slug;
+                                        delThemeConfirmTimer.restart();
+                                    } else {
+                                        root.confirmDeleteThemeSlug = "";
+                                        delThemeConfirmTimer.stop();
+                                        root.runAction(["custom-delete", slug], "Deleted theme: " + custItem.modelData.name);
+                                    }
+                                }
                             }
                         }
                     }
@@ -1960,6 +2140,16 @@ ColumnLayout {
                             clip: true
                             selectByMouse: true
                             onTextEdited: root.importThemePath = text
+                            function submitImport(): void {
+                                const fp = root.importThemePath.trim();
+                                if (fp.length === 0) {
+                                    root.showStatus("Enter a theme JSON file path to import", true);
+                                    return;
+                                }
+                                root.runAction(["custom-import", fp], "");
+                            }
+                            Keys.onReturnPressed: submitImport()
+                            Keys.onEnterPressed: submitImport()
                         }
                     }
                 }
@@ -1971,6 +2161,9 @@ ColumnLayout {
                     color: impMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: impMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: impLbl
@@ -2034,6 +2227,9 @@ ColumnLayout {
                     implicitWidth: applyWmLbl.implicitWidth + 14
                     radius: Theme.r(7)
                     color: applyWmMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                    scale: applyWmMouse.pressed ? 0.95 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: applyWmLbl
@@ -2110,6 +2306,23 @@ ColumnLayout {
                             clip: true
                             selectByMouse: true
                             onTextEdited: root.mangoFocusInput = text
+                            function submitFocusHex(): void {
+                                const raw = root.mangoFocusInput.trim();
+                                if (raw.length === 0) {
+                                    ShellState.setPref("mangoFocusColor", "");
+                                } else {
+                                    const h = root.normalizeHex(raw, "");
+                                    if (h.length === 0) {
+                                        root.showStatus("Invalid hex color (use #RRGGBB)", true);
+                                        return;
+                                    }
+                                    root.mangoFocusInput = h;
+                                    ShellState.setPref("mangoFocusColor", h);
+                                }
+                                root.runAction(["apply-mango-overrides", "--reload"], "Updated MangoWC focus border color");
+                            }
+                            Keys.onReturnPressed: submitFocusHex()
+                            Keys.onEnterPressed: submitFocusHex()
                         }
                     }
                 }
@@ -2121,6 +2334,9 @@ ColumnLayout {
                     color: fSetMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: fSetMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: fSetLbl
@@ -2161,6 +2377,9 @@ ColumnLayout {
                     color: fClrMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: fClrMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: fClrLbl
@@ -2240,6 +2459,23 @@ ColumnLayout {
                             clip: true
                             selectByMouse: true
                             onTextEdited: root.mangoBorderInput = text
+                            function submitBorderHex(): void {
+                                const raw = root.mangoBorderInput.trim();
+                                if (raw.length === 0) {
+                                    ShellState.setPref("mangoBorderColor", "");
+                                } else {
+                                    const h = root.normalizeHex(raw, "");
+                                    if (h.length === 0) {
+                                        root.showStatus("Invalid hex color (use #RRGGBB)", true);
+                                        return;
+                                    }
+                                    root.mangoBorderInput = h;
+                                    ShellState.setPref("mangoBorderColor", h);
+                                }
+                                root.runAction(["apply-mango-overrides", "--reload"], "Updated MangoWC unfocused border color");
+                            }
+                            Keys.onReturnPressed: submitBorderHex()
+                            Keys.onEnterPressed: submitBorderHex()
                         }
                     }
                 }
@@ -2251,6 +2487,9 @@ ColumnLayout {
                     color: bSetMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: bSetMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: bSetLbl
@@ -2291,6 +2530,9 @@ ColumnLayout {
                     color: bClrMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
+                    scale: bClrMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: bClrLbl

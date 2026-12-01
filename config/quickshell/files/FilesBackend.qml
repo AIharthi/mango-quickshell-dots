@@ -150,6 +150,10 @@ Item {
         request("rename", { path: path, newName: newName }, cb);
     }
 
+    function batchRename(items: var, cb: var): void {
+        request("batch_rename", { items: items }, cb);
+    }
+
     function copyPaths(paths: var, dest: string, cb: var): void {
         ShellState.fmOpActive = true;
         ShellState.fmOpLabel = "Copying";
@@ -191,7 +195,15 @@ Item {
     }
 
     function chmodPath(path: string, mode: string, cb: var): void {
-        request("chmod", { path: path, mode: mode }, cb);
+        request("chmod", { path: path, mode: mode, recursive: false }, cb);
+    }
+
+    function chmodPathRecursive(path: string, mode: string, recursive: bool, cb: var): void {
+        request("chmod", { path: path, mode: mode, recursive: !!recursive }, cb);
+    }
+
+    function gitStatus(path: string, cb: var): void {
+        request("git_status", { path: path }, cb);
     }
 
     function compressPaths(paths: var, destDir: string, name: string, format: string, cb: var): void {
@@ -220,6 +232,10 @@ Item {
 
     function bookmarkRemove(path: string, cb: var): void {
         request("bookmark_remove", { path: path }, cb);
+    }
+
+    function bookmarkReorder(path: string, delta: int, cb: var): void {
+        request("bookmark_reorder", { path: path, delta: delta }, cb);
     }
 
     function copyUri(paths: var, cb: var): void {
