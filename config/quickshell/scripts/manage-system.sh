@@ -32,6 +32,7 @@ import json
 import os
 import pwd
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -331,6 +332,30 @@ def update_ini_section_kv(path, target_section, key, value):
     atomic_write(path, "".join(out))
 
 
+def remove_ini_section_kv(path, target_section, key):
+    if not os.path.isfile(path):
+        return
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        lines = f.readlines()
+    out = []
+    cur_sec = "main"
+    changed = False
+    sec_re = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+    kv_re = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    for line in lines:
+        m = sec_re.match(line)
+        if m:
+            cur_sec = m.group(1).strip().lower()
+            out.append(line)
+            continue
+        if cur_sec == target_section and kv_re.match(line):
+            changed = True
+            continue
+        out.append(line)
+    if changed:
+        atomic_write(path, "".join(out))
+
+
 def parse_kitty_conf(path):
     res = {
         "exists": os.path.isfile(path),
@@ -391,6 +416,24 @@ def update_kitty_kv(path, key, value):
         out.append(f"{key} {value}\n")
     atomic_write(path, "".join(out))
     subprocess.run(["pkill", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
+
+
+def remove_kitty_kv(path, key):
+    if not os.path.isfile(path):
+        return
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        lines = f.readlines()
+    out = []
+    changed = False
+    kv_re = re.compile(rf"^\s*{re.escape(key)}\s+")
+    for line in lines:
+        if kv_re.match(line):
+            changed = True
+            continue
+        out.append(line)
+    if changed:
+        atomic_write(path, "".join(out))
+        subprocess.run(["pkill", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
 
 
 def cmd_terminal_get():
@@ -1075,8 +1118,87 @@ def detect_zsh_tools():
     }
 
 
+def read_etc_shells():
+    shells = []
+    try:
+        with open("/etc/shells", "r", encoding="utf-8", errors="ignore") as f:
+            for raw in f:
+                s = raw.strip()
+                if not s or s.startswith("#"):
+                    continue
+                shells.append(s)
+    except Exception:
+        pass
+    return shells
+
+
+def resolve_valid_shell(name):
+    if name not in ("zsh", "bash"):
+        return ("", f"Unsupported shell: {name}")
+    shells = read_etc_shells()
+    which_path = shutil.which(name) or ""
+    real_path = os.path.realpath(which_path) if which_path else ""
+    for cand in (which_path, real_path):
+        if cand and cand in shells and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return (cand, "")
+    for cand in shells:
+        if os.path.basename(cand) == name and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return (cand, "")
+    if which_path:
+        return ("", f"{which_path} is not listed in /etc/shells")
+    return ("", f"{name} is not installed yet")
+
+
+def detect_terminal_shell_zsh():
+    foot_path = os.path.join(CONFIG_DIR, "foot", "foot.ini")
+    if os.path.isfile(foot_path):
+        section = "main"
+        try:
+            with open(foot_path, "r", encoding="utf-8", errors="ignore") as f:
+                for raw in f:
+                    s = raw.strip()
+                    if not s or s.startswith("#") or s.startswith(";"):
+                        continue
+                    if s.startswith("[") and s.endswith("]"):
+                        section = s[1:-1].strip().lower()
+                        continue
+                    if section == "main" and "=" in s:
+                        k, v = [x.strip() for x in s.split("=", 1)]
+                        if k == "shell" and v:
+                            try:
+                                tok = shlex.split(v)[0]
+                            except Exception:
+                                tok = v.split()[0]
+                            if os.path.basename(tok.strip("\"'")) == "zsh":
+                                return True
+        except Exception:
+            pass
+    kitty_path = os.path.join(CONFIG_DIR, "kitty", "kitty.conf")
+    if os.path.isfile(kitty_path):
+        try:
+            with open(kitty_path, "r", encoding="utf-8", errors="ignore") as f:
+                for raw in f:
+                    s = raw.strip()
+                    if not s or s.startswith("#"):
+                        continue
+                    parts = s.split(None, 1)
+                    if len(parts) == 2 and parts[0] == "shell":
+                        try:
+                            tok = shlex.split(parts[1])[0]
+                        except Exception:
+                            tok = parts[1].split()[0]
+                        if os.path.basename(tok.strip("\"'")) == "zsh":
+                            return True
+        except Exception:
+            pass
+    return False
+
+
 def build_zsh_payload(action_msg="", ok=True):
     zsh_bin = shutil.which("zsh") or ""
+    zsh_shell_path, _ = resolve_valid_shell("zsh")
+    bash_shell_path, _ = resolve_valid_shell("bash")
+    bash_path = bash_shell_path or (shutil.which("bash") or "")
     pw_shell = ""
     try:
         pw_shell = pwd.getpwuid(os.getuid()).pw_shell or ""
@@ -1087,10 +1209,15 @@ def build_zsh_payload(action_msg="", ok=True):
         "ok": ok,
         "zshInstalled": bool(zsh_bin),
         "zshPath": zsh_bin,
+        "zshShellPath": zsh_shell_path,
+        "bashPath": bash_path,
         "configInstalled": os.path.isfile(os.path.join(CONFIG_DIR, "zsh", ".zshrc")),
         "zshenvLinked": os.path.isfile(os.path.expanduser("~/.zshenv")),
         "currentShell": pw_shell,
         "isDefaultShell": os.path.basename(pw_shell) == "zsh",
+        "terminalShellZsh": detect_terminal_shell_zsh(),
+        "canChangeLoginShell": bool(shutil.which("chsh") or shutil.which("usermod")),
+        "hasPkexec": bool(shutil.which("pkexec")) or (os.geteuid() == 0),
         "distroFamily": distro,
         "installHint": hint,
         "prefs": parse_zsh_prefs(),
@@ -1161,6 +1288,90 @@ def cmd_zsh_action():
         if os.path.isfile(apply_sh):
             subprocess.run([apply_sh, "--init", "--no-wallpaper"], timeout=10.0, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         print(json.dumps(build_zsh_payload(action_msg="Synced live Zsh & Starship theme colors")))
+    elif act == "set-default-shell":
+        target = args[1].strip().lower() if len(args) >= 2 else ""
+        if target not in ("zsh", "bash"):
+            sys.exit("Usage: manage-system.sh zsh-action set-default-shell <zsh|bash>")
+        shell_path, err = resolve_valid_shell(target)
+        if not shell_path:
+            print(json.dumps(build_zsh_payload(action_msg=err, ok=False)))
+            return
+        try:
+            pw = pwd.getpwuid(os.getuid())
+            username = pw.pw_name
+            cur_shell = pw.pw_shell or ""
+        except Exception as e:
+            print(json.dumps(build_zsh_payload(action_msg=f"Failed to read user account: {e}", ok=False)))
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", username or ""):
+            print(json.dumps(build_zsh_payload(action_msg="Unsupported username format", ok=False)))
+            return
+        if os.path.basename(cur_shell) == target:
+            print(json.dumps(build_zsh_payload(action_msg=f"Login shell is already {cur_shell}", ok=True)))
+            return
+        chsh_bin = shutil.which("chsh")
+        usermod_bin = shutil.which("usermod")
+        if chsh_bin:
+            base_cmd = [chsh_bin, "-s", shell_path, username]
+        elif usermod_bin:
+            base_cmd = [usermod_bin, "-s", shell_path, username]
+        else:
+            print(json.dumps(build_zsh_payload(action_msg="Neither chsh nor usermod is available on this system", ok=False)))
+            return
+        if os.geteuid() != 0:
+            pkexec_bin = shutil.which("pkexec")
+            if not pkexec_bin:
+                print(json.dumps(build_zsh_payload(action_msg=f"Install polkit (pkexec) or run: chsh -s {shell_path}", ok=False)))
+                return
+            cmd_exec = [pkexec_bin] + base_cmd
+        else:
+            cmd_exec = base_cmd
+        try:
+            r = subprocess.run(cmd_exec, timeout=60.0, capture_output=True, text=True)
+        except Exception as e:
+            print(json.dumps(build_zsh_payload(action_msg=f"Failed to run shell change: {e}", ok=False)))
+            return
+        if r.returncode == 0:
+            print(json.dumps(build_zsh_payload(action_msg=f"Default login shell set to {shell_path} (re-login to apply everywhere)", ok=True)))
+        elif r.returncode in (126, 127):
+            print(json.dumps(build_zsh_payload(action_msg="Authentication cancelled — login shell unchanged", ok=False)))
+        else:
+            detail = ""
+            for src in (r.stderr or "", r.stdout or ""):
+                lines = [ln.strip() for ln in src.splitlines() if ln.strip()]
+                if lines:
+                    detail = lines[0][:120]
+                    break
+            msg = detail if detail else f"chsh exited with code {r.returncode}"
+            print(json.dumps(build_zsh_payload(action_msg=msg, ok=False)))
+    elif act == "set-terminal-shell":
+        mode = args[1].strip().lower() if len(args) >= 2 else ""
+        if mode not in ("zsh", "default"):
+            sys.exit("Usage: manage-system.sh zsh-action set-terminal-shell <zsh|default>")
+        foot_path = os.path.join(CONFIG_DIR, "foot", "foot.ini")
+        kitty_path = os.path.join(CONFIG_DIR, "kitty", "kitty.conf")
+        if mode == "zsh":
+            zsh_path = resolve_valid_shell("zsh")[0] or (shutil.which("zsh") or "")
+            if not zsh_path:
+                print(json.dumps(build_zsh_payload(action_msg="Install zsh first to use it in Foot & Kitty", ok=False)))
+                return
+            updated = False
+            if os.path.isfile(foot_path):
+                update_ini_section_kv(foot_path, "main", "shell", zsh_path)
+                updated = True
+            if os.path.isfile(kitty_path):
+                update_kitty_kv(kitty_path, "shell", zsh_path)
+                updated = True
+            if not updated:
+                print(json.dumps(build_zsh_payload(action_msg="No Foot or Kitty config found in ~/.config", ok=False)))
+                return
+            print(json.dumps(build_zsh_payload(action_msg=f"New Foot & Kitty windows will open {zsh_path} immediately", ok=True)))
+        else:
+            if os.path.isfile(foot_path):
+                remove_ini_section_kv(foot_path, "main", "shell")
+            if os.path.isfile(kitty_path):
+                remove_kitty_kv(kitty_path, "shell")
+            print(json.dumps(build_zsh_payload(action_msg="Foot & Kitty restored to your system login shell", ok=True)))
     else:
         sys.exit(f"Unsupported zsh-action: {act}")
 

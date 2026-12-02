@@ -210,6 +210,7 @@ cd mango-quickshell-dots
 # Optional flags:
 #   --with-session   Also install /usr/local/bin/mango-session and /usr/share/wayland-sessions/mango.desktop (requires sudo)
 #   --with-sddm      Install matching Qt6 SDDM theme (/usr/share/sddm/themes/aurora-island) & /etc/sddm.conf.d/99-aurora-shell.conf (requires sudo)
+#   --default-zsh    Set Zsh as your default login shell instead of Bash (via chsh)
 #   --no-system      Never touch root/system paths (even with --with-session / --with-sddm)
 #   --skip-build     Skip compiling rust/aurora-fm and rust/aurora-backend
 #   --skip-fonts     Skip copying bundled fonts (if using distro packages)

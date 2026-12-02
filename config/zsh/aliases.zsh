@@ -126,8 +126,14 @@ aurora-zsh() {
 
     case "$sub" in
         status)
+            local login_sh=""
+            if (( $+commands[getent] )); then
+                login_sh="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7)"
+            fi
+            [[ -z "$login_sh" ]] && login_sh="${SHELL:-unknown}"
             printf '\n\e[1mAurora Zsh Studio\e[0m\n'
             printf '  Shell       : %s\n' "$ZSH_VERSION"
+            printf '  Login Shell : %s\n' "$login_sh"
             printf '  ZDOTDIR     : %s\n' "${ZDOTDIR}"
             printf '  Prompt Style: %s  (greeting: %s, vi-mode: %s)\n' \
                 "${AURORA_ZSH_PROMPT_STYLE:-aurora}" "${AURORA_ZSH_GREETING:-none}" "${AURORA_ZSH_VI_MODE:-0}"
@@ -206,6 +212,54 @@ aurora-zsh() {
                     ;;
             esac
             ;;
+        default|set-default)
+            local target="${1:-zsh}"
+            case "$target" in
+                zsh|bash) ;;
+                *)
+                    echo "Usage: aurora-zsh default <zsh|bash>" >&2
+                    return 1
+                    ;;
+            esac
+            local target_path="" cand="" line=""
+            if [[ -r /etc/shells ]]; then
+                cand="$(command -v "$target" 2>/dev/null || true)"
+                if [[ -n "$cand" ]] && grep -Fxq "$cand" /etc/shells 2>/dev/null && [[ -x "$cand" ]]; then
+                    target_path="$cand"
+                else
+                    while IFS= read -r line; do
+                        line="${line%%#*}"
+                        line="${line//[[:space:]]/}"
+                        [[ -z "$line" ]] && continue
+                        if [[ "${line:t}" == "$target" && -x "$line" ]]; then
+                            target_path="$line"
+                            break
+                        fi
+                    done < /etc/shells
+                fi
+            fi
+            if [[ -z "$target_path" ]]; then
+                echo "aurora-zsh: '${target}' is not installed or not listed in /etc/shells" >&2
+                return 1
+            fi
+            local cur_login=""
+            if (( $+commands[getent] )); then
+                cur_login="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7)"
+            fi
+            [[ -z "$cur_login" ]] && cur_login="$SHELL"
+            if [[ "${cur_login:t}" == "$target" ]]; then
+                echo "Login shell is already ${cur_login}"
+                return 0
+            fi
+            if (( $+commands[chsh] )); then
+                chsh -s "$target_path" && echo "Default login shell set to ${target_path} (log out and back in to apply everywhere)."
+            elif (( $+commands[sudo] )) && (( $+commands[usermod] )); then
+                sudo usermod -s "$target_path" "$USER" && echo "Default login shell set to ${target_path} (log out and back in to apply everywhere)."
+            else
+                echo "aurora-zsh: chsh not found; run as root: usermod -s ${target_path} ${USER}" >&2
+                return 1
+            fi
+            ;;
         reload)
             exec zsh
             ;;
@@ -216,7 +270,7 @@ aurora-zsh() {
             done
             ;;
         *)
-            echo "Usage: aurora-zsh <status|plugins|style|greeting|reload|bench>"
+            echo "Usage: aurora-zsh <status|plugins|style|greeting|default|reload|bench>"
             ;;
     esac
 }

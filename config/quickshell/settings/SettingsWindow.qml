@@ -321,7 +321,7 @@ PanelWindow {
         { label: "Ethernet Wi-Fi Share & Network",    pageId: "network",      subTab: "",          keywords: "network ethernet ip gateway dns nmcli wifi ssid share bridge dhcp" },
         { label: "Bluetooth Devices",                 pageId: "bluetooth",    subTab: "",          keywords: "bluetooth pair connect audio device" },
         { label: "Default Apps, Startup & Env Vars",  pageId: "apps",         subTab: "",          keywords: "default browser terminal editor hidden apps launcher startup exec_once env" },
-        { label: "Aurora Zsh, Prompt & Plugins",      pageId: "terminals",    subTab: "zsh",       keywords: "zsh oh-my starship prompt autosuggestions syntax highlighting fzf zoxide eza bat yazi aliases" },
+        { label: "Aurora Zsh, Default Shell & Plugins", pageId: "terminals",    subTab: "zsh",       keywords: "zsh oh-my starship prompt autosuggestions syntax highlighting fzf zoxide eza bat yazi aliases default shell bash chsh login shell" },
         { label: "Foot & Kitty Terminal Settings",    pageId: "terminals",    subTab: "foot",      keywords: "terminal foot kitty opacity alpha padding cursor blink scrollback" },
         { label: "Privacy, Clipboard, Lock & SDDM",   pageId: "privacy",      subTab: "",          keywords: "privacy clipboard clear recent files camera mic lock idle sddm greeter" },
         { label: "Thermal Sensors, Processes & Init", pageId: "monitor",      subTab: "",          keywords: "temp temperature cpu gpu process pid kill openrc systemd services" },

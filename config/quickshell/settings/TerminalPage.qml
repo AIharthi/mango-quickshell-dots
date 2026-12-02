@@ -17,10 +17,15 @@ ColumnLayout {
         ok: false,
         zshInstalled: false,
         zshPath: "",
+        zshShellPath: "",
+        bashPath: "",
         configInstalled: false,
         zshenvLinked: false,
         currentShell: "",
         isDefaultShell: false,
+        terminalShellZsh: false,
+        canChangeLoginShell: true,
+        hasPkexec: true,
         distroFamily: "linux",
         installHint: "",
         prefs: {
@@ -53,7 +58,9 @@ ColumnLayout {
         actionMsg: ""
     })
     property bool zshBusy: false
+    property string zshBusyKind: ""
     property string zshBannerMsg: ""
+    property bool zshBannerOk: true
     property bool copiedHint: false
 
     Timer {
@@ -90,6 +97,7 @@ ColumnLayout {
             if (d && d.prefs) {
                 root.zshState = d;
                 if (d.actionMsg && String(d.actionMsg).length > 0) {
+                    root.zshBannerOk = (d.ok !== false);
                     root.zshBannerMsg = String(d.actionMsg);
                     bannerClearTimer.restart();
                 }
@@ -111,11 +119,15 @@ ColumnLayout {
         zshMutProc.running = true;
     }
 
-    function runZshAction(act: string): void {
+    function runZshAction(act: string, arg: string): void {
         if (root.zshBusy || zshActProc.running)
             return;
         root.zshBusy = true;
-        zshActProc.command = [Quickshell.shellPath("scripts/manage-system.sh"), "zsh-action", act];
+        root.zshBusyKind = act;
+        const cmd = [Quickshell.shellPath("scripts/manage-system.sh"), "zsh-action", act];
+        if (arg && arg.length > 0)
+            cmd.push(arg);
+        zshActProc.command = cmd;
         zshActProc.running = true;
     }
 
@@ -159,7 +171,10 @@ ColumnLayout {
         stdout: StdioCollector {
             onStreamFinished: root.applyZshPayload(text)
         }
-        onExited: root.zshBusy = false
+        onExited: {
+            root.zshBusy = false;
+            root.zshBusyKind = "";
+        }
     }
 
     SettingsTabBar {
@@ -262,7 +277,7 @@ ColumnLayout {
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(10)
                             font.weight: root.zshBannerMsg.length > 0 ? Font.DemiBold : Font.Normal
-                            color: root.zshBannerMsg.length > 0 ? Theme.success : Theme.m3InkDim
+                            color: root.zshBannerMsg.length > 0 ? (root.zshBannerOk ? Theme.success : Theme.warning) : Theme.m3InkDim
                         }
                     }
                 }
@@ -283,7 +298,7 @@ ColumnLayout {
 
                         Text {
                             anchors.centerIn: parent
-                            text: root.zshBusy ? "Syncing Plugins..." : "󰏖 Install / Update Plugins"
+                            text: (root.zshBusy && root.zshBusyKind === "install-plugins") ? "Syncing Plugins..." : "󰏖 Install / Update Plugins"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(10)
                             font.weight: Font.Bold
@@ -296,7 +311,7 @@ ColumnLayout {
                             enabled: !root.zshBusy
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runZshAction("install-plugins")
+                            onClicked: root.runZshAction("install-plugins", "")
                         }
                     }
 
@@ -326,7 +341,7 @@ ColumnLayout {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runZshAction("reload-theme")
+                            onClicked: root.runZshAction("reload-theme", "")
                         }
                     }
 
@@ -421,6 +436,187 @@ ColumnLayout {
                             root.copiedHint = true;
                             copyResetTimer.restart();
                         }
+                    }
+                }
+            }
+        }
+
+        // Default Shell Card (System Login Shell + Instant Terminal Override)
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: defShellCol.implicitHeight + 24
+            radius: Theme.r(22)
+            color: Theme.m3SurfaceC
+            border.width: 1
+            border.color: Theme.m3Line
+
+            ColumnLayout {
+                id: defShellCol
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        text: "Default Shell (Bash / Zsh)"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(12)
+                        font.weight: Font.DemiBold
+                        color: Theme.fgSurface
+                    }
+
+                    Rectangle {
+                        visible: root.zshBusy && root.zshBusyKind === "set-default-shell"
+                        implicitHeight: 18
+                        implicitWidth: authTxt.implicitWidth + 10
+                        radius: Theme.r(9)
+                        color: Theme.withAlpha(Theme.m3Primary, 0.16)
+
+                        Text {
+                            id: authTxt
+                            anchors.centerIn: parent
+                            text: "Authorizing..."
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(8)
+                            font.weight: Font.Bold
+                            color: Theme.m3Primary
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+                }
+
+                // Row 1: System Login Shell (chsh via Polkit)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            text: "Default Login Shell"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(11)
+                            color: Theme.fgSurface
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: {
+                                const cur = String(root.zshState.currentShell || "").trim();
+                                const curPart = cur.length > 0 ? ("Current: " + cur + " · ") : "";
+                                if (!root.zshState.zshInstalled)
+                                    return curPart + "Install Zsh first to switch from Bash";
+                                if (!root.zshState.canChangeLoginShell)
+                                    return curPart + "chsh / usermod not found on system";
+                                if (!root.zshState.hasPkexec)
+                                    return curPart + "pkexec not found — use aurora-zsh default in terminal";
+                                return curPart + "uses Polkit auth, applies on next login";
+                            }
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            color: Theme.fgSurfaceVariant
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: 5
+
+                        Repeater {
+                            model: [
+                                { id: "bash", label: "Bash" },
+                                { id: "zsh",  label: "Zsh" }
+                            ]
+
+                            delegate: Rectangle {
+                                id: defPill
+                                required property var modelData
+                                readonly property bool sel: defPill.modelData.id === "zsh"
+                                    ? !!root.zshState.isDefaultShell
+                                    : (!root.zshState.isDefaultShell && String(root.zshState.currentShell || "").toLowerCase().indexOf("bash") !== -1)
+                                readonly property bool avail: defPill.modelData.id === "bash"
+                                    ? String(root.zshState.bashPath || "").length > 0
+                                    : !!root.zshState.zshInstalled
+                                readonly property bool canClick: !root.zshBusy && !!root.zshState.canChangeLoginShell && defPill.avail && !defPill.sel
+                                implicitHeight: 28
+                                implicitWidth: defPillTxt.implicitWidth + 18
+                                radius: Theme.r(defPill.sel ? 10 : 8)
+                                opacity: defPill.avail ? 1.0 : 0.45
+                                scale: (defPillMouse.pressed && defPill.canClick) ? 0.95 : 1.0
+                                color: defPill.sel
+                                    ? Theme.m3Primary
+                                    : ((defPillMouse.containsMouse && defPill.canClick) ? Theme.controlFillHover : Theme.subCardBg)
+                                border.width: defPill.sel ? 0 : 1
+                                border.color: Theme.m3Line
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+
+                                Text {
+                                    id: defPillTxt
+                                    anchors.centerIn: parent
+                                    text: defPill.modelData.label
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: defPill.sel ? Font.Bold : Font.Medium
+                                    color: defPill.sel ? Theme.m3OnPrimary : Theme.fgSurface
+                                }
+
+                                MouseArea {
+                                    id: defPillMouse
+                                    anchors.fill: parent
+                                    enabled: defPill.canClick
+                                    hoverEnabled: true
+                                    cursorShape: defPill.canClick ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: root.runZshAction("set-default-shell", defPill.modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.outlineVariant }
+
+                // Row 2: Immediate Foot & Kitty terminal shell override
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            text: "Launch Zsh in Foot & Kitty Immediately"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(11)
+                            color: Theme.fgSurface
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: !root.zshState.zshInstalled && !root.zshState.terminalShellZsh
+                                ? "Install Zsh first to enable immediate Foot & Kitty launch override."
+                                : "Sets shell=zsh in Foot & Kitty configs so new terminals open Zsh without logging out."
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            color: Theme.fgSurfaceVariant
+                        }
+                    }
+
+                    ToggleSwitch {
+                        id: termShellSwitch
+                        readonly property bool allowToggle: !root.zshBusy && (!!root.zshState.zshInstalled || !!root.zshState.terminalShellZsh)
+                        checked: !!root.zshState.terminalShellZsh
+                        enabled: termShellSwitch.allowToggle
+                        opacity: termShellSwitch.allowToggle ? 1.0 : 0.45
+                        onToggled: root.runZshAction("set-terminal-shell", root.zshState.terminalShellZsh ? "default" : "zsh")
                     }
                 }
             }

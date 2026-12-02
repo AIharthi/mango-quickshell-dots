@@ -14,6 +14,7 @@ INSTALL_SESSION=0
 INSTALL_SDDM=0
 INSTALL_POWERD=0
 INSTALL_DEPS=0
+DEFAULT_ZSH=0
 CHECK_ONLY=0
 INTERACTIVE=0
 RELOAD_LIVE=0
@@ -46,6 +47,7 @@ Options:
   --with-sddm        Also install matching animated SDDM theme (/usr/share/sddm/themes/aurora-island)
                      and configure /etc/sddm.conf.d/99-aurora-shell.conf (requires sudo/root)
   --with-powerd      Also install and start the aurora-powerd system service (requires sudo/root)
+  --default-zsh      Set Zsh as your default login shell instead of Bash (via chsh)
   --no-backup        Overwrite existing updated files without creating a timestamped backup
   -h, --help         Show this help message
 EOF
@@ -103,6 +105,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --with-powerd)
             INSTALL_POWERD=1
+            shift
+            ;;
+        --default-zsh)
+            DEFAULT_ZSH=1
             shift
             ;;
         --no-backup)
@@ -211,6 +217,8 @@ run_interactive_wizard() {
         [[ "$ans" =~ ^[Yy]$ ]] && INSTALL_SDDM=1
         read -r -p "  Install aurora-powerd hardware power daemon? [y/N]: " ans || true
         [[ "$ans" =~ ^[Yy]$ ]] && INSTALL_POWERD=1
+        read -r -p "  Set Zsh as your default login shell instead of Bash? [y/N]: " ans || true
+        [[ "$ans" =~ ^[Yy]$ ]] && DEFAULT_ZSH=1
     fi
 }
 
@@ -809,6 +817,78 @@ install_system_powerd() {
     fi
 }
 
+apply_default_zsh() {
+    if [[ "$DEFAULT_ZSH" -eq 0 ]]; then
+        return 0
+    fi
+    if [[ "$NO_SYSTEM" -eq 1 ]]; then
+        echo "==> Skipping default login shell change (--no-system)"
+        return 0
+    fi
+
+    local target_user="${SUDO_USER:-${USER:-$(id -un)}}"
+    local zsh_path="" cand="" line=""
+    if [[ -r /etc/shells ]]; then
+        cand="$(command -v zsh 2>/dev/null || true)"
+        if [[ -n "$cand" ]] && grep -Fxq "$cand" /etc/shells 2>/dev/null && [[ -x "$cand" ]]; then
+            zsh_path="$cand"
+        else
+            while IFS= read -r line; do
+                line="${line%%#*}"
+                line="${line//[[:space:]]/}"
+                [[ -z "$line" ]] && continue
+                if [[ "$(basename "$line")" == "zsh" && -x "$line" ]]; then
+                    zsh_path="$line"
+                    break
+                fi
+            done < /etc/shells
+        fi
+    fi
+
+    if [[ -z "$zsh_path" ]]; then
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "  [dry-run] zsh binary or /etc/shells entry missing right now; once zsh is installed, set default shell for $target_user via chsh"
+        else
+            echo "WARNING: zsh is not installed (or not listed in /etc/shells); skipping default shell change." >&2
+            echo "         Install zsh with your package manager, then run: chsh -s \"\$(command -v zsh)\"" >&2
+        fi
+        return 0
+    fi
+
+    local cur_shell=""
+    if command -v getent >/dev/null 2>&1; then
+        cur_shell="$(getent passwd "$target_user" 2>/dev/null | cut -d: -f7 || true)"
+    fi
+    if [[ -n "$cur_shell" && "$(basename "$cur_shell")" == "zsh" ]]; then
+        echo "==> Default login shell for $target_user is already $cur_shell"
+        return 0
+    fi
+
+    echo "==> Setting default login shell for $target_user to $zsh_path"
+    if command -v chsh >/dev/null 2>&1; then
+        if [[ "$EUID" -eq 0 ]]; then
+            run_cmd chsh -s "$zsh_path" "$target_user"
+        elif [[ -t 0 ]]; then
+            run_cmd chsh -s "$zsh_path"
+        else
+            run_cmd sudo chsh -s "$zsh_path" "$target_user"
+        fi
+    elif command -v usermod >/dev/null 2>&1; then
+        if [[ "$EUID" -eq 0 ]]; then
+            run_cmd usermod -s "$zsh_path" "$target_user"
+        else
+            run_cmd sudo usermod -s "$zsh_path" "$target_user"
+        fi
+    else
+        echo "WARNING: Neither chsh nor usermod found; set shell manually to $zsh_path" >&2
+        return 0
+    fi
+
+    if [[ "$DRY_RUN" -eq 0 ]]; then
+        echo "  Default login shell updated to $zsh_path (log out and back in to apply everywhere)."
+    fi
+}
+
 check_dependencies
 if [[ "$CHECK_ONLY" -eq 1 ]]; then
     exit 0
@@ -825,6 +905,7 @@ init_state
 install_system_session
 install_system_sddm
 install_system_powerd
+apply_default_zsh
 reload_live_session
 
 echo ""
