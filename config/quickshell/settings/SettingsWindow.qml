@@ -605,6 +605,7 @@ PanelWindow {
 
             // Floating Rail Hover Tooltip
             Rectangle {
+                id: railTipPopup
                 readonly property var hoveredGroup: (root.railTipIdx >= 0 && root.railTipIdx < root.railGroups.length)
                     ? root.railGroups[root.railTipIdx]
                     : null
@@ -619,13 +620,13 @@ PanelWindow {
                 radius: Theme.r(17)
                 color: Theme.m3InverseSurface
 
-                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: parent.tipShown ? Easing.OutCubic : Easing.InCubic } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: railTipPopup.tipShown ? Easing.OutCubic : Easing.InCubic } }
                 Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: railTipTxt
                     anchors.centerIn: parent
-                    text: parent.hoveredGroup ? parent.hoveredGroup.label : root._lastTipLabel
+                    text: railTipPopup.hoveredGroup ? railTipPopup.hoveredGroup.label : root._lastTipLabel
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
@@ -1026,6 +1027,7 @@ PanelWindow {
 
             // Floating Search Results Dropdown
             Rectangle {
+                id: searchHitsPopup
                 readonly property bool hitsShown: root.searchQuery.trim().length > 0
                 opacity: hitsShown ? 1.0 : 0.0
                 visible: opacity > 0.01
@@ -1043,8 +1045,8 @@ PanelWindow {
                 border.color: Theme.m3Line
                 clip: true
 
-                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: parent.hitsShown ? Easing.OutCubic : Easing.InCubic } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: parent.hitsShown ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: searchHitsPopup.hitsShown ? Easing.OutCubic : Easing.InCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: searchHitsPopup.hitsShown ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 } }
 
                 Flickable {
                     anchors.fill: parent

@@ -660,8 +660,8 @@ PanelWindow {
                         anchors.fill: parent
                         scale: slotItem.magScale
                         transform: Translate {
-                            readonly property real liftAmount: slotItem.isBouncing
-                                ? -9
+                            property real liftAmount: slotItem.isBouncing
+                                ? 10
                                 : ((slotItem.magScale - 1.0) * 22)
                             x: root.pos === "left" ? liftAmount : (root.pos === "right" ? -liftAmount : 0)
                             y: root.pos === "bottom" ? -liftAmount : 0

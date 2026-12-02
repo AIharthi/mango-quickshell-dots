@@ -1197,7 +1197,6 @@ PanelWindow {
                                         id: appIc
                                         anchors.fill: parent
                                         asynchronous: true
-                                        sourceSize: Qt.size(34, 34)
                                         readonly property string resolvedIcon: root.resolveClientIcon(winRow.appId)
                                         source: resolvedIcon
                                         visible: resolvedIcon.length > 0 && status === Image.Ready

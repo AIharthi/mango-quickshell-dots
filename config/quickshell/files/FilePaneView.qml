@@ -384,14 +384,15 @@ Rectangle {
 
                         // Git Status Badge
                         Rectangle {
+                            id: listGitBadge
                             visible: rowCard.gitCode.length > 0
                             implicitWidth: 16
                             implicitHeight: 16
                             radius: Theme.r(4)
-                            readonly property color gc: root.gitBadgeColor(rowCard.gitCode)
-                            color: Theme.withAlpha(gc, 0.18)
+                            readonly property color gitCol: root.gitBadgeColor(rowCard.gitCode)
+                            color: Theme.withAlpha(gitCol, 0.18)
                             border.width: 1
-                            border.color: Theme.withAlpha(gc, 0.45)
+                            border.color: Theme.withAlpha(gitCol, 0.45)
 
                             Text {
                                 anchors.centerIn: parent
@@ -399,7 +400,7 @@ Rectangle {
                                 font.family: Theme.monoFont
                                 font.pixelSize: Theme.fs(8)
                                 font.weight: Font.Bold
-                                color: parent.gc
+                                color: listGitBadge.gitCol
                             }
                         }
 
@@ -579,16 +580,17 @@ Rectangle {
                                 }
 
                                 Rectangle {
+                                    id: gridGitBadge
                                     visible: gridWrap.gitCode.length > 0
                                     anchors.top: parent.top
                                     anchors.right: parent.right
                                     width: 16
                                     height: 16
                                     radius: Theme.r(5)
-                                    readonly property color gc: root.gitBadgeColor(gridWrap.gitCode)
-                                    color: Theme.withAlpha(gc, 0.22)
+                                    readonly property color gitCol: root.gitBadgeColor(gridWrap.gitCode)
+                                    color: Theme.withAlpha(gitCol, 0.22)
                                     border.width: 1
-                                    border.color: Theme.withAlpha(gc, 0.50)
+                                    border.color: Theme.withAlpha(gitCol, 0.50)
 
                                     Text {
                                         anchors.centerIn: parent
@@ -596,7 +598,7 @@ Rectangle {
                                         font.family: Theme.monoFont
                                         font.pixelSize: Theme.fs(8)
                                         font.weight: Font.Bold
-                                        color: parent.gc
+                                        color: gridGitBadge.gitCol
                                     }
                                 }
                             }
@@ -787,19 +789,20 @@ Rectangle {
                                     elide: Text.ElideMiddle
                                 }
                                 Rectangle {
+                                    id: milGitBadge
                                     visible: milCurRow.gitCode.length > 0
                                     implicitWidth: 15
                                     implicitHeight: 15
                                     radius: Theme.r(4)
-                                    readonly property color gc: root.gitBadgeColor(milCurRow.gitCode)
-                                    color: Theme.withAlpha(gc, 0.18)
+                                    readonly property color gitCol: root.gitBadgeColor(milCurRow.gitCode)
+                                    color: Theme.withAlpha(gitCol, 0.18)
                                     Text {
                                         anchors.centerIn: parent
                                         text: milCurRow.gitCode
                                         font.family: Theme.monoFont
                                         font.pixelSize: Theme.fs(8)
                                         font.weight: Font.Bold
-                                        color: parent.gc
+                                        color: milGitBadge.gitCol
                                     }
                                 }
                                 Text {

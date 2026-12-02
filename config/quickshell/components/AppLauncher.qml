@@ -2727,7 +2727,6 @@ ColumnLayout {
                                 id: qIcon
                                 anchors.fill: parent
                                 asynchronous: true
-                                sourceSize: Qt.size(44, 44)
                                 readonly property string resolvedIcon: LauncherIndex.resolveIcon(qTile.modelData.icon)
                                 source: resolvedIcon
                                 visible: resolvedIcon.length > 0 && status === Image.Ready
@@ -2840,7 +2839,6 @@ ColumnLayout {
                             id: gridIcon
                             anchors.fill: parent
                             asynchronous: true
-                            sourceSize: Qt.size(44, 44)
                             readonly property string resolvedIcon: LauncherIndex.resolveIcon(gridTile.modelData.icon)
                             source: resolvedIcon
                             visible: resolvedIcon.length > 0 && status === Image.Ready
@@ -2940,7 +2938,6 @@ ColumnLayout {
                             id: appIcon
                             anchors.fill: parent
                             asynchronous: true
-                            sourceSize: Qt.size(38, 38)
                             readonly property string resolvedIcon: LauncherIndex.resolveIcon(appRow.modelData.icon)
                             source: resolvedIcon
                             visible: resolvedIcon.length > 0 && status === Image.Ready
@@ -4735,7 +4732,6 @@ ColumnLayout {
                                         id: winIc
                                         anchors.fill: parent
                                         asynchronous: true
-                                        sourceSize: Qt.size(34, 34)
                                         readonly property string resolvedIcon: LauncherIndex.resolveClientIcon(winRow.appId)
                                         source: resolvedIcon
                                         visible: resolvedIcon.length > 0 && status === Image.Ready
