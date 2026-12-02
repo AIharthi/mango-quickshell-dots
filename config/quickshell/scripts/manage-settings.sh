@@ -11,10 +11,10 @@ MANGO_CONF="${CONFIG_BASE}/mango/config.conf"
 AUTOSTART_SH="${CONFIG_BASE}/mango/autostart.sh"
 
 case "$CMD" in
-    prefs-get|prefs-set|prefs-set-batch|prefs-reset|reset-appearance|reset-bar|reset-island|reset-sequoia|reset-split|reset-files|reset-all|set-font|set-mono-font|list-fonts|defaults-get|defaults-set|startup-list|startup-add|startup-remove|keybinds-list|system-info|night-light|hidden-apps-get|hidden-apps-add|hidden-apps-remove)
+    prefs-get|prefs-set|prefs-set-batch|prefs-reset|reset-appearance|reset-bar|reset-island|reset-sequoia|reset-split|reset-showcase|reset-files|reset-all|set-font|set-mono-font|list-fonts|defaults-get|defaults-set|startup-list|startup-add|startup-remove|keybinds-list|system-info|night-light|hidden-apps-get|hidden-apps-add|hidden-apps-remove)
         ;;
     *)
-        echo "Usage: manage-settings.sh <prefs-get|prefs-set|prefs-set-batch|prefs-reset|reset-appearance|reset-bar|reset-island|reset-sequoia|reset-split|reset-files|reset-all|set-font|set-mono-font|list-fonts|defaults-get|defaults-set|startup-list|startup-add|startup-remove|keybinds-list|system-info|night-light|hidden-apps-get|hidden-apps-add|hidden-apps-remove> [args...]" >&2
+        echo "Usage: manage-settings.sh <prefs-get|prefs-set|prefs-set-batch|prefs-reset|reset-appearance|reset-bar|reset-island|reset-sequoia|reset-split|reset-showcase|reset-files|reset-all|set-font|set-mono-font|list-fonts|defaults-get|defaults-set|startup-list|startup-add|startup-remove|keybinds-list|system-info|night-light|hidden-apps-get|hidden-apps-add|hidden-apps-remove> [args...]" >&2
         exit 1
         ;;
 esac
@@ -143,6 +143,34 @@ def default_prefs():
         "pipCorner": "bottom-right",
         "pipWidthPct": 25,
         "pipMargin": 20,
+        "audioSpectrumEnabled": True,
+        "audioSpectrumStyle": "mirror",
+        "audioSpectrumBars": 16,
+        "lyricsEnabled": True,
+        "lyricsOnlineLookup": True,
+        "pillShowLyrics": False,
+        "dockEnabled": False,
+        "dockPosition": "bottom",
+        "dockHideMode": "intellihide",
+        "dockHideDelayMs": 550,
+        "dockIconSize": 46,
+        "dockMagnify": True,
+        "dockShowRunning": True,
+        "dockShowUtilities": True,
+        "dockAllMonitors": False,
+        "dockPinnedApps": [],
+        "desktopWidgetsEnabled": False,
+        "widgetsLocked": False,
+        "widgetsAllMonitors": False,
+        "widgetsOpacity": 0.86,
+        "widgetShowClock": True,
+        "widgetClockStyle": "stacked",
+        "widgetShowMedia": True,
+        "widgetMediaHideIdle": False,
+        "widgetShowTelemetry": True,
+        "widgetShowWeather": False,
+        "widgetShowTasks": True,
+        "widgetPositions": {},
         "reducedMotion": False,
         "uiAnimSpeed": "balanced",
         "warmPanelCache": True,
@@ -491,6 +519,47 @@ def validate_and_apply_pref(prefs, key, raw_val):
         prefs[key] = max(18, min(45, int(prefs[key])))
     elif key == "pipMargin":
         prefs[key] = max(6, min(64, int(prefs[key])))
+    elif key == "audioSpectrumStyle":
+        v = str(prefs[key]).strip().lower()
+        prefs[key] = v if v in ("bars", "mirror", "dots") else "mirror"
+    elif key == "audioSpectrumBars":
+        prefs[key] = max(8, min(28, int(prefs[key])))
+    elif key == "dockPosition":
+        v = str(prefs[key]).strip().lower()
+        prefs[key] = v if v in ("bottom", "left", "right") else "bottom"
+    elif key == "dockHideMode":
+        v = str(prefs[key]).strip().lower()
+        prefs[key] = v if v in ("autohide", "always", "intellihide") else "intellihide"
+    elif key == "dockHideDelayMs":
+        prefs[key] = max(200, min(2500, int(prefs[key])))
+    elif key == "dockIconSize":
+        prefs[key] = max(34, min(64, int(prefs[key])))
+    elif key == "dockPinnedApps":
+        arr = prefs[key] if isinstance(prefs[key], list) else []
+        cleaned = []
+        for x in arr[:20]:
+            s = str(x).strip().lower()[:128]
+            if s and s not in cleaned:
+                cleaned.append(s)
+        prefs[key] = cleaned
+    elif key == "widgetsOpacity":
+        prefs[key] = round(max(0.35, min(1.00, float(prefs[key]))), 2)
+    elif key == "widgetClockStyle":
+        v = str(prefs[key]).strip().lower()
+        prefs[key] = v if v in ("stacked", "editorial", "minimal") else "stacked"
+    elif key == "widgetPositions":
+        raw_d = prefs[key] if isinstance(prefs[key], dict) else {}
+        cleaned_d = {}
+        for k, val in raw_d.items():
+            ks = str(k).strip().lower()
+            if ks in ("clock", "media", "telemetry", "weather", "tasks") and isinstance(val, dict):
+                try:
+                    xp = round(max(0.0, min(0.92, float(val.get("x", 0.0)))), 4)
+                    yp = round(max(0.0, min(0.92, float(val.get("y", 0.0)))), 4)
+                    cleaned_d[ks] = {"x": xp, "y": yp}
+                except Exception:
+                    pass
+        prefs[key] = cleaned_d
     elif key == "fmViewMode":
         v = str(prefs[key]).strip().lower()
         prefs[key] = v if v in ("list", "grid", "miller") else "list"
@@ -786,6 +855,27 @@ def cmd_reset_split():
         "splitShowBattery", "splitShowTray", "splitShowStore", "splitShowFiles",
     )
     for k in split_keys:
+        if k in defaults:
+            prefs[k] = defaults[k]
+    save_prefs(prefs)
+    print(json.dumps(prefs))
+
+
+def cmd_reset_showcase():
+    defaults = default_prefs()
+    prefs = load_prefs(True)
+    showcase_keys = (
+        "audioSpectrumEnabled", "audioSpectrumStyle", "audioSpectrumBars",
+        "lyricsEnabled", "lyricsOnlineLookup", "pillShowLyrics",
+        "dockEnabled", "dockPosition", "dockHideMode", "dockHideDelayMs",
+        "dockIconSize", "dockMagnify", "dockShowRunning", "dockShowUtilities",
+        "dockAllMonitors", "dockPinnedApps",
+        "desktopWidgetsEnabled", "widgetsLocked", "widgetsAllMonitors",
+        "widgetsOpacity", "widgetShowClock", "widgetClockStyle",
+        "widgetShowMedia", "widgetMediaHideIdle", "widgetShowTelemetry",
+        "widgetShowWeather", "widgetShowTasks", "widgetPositions",
+    )
+    for k in showcase_keys:
         if k in defaults:
             prefs[k] = defaults[k]
     save_prefs(prefs)
@@ -1449,6 +1539,7 @@ DISPATCH = {
     "reset-island": cmd_reset_island,
     "reset-sequoia": cmd_reset_sequoia,
     "reset-split": cmd_reset_split,
+    "reset-showcase": cmd_reset_showcase,
     "reset-files": cmd_reset_files,
     "reset-all": cmd_reset_all,
     "set-font": cmd_set_font,

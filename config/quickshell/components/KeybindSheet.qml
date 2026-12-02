@@ -179,7 +179,13 @@ PanelWindow {
             "clearClipboard": "Clear clipboard",
             "toggleEmoji": "Emoji picker",
             "refreshWeather": "Refresh weather",
-            "syncSddmTheme": "Sync SDDM theme"
+            "syncSddmTheme": "Sync SDDM theme",
+            "toggleDock": "Toggle Floating App Dock",
+            "toggleWidgets": "Toggle Desktop Widgets",
+            "toggleWidgetsLock": "Lock/unlock Desktop Widgets",
+            "toggleSpectrum": "Toggle Audio Visualizer",
+            "toggleLyrics": "Toggle Synced Lyrics",
+            "resetShowcase": "Reset Dock & Widgets defaults"
         };
         if (arg.indexOf("qs ipc call island ") === 0) {
             const fn = arg.slice("qs ipc call island ".length).trim();

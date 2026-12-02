@@ -1625,7 +1625,13 @@ ColumnLayout {
         { id: "split-set",   title: "Configure Split Islands",      sub: "Customize 3 pods, per-pod hubs & geometry", icon: "󰕰", kw: "split islands pods settings hub" },
         { id: "seq-set",     title: "Configure Sequoia Bar",        sub: "Customize macOS menu bar & Control Center", icon: "󰘔", kw: "sequoia menubar settings control center" },
         { id: "files",       title: "Open Dynamic File Manager",    sub: "Launch Rust-backed aurora-fm",        icon: "󰉋", kw: "files manager explorer" },
-        { id: "settings",    title: "Open Aurora Settings",         sub: "21-page configuration studio",       icon: "󰒓", kw: "settings preferences config" },
+        { id: "settings",    title: "Open Aurora Settings",         sub: "22-page configuration studio",       icon: "󰒓", kw: "settings preferences config" },
+        { id: "open-showcase", title: "Settings: Dock, Widgets & Audio", sub: "Floating dock, desktop widgets, visualizer & lyrics", icon: "󱂬", kw: "dock widgets visualizer spectrum lyrics showcase" },
+        { id: "toggle-dock", title: "Toggle Floating App Dock",     sub: "Show or hide bottom/side floating app dock", icon: "󰕰", kw: "dock app bar autohide intellihide toggle" },
+        { id: "toggle-widgets", title: "Toggle Desktop Widgets",    sub: "Show or hide interactive wallpaper widgets", icon: "󱂬", kw: "desktop widgets clock vinyl tasks weather toggle" },
+        { id: "toggle-widgets-lock", title: "Lock / Unlock Widget Layout", sub: "Toggle dragging handles on desktop widgets", icon: "󰌾", kw: "widgets lock unlock drag layout" },
+        { id: "toggle-spectrum", title: "Toggle Live Audio Visualizer", sub: "Enable or disable cava / FFT spectrum bars", icon: "󰐰", kw: "audio spectrum visualizer cava fft equalizer" },
+        { id: "toggle-lyrics", title: "Toggle Synced Lyrics",       sub: "Enable or disable LRC / LRCLIB track lyrics", icon: "󰝚", kw: "lyrics synced lrc lrclib media track" },
         { id: "open-display",   title: "Settings: Display & Night Light", sub: "Monitors, brightness & warmth",   icon: "󰍹", kw: "settings display brightness night light monitor" },
         { id: "open-audio",     title: "Settings: Audio & Mixer",         sub: "Outputs, volume & app streams",   icon: "󰕾", kw: "settings audio volume mixer output mic" },
         { id: "open-shortcuts", title: "Settings: Keyboard Shortcuts",    sub: "Edit MangoWC binds & gestures",   icon: "󰌌", kw: "settings shortcuts keybinds hotkeys" },
@@ -1685,6 +1691,16 @@ ColumnLayout {
             return { has: true, active: ShellState.uiAnimSpeed === "snappy", label: ShellState.uiAnimSpeed };
         if (cmdId === "warm-cache")
             return { has: true, active: ShellState.warmPanelCache, label: ShellState.warmPanelCache ? "ON" : "OFF" };
+        if (cmdId === "toggle-dock")
+            return { has: true, active: ShellState.dockEnabled, label: ShellState.dockEnabled ? "ON" : "OFF" };
+        if (cmdId === "toggle-widgets")
+            return { has: true, active: ShellState.desktopWidgetsEnabled, label: ShellState.desktopWidgetsEnabled ? "ON" : "OFF" };
+        if (cmdId === "toggle-widgets-lock")
+            return { has: true, active: ShellState.widgetsLocked, label: ShellState.widgetsLocked ? "Locked" : "Unlocked" };
+        if (cmdId === "toggle-spectrum")
+            return { has: true, active: ShellState.audioSpectrumEnabled, label: ShellState.audioSpectrumEnabled ? "ON" : "OFF" };
+        if (cmdId === "toggle-lyrics")
+            return { has: true, active: ShellState.lyricsEnabled, label: ShellState.lyricsEnabled ? "ON" : "OFF" };
         return { has: false, active: false, label: "" };
     }
 
@@ -1943,6 +1959,18 @@ ColumnLayout {
             root.openFilesRequested("");
         } else if (cmdId === "settings" || cmdId === "open-appearance") {
             root.openSettingsRequested("appearance");
+        } else if (cmdId === "open-showcase") {
+            root.openSettingsRequested("showcase");
+        } else if (cmdId === "toggle-dock") {
+            ShellState.toggleDock();
+        } else if (cmdId === "toggle-widgets") {
+            ShellState.toggleDesktopWidgets();
+        } else if (cmdId === "toggle-widgets-lock") {
+            ShellState.toggleWidgetsLocked();
+        } else if (cmdId === "toggle-spectrum") {
+            ShellState.toggleAudioSpectrum();
+        } else if (cmdId === "toggle-lyrics") {
+            ShellState.toggleLyrics();
         } else if (cmdId === "open-display") {
             root.openSettingsRequested("displays");
         } else if (cmdId === "open-audio") {

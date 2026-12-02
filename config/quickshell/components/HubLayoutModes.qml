@@ -46,6 +46,27 @@ Item {
     readonly property real trackLength: (root.player && root.player.length > 0) ? root.player.length : 0
     readonly property string artUrl: (root.player && root.player.trackArtUrl) ? root.player.trackArtUrl : ""
     property real displayPosition: 0
+    property bool _lyricsAcquired: false
+    readonly property bool _wantLyrics: root.active && (root.layoutMode === "stage" || root.layoutMode === "cockpit") && root.hasPlayer && ShellState.lyricsEnabled
+
+    function _syncLyricsAcq(): void {
+        if (root._wantLyrics && !root._lyricsAcquired) {
+            root._lyricsAcquired = true;
+            MediaAudioState.acquireLyrics();
+        } else if (!root._wantLyrics && root._lyricsAcquired) {
+            root._lyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
+
+    on_WantLyricsChanged: _syncLyricsAcq()
+    Component.onCompleted: _syncLyricsAcq()
+    Component.onDestruction: {
+        if (root._lyricsAcquired) {
+            root._lyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
 
     function formatTime(secs: real): string {
         if (!secs || secs < 0 || isNaN(secs))
@@ -737,6 +758,48 @@ Item {
                             color: Theme.m3OnSecondaryContainer
                         }
                     }
+
+                    // Live bottom AudioSpectrum wave inside Stage artwork card
+                    AudioSpectrum {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        anchors.bottomMargin: 6
+                        height: 24
+                        active: root.active && root.layoutMode === "stage" && root.isPlaying
+                        playing: root.isPlaying
+                        barCount: ShellState.audioSpectrumBars
+                        visible: ShellState.audioSpectrumEnabled && root.isPlaying && !Theme.reducedMotion && !Theme.isSimple
+                        opacity: 0.42
+                    }
+
+                    // Synced lyric pill over artwork bottom
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottomMargin: 8
+                        visible: ShellState.lyricsEnabled && root.hasPlayer && MediaAudioState.currentLyricLine.length > 0
+                        width: Math.min(parent.width - 20, stageLyricTxt.implicitWidth + 20)
+                        height: 22
+                        radius: Theme.r(11)
+                        color: Theme.withAlpha(Theme.m3SurfaceLowest, 0.84)
+                        border.width: 1
+                        border.color: Theme.m3Line
+
+                        Text {
+                            id: stageLyricTxt
+                            anchors.centerIn: parent
+                            width: Math.min(implicitWidth, parent.width - 14)
+                            elide: Text.ElideRight
+                            text: (MediaAudioState.lyricsSynced ? "󰝚 " : "󰎇 ") + MediaAudioState.currentLyricLine
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            color: Theme.m3Primary
+                        }
+                    }
                 }
 
                 // Bottom Playback Surface
@@ -1179,9 +1242,24 @@ Item {
                         }
                         Text {
                             Layout.fillWidth: true; elide: Text.ElideRight
-                            text: root.player ? (root.player.trackArtist || root.player.identity || "MPRIS") : "Open Spotify or media"
-                            font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.m3InkDim
+                            text: (ShellState.lyricsEnabled && root.isPlaying && MediaAudioState.currentLyricLine.length > 0)
+                                ? ("♪ " + MediaAudioState.currentLyricLine)
+                                : (root.player ? (root.player.trackArtist || root.player.identity || "MPRIS") : "Open Spotify or media")
+                            font.family: Theme.fontFamily; font.pixelSize: 9
+                            color: (ShellState.lyricsEnabled && root.isPlaying && MediaAudioState.currentLyricLine.length > 0) ? Theme.m3Primary : Theme.m3InkDim
                         }
+                    }
+
+                    AudioSpectrum {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 28
+                        implicitHeight: 16
+                        compact: true
+                        barCount: 5
+                        style: "mirror"
+                        active: root.active && root.layoutMode === "cockpit" && root.isPlaying
+                        playing: root.isPlaying
+                        visible: ShellState.audioSpectrumEnabled && root.isPlaying && !Theme.reducedMotion && !Theme.isSimple
                     }
 
                     Rectangle {

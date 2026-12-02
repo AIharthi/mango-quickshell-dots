@@ -13,6 +13,28 @@ ClippingRectangle {
     property var player: null
     property bool active: false
     property real displayPosition: 0
+    property bool _lyricsAcquired: false
+
+    readonly property bool _wantLyrics: root.active && root.visible && root.hasPlayer && ShellState.lyricsEnabled
+
+    function _syncLyricsAcq(): void {
+        if (root._wantLyrics && !root._lyricsAcquired) {
+            root._lyricsAcquired = true;
+            MediaAudioState.acquireLyrics();
+        } else if (!root._wantLyrics && root._lyricsAcquired) {
+            root._lyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
+
+    on_WantLyricsChanged: _syncLyricsAcq()
+    Component.onCompleted: _syncLyricsAcq()
+    Component.onDestruction: {
+        if (root._lyricsAcquired) {
+            root._lyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
 
     signal seekingChanged(bool seeking)
 
@@ -136,6 +158,22 @@ ClippingRectangle {
         opacity: (root.artUrl.length > 0 && status === Image.Ready && !Theme.isSimple && !Theme.isRetro) ? 0.12 : 0.0
         visible: opacity > 0.01
         Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow } }
+    }
+
+    // Subtle ambient live spectrum ribbon along card base
+    AudioSpectrum {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: 18
+        anchors.rightMargin: 18
+        anchors.bottomMargin: 4
+        height: 22
+        active: root.active && root.isPlaying
+        playing: root.isPlaying
+        barCount: ShellState.audioSpectrumBars
+        visible: ShellState.audioSpectrumEnabled && root.isPlaying && !Theme.reducedMotion && !Theme.isSimple
+        opacity: 0.24
     }
 
     RowLayout {
@@ -265,6 +303,47 @@ ClippingRectangle {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fs(11)
                 color: Theme.m3InkDim
+            }
+
+            // Compact Synced Lyric Line (click to jump to next line or open lyrics context)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: ShellState.lyricsEnabled && root.hasPlayer && MediaAudioState.currentLyricLine.length > 0
+
+                Text {
+                    text: MediaAudioState.lyricsSynced ? "󰝚" : "󰎇"
+                    font.family: Theme.iconFont
+                    font.pixelSize: Theme.fs(10)
+                    color: Theme.m3Primary
+                }
+
+                Text {
+                    id: cardLyricText
+                    Layout.fillWidth: true
+                    text: MediaAudioState.currentLyricLine
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.DemiBold
+                    color: Theme.m3Primary
+
+                    onTextChanged: {
+                        if (!Theme.reducedMotion && visible)
+                            cardLyricPulse.restart();
+                    }
+
+                    NumberAnimation {
+                        id: cardLyricPulse
+                        target: cardLyricText
+                        property: "opacity"
+                        from: 0.45
+                        to: 1.0
+                        duration: 150
+                        easing.type: Easing.OutCubic
+                    }
+                }
             }
 
             M3WavyLine {

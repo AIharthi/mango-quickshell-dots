@@ -980,6 +980,38 @@ ShellRoot {
                     }
                 }
             }
+
+            // Optional Floating Auto-Hiding / Intellihide App Dock
+            LazyLoader {
+                id: floatingDockLoader
+                active: ShellState.dockEnabled && !Theme.isSimple
+                    && (ShellState.dockAllMonitors || Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
+
+                FloatingDock {
+                    screenObj: screenScope.modelData
+                    screenName: screenScope.modelData ? screenScope.modelData.name : ""
+                    onOpenLauncherRequested: root.dispatchLauncher("apps")
+                    onOpenFilesRequested: path => root.openFiles(path)
+                    onOpenStoreRequested: root.openStore()
+                    onOpenCaptureHubRequested: root.openCaptureHub()
+                    onOpenSettingsRequested: page => root.openSettings(page)
+                }
+            }
+
+            // Optional Interactive Desktop Widgets Layer (WlrLayer.Bottom)
+            LazyLoader {
+                id: desktopWidgetsLoader
+                active: ShellState.desktopWidgetsEnabled && !Theme.isSimple
+                    && (ShellState.widgetsAllMonitors || Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
+
+                DesktopWidgetsLayer {
+                    screenObj: screenScope.modelData
+                    screenName: screenScope.modelData ? screenScope.modelData.name : ""
+                    player: root.activePlayer
+                    onOpenSettingsRequested: page => root.openSettings(page)
+                    onOpenNotificationsRequested: root.dispatchNotifications()
+                }
+            }
         }
     }
 
@@ -1272,6 +1304,12 @@ ShellRoot {
         function togglePip(): void { ShellState.togglePip(); }
         function cyclePipCorner(): void { ShellState.cyclePipCorner(); }
         function snapPip(): void { ShellState.snapPip(); }
+        function toggleDock(): void { ShellState.toggleDock(); }
+        function toggleWidgets(): void { ShellState.toggleDesktopWidgets(); }
+        function toggleWidgetsLock(): void { ShellState.toggleWidgetsLocked(); }
+        function toggleSpectrum(): void { ShellState.toggleAudioSpectrum(); }
+        function toggleLyrics(): void { ShellState.toggleLyrics(); }
+        function resetShowcase(): void { ShellState.resetShowcase(); }
     }
 
     IpcHandler {
@@ -1353,5 +1391,11 @@ ShellRoot {
         function togglePip(): void { ShellState.togglePip(); }
         function cyclePipCorner(): void { ShellState.cyclePipCorner(); }
         function snapPip(): void { ShellState.snapPip(); }
+        function toggleDock(): void { ShellState.toggleDock(); }
+        function toggleWidgets(): void { ShellState.toggleDesktopWidgets(); }
+        function toggleWidgetsLock(): void { ShellState.toggleWidgetsLocked(); }
+        function toggleSpectrum(): void { ShellState.toggleAudioSpectrum(); }
+        function toggleLyrics(): void { ShellState.toggleLyrics(); }
+        function resetShowcase(): void { ShellState.resetShowcase(); }
     }
 }

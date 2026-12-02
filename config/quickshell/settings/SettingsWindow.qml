@@ -126,6 +126,7 @@ PanelWindow {
             { id: "island",        section: "Personalize",     label: "Dynamic Island", icon: "󰀵", source: "IslandPage.qml",       sub: "Floating pill, pods, morphing, expanded hub, and pill widgets" },
             { id: "split",         section: "Personalize",     label: "Split Islands",  icon: "󰕰", source: "SplitPage.qml",        sub: "3 stationary floating pods, per-pod Sequoia hubs, and pod modules" },
             { id: "sequoia",       section: "Personalize",     label: "Sequoia Bar",    icon: "󰘔", source: "SequoiaPage.qml",      sub: "macOS top menu bar, Control Center popover, Spotlight, and modules" },
+            { id: "showcase",      section: "Personalize",     label: "Dock & Widgets", icon: "󱂬", source: "ShowcasePage.qml",     sub: "Floating app dock, desktop widgets, audio visualizer, and synced lyrics" },
             { id: "shell",         section: "Personalize",     label: "Shell & Bar",    icon: "󰕮", source: "ShellPage.qml",        sub: "Active bar switcher, Simple bar, file manager, and screenshots" },
             { id: "windows",       section: "Desktop & Input", label: "Windows",        icon: "󰖲", source: "WindowsPage.qml",      sub: "Picture-in-Picture, tiling layouts, gaps, and window rules" },
             { id: "input",         section: "Desktop & Input", label: "Input & Touchpad", icon: "󰌌", source: "InputPage.qml",      sub: "Keyboard, mouse, touchpad, and MSI I2C fix" },
@@ -168,6 +169,9 @@ PanelWindow {
         { label: "Split Islands & Per-Pod Hubs", pageId: "split",       keywords: "split islands 3 pods floating spaces hub media focus timer control center cachyos presets transluscent height margin" },
         { label: "Sequoia Bar & Control Center", pageId: "sequoia",     keywords: "sequoia menubar macos top bar control center spotlight popover floating translucent menu icon aurora cachyos apple arch fedora gentoo" },
         { label: "Sequoia Menu Bar Modules",   pageId: "sequoia",       keywords: "sequoia modules app title workspaces layout media system cpu ram net speed volume battery tray store spotlight date" },
+        { label: "Floating Auto-Hiding App Dock", pageId: "showcase",   keywords: "dock floating autohide intellihide bottom left right magnify pin running apps" },
+        { label: "Desktop Widgets Layer",      pageId: "showcase",      keywords: "desktop widgets wallpaper clock vinyl media player telemetry weather quick tasks sticky note drag lock" },
+        { label: "Live Audio Spectrum & Synced Lyrics", pageId: "showcase", keywords: "audio visualizer spectrum cava fft mirror bars dots synced lyrics lrc lrclib" },
         { label: "Active Top Bar Switcher",    pageId: "shell",         keywords: "bar ui style switcher simple edge bar apple split menubar classic" },
         { label: "Dynamic File Manager (Rust)",pageId: "shell",         keywords: "file manager files rust explorer miller columns dual pane grid preview customize bar icon" },
         { label: "Simple Bar & Screenshots",   pageId: "shell",         keywords: "bar height top bottom layout screenshot grim slurp clipboard delay screen record video weather slideshow" },
@@ -242,7 +246,7 @@ PanelWindow {
     readonly property var railGroups: {
         const defs = [
             { id: "look",     label: "Look",     icon: "󰏘", pages: ["appearance", "themes"] },
-            { id: "bars",     label: "Bars",     icon: "󰕰", pages: ["split", "island", "sequoia", "shell"] },
+            { id: "bars",     label: "Bars",     icon: "󰕰", pages: ["split", "island", "sequoia", "showcase", "shell"] },
             { id: "desktop",  label: "Desktop",  icon: "󰖲", pages: ["windows", "input", "shortcuts", "notifications", "apps"] },
             { id: "hardware", label: "Hardware", icon: "󰋋", pages: ["audio", "displays", "network", "bluetooth"] },
             { id: "store",    label: "Store",    icon: "󰏖", pages: ["store"] },

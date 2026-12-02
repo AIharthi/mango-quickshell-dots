@@ -41,9 +41,30 @@ Item {
         && (root.player.isPlaying || (root.player.trackTitle && root.player.trackTitle.length > 0))
     readonly property bool isPlaying: root.player !== null && root.player.isPlaying
     readonly property string artUrl: (root.player && root.player.trackArtUrl) ? root.player.trackArtUrl : ""
+    property bool _pillLyricsAcquired: false
+    readonly property bool _wantPillLyrics: root.visible && root.hasMedia && root.isPlaying && ShellState.lyricsEnabled && ShellState.pillShowLyrics
+    function _syncPillLyrics(): void {
+        if (root._wantPillLyrics && !root._pillLyricsAcquired) {
+            root._pillLyricsAcquired = true;
+            MediaAudioState.acquireLyrics();
+        } else if (!root._wantPillLyrics && root._pillLyricsAcquired) {
+            root._pillLyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
+    on_WantPillLyricsChanged: _syncPillLyrics()
+    Component.onCompleted: _syncPillLyrics()
+    Component.onDestruction: {
+        if (root._pillLyricsAcquired) {
+            root._pillLyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
     readonly property string mediaLabel: {
         if (!root.player)
             return "";
+        if (ShellState.pillShowLyrics && ShellState.lyricsEnabled && root.isPlaying && MediaAudioState.currentLyricLine.length > 0)
+            return "♪ " + MediaAudioState.currentLyricLine;
         const title = root.player.trackTitle || "";
         const artist = root.player.trackArtist || "";
         if (title.length > 0 && artist.length > 0)
@@ -353,10 +374,22 @@ Item {
                     color: root.isPlaying ? Theme.m3Ink : Theme.m3InkDim
                 }
 
+                AudioSpectrum {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 16
+                    implicitHeight: 14
+                    compact: true
+                    barCount: 4
+                    style: "mirror"
+                    active: root.visible && root.isPlaying && ShellState.pillShowEqualizer && ShellState.audioSpectrumEnabled
+                    playing: root.isPlaying
+                    visible: root.isPlaying && ShellState.pillShowEqualizer && ShellState.audioSpectrumEnabled && !Theme.reducedMotion && !Theme.isSimple
+                }
+
                 Row {
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 2
-                    visible: root.isPlaying && ShellState.pillShowEqualizer && !Theme.reducedMotion
+                    visible: root.isPlaying && ShellState.pillShowEqualizer && !ShellState.audioSpectrumEnabled && !Theme.reducedMotion
 
                     Repeater {
                         model: [
@@ -374,7 +407,7 @@ Item {
                             color: Theme.m3Primary
 
                             SequentialAnimation on height {
-                                running: root.visible && root.isPlaying && ShellState.pillShowEqualizer && !Theme.reducedMotion
+                                running: root.visible && root.isPlaying && ShellState.pillShowEqualizer && !ShellState.audioSpectrumEnabled && !Theme.reducedMotion
                                 loops: Animation.Infinite
                                 NumberAnimation { to: spEqBar.modelData.maxH; duration: spEqBar.modelData.dur; easing.type: Easing.InOutSine }
                                 NumberAnimation { to: spEqBar.modelData.minH; duration: spEqBar.modelData.dur; easing.type: Easing.InOutSine }

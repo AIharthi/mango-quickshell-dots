@@ -216,34 +216,9 @@ RowLayout {
     readonly property bool _anyNoteOrSearchFocus: scratchInput.activeFocus || notifSearchInput.activeFocus || newTaskInput.activeFocus
     on_AnyNoteOrSearchFocusChanged: root.inputFocusChanged(root._anyNoteOrSearchFocus)
 
-    readonly property var scratchTasks: {
-        const raw = String(ShellState.scratchpadText || "");
-        if (raw.length === 0)
-            return [];
-        const lines = raw.split("\n");
-        const tasks = [];
-        for (let i = 0; i < lines.length; i++) {
-            const m = /^\s*-\s*\[([ xX])\]\s*(.*)$/.exec(lines[i]);
-            if (m) {
-                tasks.push({
-                    lineIdx: i,
-                    done: m[1].toLowerCase() === "x",
-                    text: m[2]
-                });
-            }
-        }
-        return tasks;
-    }
+    readonly property var scratchTasks: ShellState.scratchTasks
 
-    readonly property int scratchDoneCount: {
-        let c = 0;
-        const list = root.scratchTasks || [];
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].done)
-                c++;
-        }
-        return c;
-    }
+    readonly property int scratchDoneCount: ShellState.scratchDoneCount
 
     function toggleChecklistMode(): void {
         if (!root.notesChecklistMode && scratchInput.text !== ShellState.scratchpadText) {
@@ -255,42 +230,19 @@ RowLayout {
     }
 
     function toggleScratchTask(lineIdx: int): void {
-        const lines = String(ShellState.scratchpadText || "").split("\n");
-        if (lineIdx < 0 || lineIdx >= lines.length)
-            return;
-        const m = /^(\s*-\s*\[)([ xX])(\]\s*.*)$/.exec(lines[lineIdx]);
-        if (!m)
-            return;
-        const nextMark = m[2].toLowerCase() === "x" ? " " : "x";
-        lines[lineIdx] = m[1] + nextMark + m[3];
-        ShellState.setPref("scratchpadText", lines.join("\n"));
+        ShellState.toggleScratchTask(lineIdx);
     }
 
     function addScratchTask(label: string): void {
-        const clean = String(label || "").trim();
-        if (clean.length === 0)
-            return;
-        const cur = String(ShellState.scratchpadText || "");
-        const sep = (cur.length > 0 && !cur.endsWith("\n")) ? "\n" : "";
-        ShellState.setPref("scratchpadText", cur + sep + "- [ ] " + clean);
+        ShellState.addScratchTask(label);
     }
 
     function deleteScratchTask(lineIdx: int): void {
-        const lines = String(ShellState.scratchpadText || "").split("\n");
-        if (lineIdx < 0 || lineIdx >= lines.length)
-            return;
-        lines.splice(lineIdx, 1);
-        ShellState.setPref("scratchpadText", lines.join("\n"));
+        ShellState.deleteScratchTask(lineIdx);
     }
 
     function clearDoneScratchTasks(): void {
-        const lines = String(ShellState.scratchpadText || "").split("\n");
-        const kept = [];
-        for (let i = 0; i < lines.length; i++) {
-            if (!/^\s*-\s*\[[xX]\]\s*/.test(lines[i]))
-                kept.push(lines[i]);
-        }
-        ShellState.setPref("scratchpadText", kept.join("\n"));
+        ShellState.clearDoneScratchTasks();
     }
 
     Timer {

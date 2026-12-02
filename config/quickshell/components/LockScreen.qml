@@ -30,6 +30,31 @@ Item {
     property string lockOsdIcon: ""
     property string lockOsdText: ""
     property bool lockOsdVisible: false
+    property bool _lyricsAcquired: false
+
+    readonly property bool _wantLyrics: root.locked
+        && root.activePlayer !== null
+        && (root.activePlayer.trackTitle || "").length > 0
+        && ShellState.lyricsEnabled
+
+    function _syncLyricsAcq(): void {
+        if (root._wantLyrics && !root._lyricsAcquired) {
+            root._lyricsAcquired = true;
+            MediaAudioState.acquireLyrics();
+        } else if (!root._wantLyrics && root._lyricsAcquired) {
+            root._lyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
+
+    on_WantLyricsChanged: _syncLyricsAcq()
+    Component.onCompleted: _syncLyricsAcq()
+    Component.onDestruction: {
+        if (root._lyricsAcquired) {
+            root._lyricsAcquired = false;
+            MediaAudioState.releaseLyrics();
+        }
+    }
 
     signal clearInputs()
     signal authFailedShake()
@@ -1004,17 +1029,50 @@ Item {
                             }
                         }
 
+                        readonly property bool showLockSpectrum: ShellState.audioSpectrumEnabled && !Theme.reducedMotion && !Theme.isSimple
+                        readonly property bool showLockLyric: ShellState.lyricsEnabled && MediaAudioState.currentLyricLine.length > 0
+
                         M3ShapeImage {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: Math.round(parent.height * 0.33)
+                            y: Math.round(parent.height * 0.32)
                             width: parent.width - 44
-                            height: Math.round(parent.height * 0.34)
+                            height: Math.round(parent.height * ((parent.showLockSpectrum || parent.showLockLyric) ? 0.27 : 0.34))
                             kind: ShellState.m3Shape
                             source: (root.activePlayer && root.activePlayer.trackArtUrl) ? root.activePlayer.trackArtUrl : ""
                             empty: Theme.m3SurfaceC
                             fallbackGlyph: (root.activePlayer && root.activePlayer.isPlaying) ? "󰎈" : "󰏤"
                             fallbackColor: Theme.m3Primary
                             spinning: false
+                        }
+
+                        // Live audio spectrum right below lock artwork
+                        AudioSpectrum {
+                            x: 24
+                            width: parent.width - 48
+                            height: 20
+                            anchors.bottom: lockWaveSeek.top
+                            anchors.bottomMargin: parent.showLockLyric ? 24 : 8
+                            barCount: 16
+                            active: root.locked && lockSurf.hasMedia && !!(root.activePlayer && root.activePlayer.isPlaying)
+                            playing: !!(root.activePlayer && root.activePlayer.isPlaying)
+                            visible: parent.showLockSpectrum && lockSurf.hasMedia
+                        }
+
+                        // Synced lyric line right above lock seek bar
+                        Text {
+                            x: 20
+                            width: parent.width - 40
+                            anchors.bottom: lockWaveSeek.top
+                            anchors.bottomMargin: 5
+                            visible: parent.showLockLyric && lockSurf.hasMedia
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            horizontalAlignment: Text.AlignHCenter
+                            text: (MediaAudioState.lyricsSynced ? "󰝚 " : "󰎇 ") + MediaAudioState.currentLyricLine
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            color: Theme.m3Primary
                         }
 
                         M3WavyLine {

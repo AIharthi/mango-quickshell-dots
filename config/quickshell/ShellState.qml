@@ -273,6 +273,40 @@ Singleton {
     property int pipWidthPct: 25
     property int pipMargin: 20
 
+    // --- Live Audio Visualizer & Synced Lyrics ---
+    property bool audioSpectrumEnabled: true
+    property string audioSpectrumStyle: "mirror"   // "bars" | "mirror" | "dots"
+    property int audioSpectrumBars: 16
+    property bool lyricsEnabled: true
+    property bool lyricsOnlineLookup: true
+    property bool pillShowLyrics: false
+
+    // --- Floating App Dock ---
+    property bool dockEnabled: false
+    property string dockPosition: "bottom"         // "bottom" | "left" | "right"
+    property string dockHideMode: "intellihide"    // "autohide" | "always" | "intellihide"
+    property int dockHideDelayMs: 550
+    property int dockIconSize: 46
+    property bool dockMagnify: true
+    property bool dockShowRunning: true
+    property bool dockShowUtilities: true
+    property bool dockAllMonitors: false
+    property var dockPinnedApps: []
+
+    // --- Interactive Desktop Widgets Layer ---
+    property bool desktopWidgetsEnabled: false
+    property bool widgetsLocked: false
+    property bool widgetsAllMonitors: false
+    property real widgetsOpacity: 0.86
+    property bool widgetShowClock: true
+    property string widgetClockStyle: "stacked"    // "stacked" | "editorial" | "minimal"
+    property bool widgetShowMedia: true
+    property bool widgetMediaHideIdle: false
+    property bool widgetShowTelemetry: true
+    property bool widgetShowWeather: false
+    property bool widgetShowTasks: true
+    property var widgetPositions: ({})
+
     // --- Session Caches (avoid repeated slow subprocess lookups) ---
     property var cachedSansFonts: []
     property var cachedMonospaceFonts: []
@@ -502,6 +536,50 @@ Singleton {
             if (d.pipCorner !== undefined && String(d.pipCorner).length > 0) root.pipCorner = String(d.pipCorner);
             if (d.pipWidthPct !== undefined) root.pipWidthPct = Math.max(18, Math.min(45, Number(d.pipWidthPct)));
             if (d.pipMargin !== undefined) root.pipMargin = Math.max(6, Math.min(64, Number(d.pipMargin)));
+            if (d.audioSpectrumEnabled !== undefined) root.audioSpectrumEnabled = !!d.audioSpectrumEnabled;
+            if (d.audioSpectrumStyle !== undefined) {
+                const ass = String(d.audioSpectrumStyle).trim().toLowerCase();
+                if (ass === "bars" || ass === "mirror" || ass === "dots")
+                    root.audioSpectrumStyle = ass;
+            }
+            if (d.audioSpectrumBars !== undefined) root.audioSpectrumBars = Math.max(8, Math.min(28, Number(d.audioSpectrumBars)));
+            if (d.lyricsEnabled !== undefined) root.lyricsEnabled = !!d.lyricsEnabled;
+            if (d.lyricsOnlineLookup !== undefined) root.lyricsOnlineLookup = !!d.lyricsOnlineLookup;
+            if (d.pillShowLyrics !== undefined) root.pillShowLyrics = !!d.pillShowLyrics;
+            if (d.dockEnabled !== undefined) root.dockEnabled = !!d.dockEnabled;
+            if (d.dockPosition !== undefined) {
+                const dp = String(d.dockPosition).trim().toLowerCase();
+                if (dp === "bottom" || dp === "left" || dp === "right")
+                    root.dockPosition = dp;
+            }
+            if (d.dockHideMode !== undefined) {
+                const dhm = String(d.dockHideMode).trim().toLowerCase();
+                if (dhm === "autohide" || dhm === "always" || dhm === "intellihide")
+                    root.dockHideMode = dhm;
+            }
+            if (d.dockHideDelayMs !== undefined) root.dockHideDelayMs = Math.max(200, Math.min(2500, Number(d.dockHideDelayMs)));
+            if (d.dockIconSize !== undefined) root.dockIconSize = Math.max(34, Math.min(64, Number(d.dockIconSize)));
+            if (d.dockMagnify !== undefined) root.dockMagnify = !!d.dockMagnify;
+            if (d.dockShowRunning !== undefined) root.dockShowRunning = !!d.dockShowRunning;
+            if (d.dockShowUtilities !== undefined) root.dockShowUtilities = !!d.dockShowUtilities;
+            if (d.dockAllMonitors !== undefined) root.dockAllMonitors = !!d.dockAllMonitors;
+            if (Array.isArray(d.dockPinnedApps)) root.dockPinnedApps = d.dockPinnedApps.slice(0, 20);
+            if (d.desktopWidgetsEnabled !== undefined) root.desktopWidgetsEnabled = !!d.desktopWidgetsEnabled;
+            if (d.widgetsLocked !== undefined) root.widgetsLocked = !!d.widgetsLocked;
+            if (d.widgetsAllMonitors !== undefined) root.widgetsAllMonitors = !!d.widgetsAllMonitors;
+            if (d.widgetsOpacity !== undefined) root.widgetsOpacity = Math.max(0.35, Math.min(1.0, Number(d.widgetsOpacity)));
+            if (d.widgetShowClock !== undefined) root.widgetShowClock = !!d.widgetShowClock;
+            if (d.widgetClockStyle !== undefined) {
+                const wcs = String(d.widgetClockStyle).trim().toLowerCase();
+                if (wcs === "stacked" || wcs === "editorial" || wcs === "minimal")
+                    root.widgetClockStyle = wcs;
+            }
+            if (d.widgetShowMedia !== undefined) root.widgetShowMedia = !!d.widgetShowMedia;
+            if (d.widgetMediaHideIdle !== undefined) root.widgetMediaHideIdle = !!d.widgetMediaHideIdle;
+            if (d.widgetShowTelemetry !== undefined) root.widgetShowTelemetry = !!d.widgetShowTelemetry;
+            if (d.widgetShowWeather !== undefined) root.widgetShowWeather = !!d.widgetShowWeather;
+            if (d.widgetShowTasks !== undefined) root.widgetShowTasks = !!d.widgetShowTasks;
+            if (d.widgetPositions && typeof d.widgetPositions === "object" && !Array.isArray(d.widgetPositions)) root.widgetPositions = d.widgetPositions;
             if (Array.isArray(d.recentAppIds)) root.recentAppIds = d.recentAppIds.slice(0, 16);
             if (Array.isArray(d.pinnedAppIds)) root.pinnedAppIds = d.pinnedAppIds.slice(0, 16);
             if (Array.isArray(d.recentEmojis)) root.recentEmojis = d.recentEmojis.slice(0, 16);
@@ -723,6 +801,60 @@ Singleton {
         else if (key === "pipCorner") root.pipCorner = String(value);
         else if (key === "pipWidthPct") root.pipWidthPct = Math.max(18, Math.min(45, Number(value)));
         else if (key === "pipMargin") root.pipMargin = Math.max(6, Math.min(64, Number(value)));
+        else if (key === "audioSpectrumEnabled") root.audioSpectrumEnabled = !!value;
+        else if (key === "audioSpectrumStyle") {
+            const ass = String(value).trim().toLowerCase();
+            if (ass === "bars" || ass === "mirror" || ass === "dots")
+                root.audioSpectrumStyle = ass;
+        }
+        else if (key === "audioSpectrumBars") root.audioSpectrumBars = Math.max(8, Math.min(28, Number(value)));
+        else if (key === "lyricsEnabled") root.lyricsEnabled = !!value;
+        else if (key === "lyricsOnlineLookup") root.lyricsOnlineLookup = !!value;
+        else if (key === "pillShowLyrics") root.pillShowLyrics = !!value;
+        else if (key === "dockEnabled") root.dockEnabled = !!value;
+        else if (key === "dockPosition") {
+            const dp = String(value).trim().toLowerCase();
+            if (dp === "bottom" || dp === "left" || dp === "right")
+                root.dockPosition = dp;
+        }
+        else if (key === "dockHideMode") {
+            const dhm = String(value).trim().toLowerCase();
+            if (dhm === "autohide" || dhm === "always" || dhm === "intellihide")
+                root.dockHideMode = dhm;
+        }
+        else if (key === "dockHideDelayMs") root.dockHideDelayMs = Math.max(200, Math.min(2500, Number(value)));
+        else if (key === "dockIconSize") root.dockIconSize = Math.max(34, Math.min(64, Number(value)));
+        else if (key === "dockMagnify") root.dockMagnify = !!value;
+        else if (key === "dockShowRunning") root.dockShowRunning = !!value;
+        else if (key === "dockShowUtilities") root.dockShowUtilities = !!value;
+        else if (key === "dockAllMonitors") root.dockAllMonitors = !!value;
+        else if (key === "dockPinnedApps") {
+            try {
+                const arr = typeof value === "string" ? JSON.parse(value) : value;
+                if (Array.isArray(arr)) root.dockPinnedApps = arr.slice(0, 20);
+            } catch (err) {}
+        }
+        else if (key === "desktopWidgetsEnabled") root.desktopWidgetsEnabled = !!value;
+        else if (key === "widgetsLocked") root.widgetsLocked = !!value;
+        else if (key === "widgetsAllMonitors") root.widgetsAllMonitors = !!value;
+        else if (key === "widgetsOpacity") root.widgetsOpacity = Math.max(0.35, Math.min(1.0, Number(value)));
+        else if (key === "widgetShowClock") root.widgetShowClock = !!value;
+        else if (key === "widgetClockStyle") {
+            const wcs = String(value).trim().toLowerCase();
+            if (wcs === "stacked" || wcs === "editorial" || wcs === "minimal")
+                root.widgetClockStyle = wcs;
+        }
+        else if (key === "widgetShowMedia") root.widgetShowMedia = !!value;
+        else if (key === "widgetMediaHideIdle") root.widgetMediaHideIdle = !!value;
+        else if (key === "widgetShowTelemetry") root.widgetShowTelemetry = !!value;
+        else if (key === "widgetShowWeather") root.widgetShowWeather = !!value;
+        else if (key === "widgetShowTasks") root.widgetShowTasks = !!value;
+        else if (key === "widgetPositions") {
+            try {
+                const obj = typeof value === "string" ? JSON.parse(value) : value;
+                if (obj && typeof obj === "object" && !Array.isArray(obj)) root.widgetPositions = obj;
+            } catch (err) {}
+        }
         else if (key === "recentAppIds") {
             try {
                 const arr = typeof value === "string" ? JSON.parse(value) : value;
@@ -814,6 +946,160 @@ Singleton {
 
     function resetSplit(): void {
         _runResetCmd("reset-split");
+    }
+
+    function resetShowcase(): void {
+        _runResetCmd("reset-showcase");
+    }
+
+    function toggleDock(): void {
+        setPref("dockEnabled", !root.dockEnabled);
+    }
+
+    function toggleDesktopWidgets(): void {
+        setPref("desktopWidgetsEnabled", !root.desktopWidgetsEnabled);
+    }
+
+    function toggleWidgetsLocked(): void {
+        setPref("widgetsLocked", !root.widgetsLocked);
+    }
+
+    function toggleAudioSpectrum(): void {
+        setPref("audioSpectrumEnabled", !root.audioSpectrumEnabled);
+    }
+
+    function toggleLyrics(): void {
+        setPref("lyricsEnabled", !root.lyricsEnabled);
+    }
+
+    function setWidgetPosition(widgetId: string, xPct: real, yPct: real): void {
+        const cleanId = String(widgetId || "").trim().toLowerCase();
+        if (["clock", "media", "telemetry", "weather", "tasks"].indexOf(cleanId) < 0)
+            return;
+        const xp = Math.max(0.0, Math.min(0.92, Number(xPct) || 0));
+        const yp = Math.max(0.0, Math.min(0.92, Number(yPct) || 0));
+        const next = Object.assign({}, root.widgetPositions || ({}));
+        next[cleanId] = {
+            x: Math.round(xp * 10000) / 10000,
+            y: Math.round(yp * 10000) / 10000
+        };
+        setPref("widgetPositions", JSON.stringify(next));
+    }
+
+    function resetWidgetPositions(): void {
+        setPref("widgetPositions", "{}");
+    }
+
+    function defaultDockPins(): var {
+        return [
+            String(root.defaultBrowser || "firefox").toLowerCase(),
+            String(root.defaultTerminal || "foot").toLowerCase(),
+            String(root.defaultEditor || "zedit").toLowerCase(),
+            "aurora:files",
+            "aurora:store",
+            "aurora:settings"
+        ];
+    }
+
+    function isDockPinned(appId: string): bool {
+        const clean = String(appId || "").replace(/\.desktop$/i, "").toLowerCase().trim();
+        if (clean.length === 0)
+            return false;
+        const list = (Array.isArray(root.dockPinnedApps) && root.dockPinnedApps.length > 0)
+            ? root.dockPinnedApps
+            : root.defaultDockPins();
+        return list.indexOf(clean) >= 0;
+    }
+
+    function toggleDockPinned(appId: string): bool {
+        const clean = String(appId || "").replace(/\.desktop$/i, "").toLowerCase().trim();
+        if (clean.length === 0)
+            return false;
+        const base = (Array.isArray(root.dockPinnedApps) && root.dockPinnedApps.length > 0)
+            ? root.dockPinnedApps
+            : root.defaultDockPins();
+        let next = [];
+        let pinnedNow = false;
+        if (base.indexOf(clean) >= 0) {
+            next = base.filter(x => x !== clean);
+        } else {
+            next = base.filter(x => x !== clean).concat([clean]).slice(0, 20);
+            pinnedNow = true;
+        }
+        setPref("dockPinnedApps", JSON.stringify(next));
+        return pinnedNow;
+    }
+
+    function resetDockPinned(): void {
+        setPref("dockPinnedApps", "[]");
+    }
+
+    readonly property var scratchTasks: {
+        const raw = String(root.scratchpadText || "");
+        if (raw.length === 0)
+            return [];
+        const lines = raw.split("\n");
+        const tasks = [];
+        for (let i = 0; i < lines.length; i++) {
+            const m = /^\s*-\s*\[([ xX])\]\s*(.*)$/.exec(lines[i]);
+            if (m) {
+                tasks.push({
+                    lineIdx: i,
+                    done: m[1].toLowerCase() === "x",
+                    text: m[2]
+                });
+            }
+        }
+        return tasks;
+    }
+
+    readonly property int scratchDoneCount: {
+        let c = 0;
+        const list = root.scratchTasks || [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].done)
+                c++;
+        }
+        return c;
+    }
+
+    function toggleScratchTask(lineIdx: int): void {
+        const lines = String(root.scratchpadText || "").split("\n");
+        if (lineIdx < 0 || lineIdx >= lines.length)
+            return;
+        const m = /^(\s*-\s*\[)([ xX])(\]\s*.*)$/.exec(lines[lineIdx]);
+        if (!m)
+            return;
+        const nextMark = m[2].toLowerCase() === "x" ? " " : "x";
+        lines[lineIdx] = m[1] + nextMark + m[3];
+        root.setPref("scratchpadText", lines.join("\n"));
+    }
+
+    function addScratchTask(label: string): void {
+        const clean = String(label || "").trim();
+        if (clean.length === 0)
+            return;
+        const cur = String(root.scratchpadText || "");
+        const sep = (cur.length > 0 && !cur.endsWith("\n")) ? "\n" : "";
+        root.setPref("scratchpadText", cur + sep + "- [ ] " + clean);
+    }
+
+    function deleteScratchTask(lineIdx: int): void {
+        const lines = String(root.scratchpadText || "").split("\n");
+        if (lineIdx < 0 || lineIdx >= lines.length)
+            return;
+        lines.splice(lineIdx, 1);
+        root.setPref("scratchpadText", lines.join("\n"));
+    }
+
+    function clearDoneScratchTasks(): void {
+        const lines = String(root.scratchpadText || "").split("\n");
+        const kept = [];
+        for (let i = 0; i < lines.length; i++) {
+            if (!/^\s*-\s*\[[xX]\]\s*/.test(lines[i]))
+                kept.push(lines[i]);
+        }
+        root.setPref("scratchpadText", kept.join("\n"));
     }
 
     function cycleUiAnimSpeed(): void {

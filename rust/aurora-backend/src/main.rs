@@ -12,6 +12,7 @@ mod probe;
 mod proc_mon;
 mod services;
 mod snippets;
+mod spectrum;
 mod store;
 mod telemetry;
 mod updater;
@@ -35,7 +36,7 @@ fn print_err_exit(msg: &str) -> ! {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
-        print_err_exit("Usage: aurora-backend <version|probe|battery|telemetry|hwmon|processes|clipboard|calc|doctor|captures|distro|store|debloat|services|service-action|kill-proc|power|snippets|pip|workspaces|config-update>");
+        print_err_exit("Usage: aurora-backend <version|probe|battery|telemetry|hwmon|processes|clipboard|calc|doctor|captures|distro|store|debloat|services|service-action|kill-proc|power|snippets|spectrum|pip|workspaces|config-update>");
     };
     let rest = &args[1..];
 
@@ -100,6 +101,11 @@ fn main() {
         }
         "snippets" => {
             if let Err(e) = snippets::cmd_snippets(rest) {
+                print_err_exit(&e);
+            }
+        }
+        "spectrum" => {
+            if let Err(e) = spectrum::cmd_spectrum(rest) {
                 print_err_exit(&e);
             }
         }

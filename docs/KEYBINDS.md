@@ -32,6 +32,10 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + Shift + D` | Toggle Do Not Disturb (`toggleDnd`) |
 | `Super + Shift + E` | Toggle Dynamic File Manager (`aurora-fm`) |
 | `Super + Alt + E` | Toggle Dynamic Island Quick Files Tab |
+| `Super + Alt + B` | Toggle Floating Auto-Hiding App Dock (`toggleDock`) |
+| `Super + Alt + G` | Toggle Interactive Desktop Widgets Layer (`toggleWidgets`) |
+| `Super + Alt + V` | Toggle Live Audio Spectrum Visualizer (`toggleSpectrum`) |
+| `Super + Alt + Y` | Toggle Synced Track Lyrics (`toggleLyrics`) |
 | `Super + Shift + L` | Lock screen (`lock.sh`: native `WlSessionLock` PAM screen, or `hyprlock`/`swaylock`/`waylock` fallback) |
 | `Super + Shift + S` | Toggle Capture Studio (`CaptureHubModal.qml` gallery, preview lightbox, modes, recordings) |
 | `Print` / `Super + =` | Interactive Photo/Video Snip Overlay (`SnipOverlay.qml`: 2-tap corners, drag/resize handles, window hover, freeze-frame) |
@@ -181,7 +185,7 @@ qs ipc call aurora syncRecordingState
 qs ipc call aurora cycleMediaPlayer
 qs ipc call aurora toggleNightLight
 qs ipc call aurora toggleSettings
-qs ipc call aurora openSettings <appearance|themes|island|split|sequoia|shell|windows|input|shortcuts|notifications|apps|audio|displays|network|bluetooth|terminals|privacy|monitor|store|debloat|system>
+qs ipc call aurora openSettings <appearance|themes|island|split|sequoia|showcase|shell|windows|input|shortcuts|notifications|apps|audio|displays|network|bluetooth|terminals|privacy|monitor|store|debloat|system>
 qs ipc call aurora openDoctor
 qs ipc call aurora closeSettings
 qs ipc call aurora toggleStore
@@ -228,4 +232,10 @@ qs ipc call aurora resetAllSettings
 qs ipc call aurora togglePip
 qs ipc call aurora cyclePipCorner
 qs ipc call aurora snapPip
+qs ipc call aurora toggleDock
+qs ipc call aurora toggleWidgets
+qs ipc call aurora toggleWidgetsLock
+qs ipc call aurora toggleSpectrum
+qs ipc call aurora toggleLyrics
+qs ipc call aurora resetShowcase
 ```

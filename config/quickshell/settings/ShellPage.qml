@@ -193,7 +193,7 @@ ColumnLayout {
                     Text {
                         id: jSeqLbl
                         anchors.centerIn: parent
-                        text: "󰘔 Sequoia Settings"
+                        text: "󰘔 Sequoia"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(10)
                         font.weight: Font.DemiBold
@@ -206,6 +206,33 @@ ColumnLayout {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.openPageRequested("sequoia")
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 26
+                    implicitWidth: jShowLbl.implicitWidth + 14
+                    radius: Theme.r(8)
+                    color: jShowMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg
+                    border.width: Theme.subBorderWidth
+                    border.color: Theme.cardBorder
+
+                    Text {
+                        id: jShowLbl
+                        anchors.centerIn: parent
+                        text: "󱂬 Dock & Widgets"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.DemiBold
+                        color: Theme.primary
+                    }
+
+                    MouseArea {
+                        id: jShowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openPageRequested("showcase")
                     }
                 }
             }
