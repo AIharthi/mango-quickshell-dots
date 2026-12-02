@@ -150,6 +150,11 @@ run_privileged_self() {
     exit 1
 }
 
+if [[ ( "$CMD" == "install-service" || "$CMD" == "uninstall-service" ) && -f /etc/NIXOS ]]; then
+    echo '{"ok":false,"error":"NixOS manages systemd units declaratively: set programs.aurora-shell.powerd.enable = true; in flake.nix"}'
+    exit 1
+fi
+
 run_privileged_self "$@"
 
 if [[ "$CMD" == "install-service" ]]; then

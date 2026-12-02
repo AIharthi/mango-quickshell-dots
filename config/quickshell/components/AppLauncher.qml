@@ -655,6 +655,7 @@ ColumnLayout {
             "!npm":    { engine: "npm",              tmpl: "https://www.npmjs.com/search?q=" },
             "!py":     { engine: "PyPI",             tmpl: "https://pypi.org/search/?q=" },
             "!nix":    { engine: "NixOS Packages",   tmpl: "https://search.nixos.org/packages?query=" },
+            "!nw":     { engine: "NixOS Wiki",       tmpl: "https://wiki.nixos.org/w/index.php?search=" },
             "!mdn":    { engine: "MDN Web Docs",     tmpl: "https://developer.mozilla.org/en-US/search?q=" },
             "!maps":   { engine: "OpenStreetMap",    tmpl: "https://www.openstreetmap.org/search?query=" },
             "!tr":     { engine: "Google Translate", tmpl: "https://translate.google.com/?sl=auto&tl=en&text=" },
@@ -1611,7 +1612,7 @@ ColumnLayout {
         { id: "shot-full",   title: "Screenshot: Fullscreen",       sub: "Capture entire display",             icon: "󰍹", kw: "screenshot full screen" },
         { id: "captures",    title: "Open Capture Studio",          sub: "Gallery, copy, annotate & record",   icon: "󰹑", kw: "capture studio screenshots recordings gallery" },
         { id: "snippets",    title: "Open Snippets Vault",          sub: "Reusable commands and text templates", icon: "󰅍", kw: "snippets templates vault paste" },
-        { id: "distro-stat", title: "Check Distro & Package Status",sub: "Inspect Portage, pacman, or dnf health", icon: "󰏗", kw: "distro packages updates arch fedora gentoo doctor" },
+        { id: "distro-stat", title: "Check Distro & Package Status",sub: "Inspect Portage, pacman, dnf, or Nix health", icon: "󰏗", kw: "distro packages updates arch fedora gentoo nixos nix doctor" },
         { id: "color-pick",  title: "Color Picker (Eyedropper)",    sub: "Pick pixel #RRGGBB to clipboard",    icon: "󰈊", kw: "color picker eyedropper hex" },
         { id: "record-area", title: "Toggle Screen Recording",      sub: "Start/stop wf-recorder capture",     icon: "󰑊", kw: "record screen video mp4" },
         { id: "keybinds",    title: "Keybind Cheat Sheet",          sub: "Show all MangoWC & shell shortcuts", icon: "󰌌", kw: "keybinds shortcuts help" },
@@ -1620,7 +1621,7 @@ ColumnLayout {
         { id: "game-mode",   title: "Toggle Game Mode",             sub: "Simple bar + DND + Keep Awake",      icon: "󰊴", kw: "game mode performance dnd" },
         { id: "sync-sddm",   title: "Sync SDDM Login Theme",        sub: "Push palette & wallpaper to SDDM",   icon: "󰍹", kw: "sddm login greeter sync theme" },
         { id: "refresh-wx",  title: "Refresh Weather Forecast",     sub: "Fetch latest conditions (wttr.in)",  icon: "󰖐", kw: "weather forecast temp refresh" },
-        { id: "store",       title: "Open Aurora App Store",        sub: "Install & update Arch, AUR, Fedora & Flatpak apps", icon: "󰏖", kw: "store app software install pacman aur paru yay dnf rpm flatpak updates" },
+        { id: "store",       title: "Open Aurora App Store",        sub: "Install & update Arch, AUR, Fedora, Nix & Flatpak apps", icon: "󰏖", kw: "store app software install pacman aur paru yay dnf rpm nix nixos flatpak updates" },
         { id: "debloat",     title: "Open CachyOS & Fedora Debloater", sub: "Remove bloatware, disable services & clean caches", icon: "󰃢", kw: "debloat cachyos fedora arch remove bloat cleanup orphans dnf5" },
         { id: "split-set",   title: "Configure Split Islands",      sub: "Customize 3 pods, per-pod hubs & geometry", icon: "󰕰", kw: "split islands pods settings hub" },
         { id: "seq-set",     title: "Configure Sequoia Bar",        sub: "Customize macOS menu bar & Control Center", icon: "󰘔", kw: "sequoia menubar settings control center" },
@@ -1805,7 +1806,8 @@ ColumnLayout {
         { g: "󰊢", cat: "nerd",    n: "nerd git branch" },
         { g: "󰣇", cat: "nerd",    n: "nerd arch linux distro" },
         { g: "󰣨", cat: "nerd",    n: "nerd gentoo linux distro" },
-        { g: "󰣛", cat: "nerd",    n: "nerd fedora linux distro" }
+        { g: "󰣛", cat: "nerd",    n: "nerd fedora linux distro" },
+        { g: "󱄅", cat: "nerd",    n: "nerd nixos nix linux distro" }
     ]
 
     readonly property var filteredEmojis: {

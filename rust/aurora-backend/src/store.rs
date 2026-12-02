@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::distro::parse_os_release;
 use crate::json::{self, JsonOut, JsonVal};
-use crate::util::{data_dir, run_stdout, which};
+use crate::util::{data_dir, home_dir, run_stdout, which};
 
 #[derive(Clone, Copy)]
 struct CatalogItem {
@@ -19,6 +19,7 @@ struct CatalogItem {
     fedora_source: &'static str,
     fedora_pkg: &'static str,
     gentoo_pkg: &'static str,
+    nix_pkg: &'static str,
     flatpak_id: &'static str,
 }
 
@@ -35,6 +36,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "firefox",
         gentoo_pkg: "www-client/firefox",
+        nix_pkg: "firefox",
         flatpak_id: "org.mozilla.firefox",
     },
     CatalogItem {
@@ -48,6 +50,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "chromium",
         gentoo_pkg: "www-client/chromium",
+        nix_pkg: "chromium",
         flatpak_id: "org.chromium.Chromium",
     },
     CatalogItem {
@@ -61,6 +64,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "brave",
         flatpak_id: "com.brave.Browser",
     },
     CatalogItem {
@@ -74,6 +78,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "",
         flatpak_id: "app.zen_browser.zen",
     },
     // Development
@@ -88,6 +93,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "neovim",
         gentoo_pkg: "app-editors/neovim",
+        nix_pkg: "neovim",
         flatpak_id: "io.neovim.nvim",
     },
     CatalogItem {
@@ -101,6 +107,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "vscode",
         flatpak_id: "com.visualstudio.code",
     },
     CatalogItem {
@@ -114,6 +121,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "zed-editor",
         flatpak_id: "dev.zed.Zed",
     },
     CatalogItem {
@@ -127,6 +135,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "helix",
         gentoo_pkg: "app-editors/helix",
+        nix_pkg: "helix",
         flatpak_id: "",
     },
     CatalogItem {
@@ -140,6 +149,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "git",
         gentoo_pkg: "dev-vcs/git",
+        nix_pkg: "git",
         flatpak_id: "",
     },
     CatalogItem {
@@ -153,6 +163,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "dev-vcs/lazygit",
+        nix_pkg: "lazygit",
         flatpak_id: "",
     },
     // Terminals & Shell
@@ -167,6 +178,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "foot",
         gentoo_pkg: "gui-apps/foot",
+        nix_pkg: "foot",
         flatpak_id: "",
     },
     CatalogItem {
@@ -180,6 +192,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "kitty",
         gentoo_pkg: "x11-terms/kitty",
+        nix_pkg: "kitty",
         flatpak_id: "",
     },
     CatalogItem {
@@ -193,6 +206,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "alacritty",
         gentoo_pkg: "x11-terms/alacritty",
+        nix_pkg: "alacritty",
         flatpak_id: "",
     },
     CatalogItem {
@@ -206,6 +220,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "wezterm",
         flatpak_id: "org.wezfurlong.wezterm",
     },
     CatalogItem {
@@ -219,6 +234,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "tmux",
         gentoo_pkg: "app-misc/tmux",
+        nix_pkg: "tmux",
         flatpak_id: "",
     },
     CatalogItem {
@@ -232,6 +248,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "app-shells/starship",
+        nix_pkg: "starship",
         flatpak_id: "",
     },
     // Media & Graphics
@@ -246,6 +263,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "obs-studio",
         gentoo_pkg: "media-video/obs-studio",
+        nix_pkg: "obs-studio",
         flatpak_id: "com.obsproject.Studio",
     },
     CatalogItem {
@@ -259,6 +277,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "vlc",
         gentoo_pkg: "media-video/vlc",
+        nix_pkg: "vlc",
         flatpak_id: "org.videolan.VLC",
     },
     CatalogItem {
@@ -272,6 +291,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "mpv",
         gentoo_pkg: "media-video/mpv",
+        nix_pkg: "mpv",
         flatpak_id: "io.mpv.Mpv",
     },
     CatalogItem {
@@ -285,6 +305,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "spotify",
         flatpak_id: "com.spotify.Client",
     },
     CatalogItem {
@@ -298,6 +319,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "gimp",
         gentoo_pkg: "media-gfx/gimp",
+        nix_pkg: "gimp",
         flatpak_id: "org.gimp.GIMP",
     },
     CatalogItem {
@@ -311,6 +333,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "krita",
         gentoo_pkg: "media-gfx/krita",
+        nix_pkg: "krita",
         flatpak_id: "org.kde.krita",
     },
     CatalogItem {
@@ -324,6 +347,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "blender",
         gentoo_pkg: "media-gfx/blender",
+        nix_pkg: "blender",
         flatpak_id: "org.blender.Blender",
     },
     CatalogItem {
@@ -337,6 +361,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "kdenlive",
         gentoo_pkg: "kde-apps/kdenlive",
+        nix_pkg: "kdePackages.kdenlive",
         flatpak_id: "org.kde.kdenlive",
     },
     CatalogItem {
@@ -350,6 +375,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "inkscape",
         gentoo_pkg: "media-gfx/inkscape",
+        nix_pkg: "inkscape",
         flatpak_id: "org.inkscape.Inkscape",
     },
     // Gaming
@@ -364,6 +390,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "steam",
         gentoo_pkg: "",
+        nix_pkg: "steam",
         flatpak_id: "com.valvesoftware.Steam",
     },
     CatalogItem {
@@ -377,6 +404,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "lutris",
         gentoo_pkg: "",
+        nix_pkg: "lutris",
         flatpak_id: "net.lutris.Lutris",
     },
     CatalogItem {
@@ -390,6 +418,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "heroic",
         flatpak_id: "com.heroicgameslauncher.hgl",
     },
     CatalogItem {
@@ -403,6 +432,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "mangohud",
         gentoo_pkg: "",
+        nix_pkg: "mangohud",
         flatpak_id: "",
     },
     CatalogItem {
@@ -416,6 +446,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "prismlauncher",
         flatpak_id: "org.prismlauncher.PrismLauncher",
     },
     // Communication
@@ -430,6 +461,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "discord",
         gentoo_pkg: "",
+        nix_pkg: "discord",
         flatpak_id: "com.discordapp.Discord",
     },
     CatalogItem {
@@ -443,6 +475,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "vesktop",
         flatpak_id: "dev.vencord.Vesktop",
     },
     CatalogItem {
@@ -456,6 +489,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "telegram-desktop",
         gentoo_pkg: "",
+        nix_pkg: "telegram-desktop",
         flatpak_id: "org.telegram.desktop",
     },
     CatalogItem {
@@ -469,6 +503,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "thunderbird",
         gentoo_pkg: "mail-client/thunderbird",
+        nix_pkg: "thunderbird",
         flatpak_id: "org.mozilla.Thunderbird",
     },
     CatalogItem {
@@ -482,6 +517,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "signal-desktop",
         flatpak_id: "org.signal.Signal",
     },
     // Utilities
@@ -496,6 +532,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "bitwarden-desktop",
         flatpak_id: "com.bitwarden.desktop",
     },
     CatalogItem {
@@ -509,6 +546,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "btop",
         gentoo_pkg: "sys-process/btop",
+        nix_pkg: "btop",
         flatpak_id: "",
     },
     CatalogItem {
@@ -522,6 +560,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        nix_pkg: "localsend",
         flatpak_id: "org.localsend.localsend_app",
     },
     CatalogItem {
@@ -535,6 +574,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "syncthing",
         gentoo_pkg: "net-p2p/syncthing",
+        nix_pkg: "syncthing",
         flatpak_id: "",
     },
     CatalogItem {
@@ -548,6 +588,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "flameshot",
         gentoo_pkg: "media-gfx/flameshot",
+        nix_pkg: "flameshot",
         flatpak_id: "org.flameshot.Flameshot",
     },
     CatalogItem {
@@ -561,6 +602,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "",
         gentoo_pkg: "media-video/gpu-screen-recorder",
+        nix_pkg: "gpu-screen-recorder",
         flatpak_id: "com.dec05eba.gpu_screen_recorder",
     },
     CatalogItem {
@@ -574,6 +616,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "wf-recorder",
         gentoo_pkg: "gui-apps/wf-recorder",
+        nix_pkg: "wf-recorder",
         flatpak_id: "",
     },
     CatalogItem {
@@ -587,6 +630,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "libreoffice",
         gentoo_pkg: "app-office/libreoffice",
+        nix_pkg: "libreoffice",
         flatpak_id: "org.libreoffice.LibreOffice",
     },
 ];
@@ -635,6 +679,13 @@ fn detect_store_env() -> StoreEnv {
             }
         }
         "gentoo" => "emerge",
+        "nixos" => {
+            if which("nix").is_some() {
+                "nix"
+            } else {
+                "nix-env"
+            }
+        }
         _ => "unknown",
     };
     let aur_helper = if family == "arch" {
@@ -824,6 +875,45 @@ pub(crate) fn collect_installed_native_fast(family: &str) -> BTreeMap<String, St
                 }
             }
         }
+        "nixos" => {
+            if let Some(raw) = run_stdout(
+                "nix",
+                &[
+                    "--extra-experimental-features",
+                    "nix-command flakes",
+                    "profile",
+                    "list",
+                    "--json",
+                ],
+            ) {
+                for (name, ver) in parse_nix_profile_json(&raw) {
+                    map.insert(name, ver);
+                }
+            }
+            for bin_dir in [
+                Path::new("/run/current-system/sw/bin").to_path_buf(),
+                home_dir().join(".nix-profile/bin"),
+            ] {
+                if let Ok(rd) = fs::read_dir(&bin_dir) {
+                    for ent in rd.flatten() {
+                        let bname = ent.file_name().to_string_lossy().into_owned();
+                        map.entry(bname).or_insert_with(|| "nix".to_string());
+                    }
+                }
+            }
+            if which("zeditor").is_some() {
+                map.entry("zed-editor".to_string())
+                    .or_insert_with(|| "nix".to_string());
+            }
+            if which("kdenlive").is_some() {
+                map.entry("kdePackages.kdenlive".to_string())
+                    .or_insert_with(|| "nix".to_string());
+            }
+            if which("bitwarden").is_some() || which("bitwarden-desktop").is_some() {
+                map.entry("bitwarden-desktop".to_string())
+                    .or_insert_with(|| "nix".to_string());
+            }
+        }
         _ => {}
     }
     map
@@ -880,6 +970,7 @@ fn native_spec_for<'a>(item: &'a CatalogItem, family: &str) -> (&'a str, &'a str
         "arch" => (item.arch_source, item.arch_pkg),
         "fedora" => (item.fedora_source, item.fedora_pkg),
         "gentoo" if !item.gentoo_pkg.is_empty() => ("official", item.gentoo_pkg),
+        "nixos" if !item.nix_pkg.is_empty() => ("official", item.nix_pkg),
         _ => ("", ""),
     }
 }
@@ -895,7 +986,7 @@ fn emit_env_fields(o: &mut JsonOut, env: &StoreEnv, native_count: u64, flatpak_c
     o.kv_str("privilegeTool", env.privilege_tool);
     o.kv_bool(
         "supportsOfficial",
-        matches!(env.family, "arch" | "fedora" | "gentoo"),
+        matches!(env.family, "arch" | "fedora" | "gentoo" | "nixos"),
     );
     o.kv_bool("supportsAur", env.family == "arch");
     o.kv_bool("supportsFlatpak", env.has_flatpak);
@@ -1230,6 +1321,104 @@ fn read_gentoo_description(pkg_dir: &Path) -> Option<String> {
     None
 }
 
+fn strip_nix_attr_prefix(attr: &str) -> &str {
+    for pfx in ["legacyPackages.", "packages."] {
+        if let Some(rest) = attr.strip_prefix(pfx) {
+            if let Some((_, tail)) = rest.split_once('.') {
+                return tail;
+            }
+        }
+    }
+    attr
+}
+
+fn nix_store_path_version(store_path: &str) -> String {
+    let base = store_path.rsplit('/').next().unwrap_or(store_path);
+    let after_hash = base.split_once('-').map(|(_, r)| r).unwrap_or(base);
+    let bytes = after_hash.as_bytes();
+    for (idx, w) in bytes.windows(2).enumerate() {
+        if w[0] == b'-' && w[1].is_ascii_digit() {
+            return after_hash[idx + 1..].to_string();
+        }
+    }
+    "nix".to_string()
+}
+
+fn parse_nix_profile_json(raw: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let Ok(val) = json::parse(raw) else {
+        return map;
+    };
+    let mut record = |fallback_name: &str, item: &JsonVal| {
+        let attr_raw = item.get_str("attrPath").unwrap_or(fallback_name);
+        let attr = strip_nix_attr_prefix(attr_raw);
+        let ver = item
+            .get("storePaths")
+            .and_then(JsonVal::as_arr)
+            .and_then(|arr| arr.first())
+            .and_then(|v| match v {
+                JsonVal::Str(s) => Some(nix_store_path_version(s)),
+                _ => None,
+            })
+            .unwrap_or_else(|| "nix".to_string());
+        if !attr.is_empty() {
+            map.insert(attr.to_string(), ver.clone());
+        }
+        if !fallback_name.is_empty() && fallback_name != attr {
+            map.entry(fallback_name.to_string()).or_insert(ver);
+        }
+    };
+    if let Some(elems) = val.get("elements") {
+        match elems {
+            JsonVal::Obj(entries) => {
+                for (k, v) in entries {
+                    record(k, v);
+                }
+            }
+            JsonVal::Arr(arr) => {
+                for v in arr {
+                    record("", v);
+                }
+            }
+            _ => {}
+        }
+    }
+    map
+}
+
+fn parse_nix_search_json(
+    raw: &str,
+    installed_map: &BTreeMap<String, String>,
+    limit: usize,
+) -> Vec<SearchHit> {
+    let mut hits = Vec::new();
+    let Ok(JsonVal::Obj(entries)) = json::parse(raw) else {
+        return hits;
+    };
+    for (full_attr, meta) in entries {
+        if hits.len() >= limit {
+            break;
+        }
+        let attr = strip_nix_attr_prefix(&full_attr);
+        if attr.is_empty() {
+            continue;
+        }
+        let pname = meta.get_str("pname").filter(|s| !s.is_empty()).unwrap_or(attr);
+        let ver = meta.get_str("version").unwrap_or("").to_string();
+        let desc = meta.get_str("description").unwrap_or("").to_string();
+        let inst = installed_map.contains_key(attr) || installed_map.contains_key(pname);
+        hits.push(SearchHit {
+            name: pname.to_string(),
+            pkg: attr.to_string(),
+            source: "official".to_string(),
+            version: ver,
+            summary: desc,
+            installed: inst,
+        });
+    }
+    hits
+}
+
 fn cmd_search(args: &[String]) -> Result<(), String> {
     let raw_query = args.first().map(String::as_str).unwrap_or("");
     let query = sanitize_search_query(raw_query)?;
@@ -1267,6 +1456,21 @@ fn cmd_search(args: &[String]) -> Result<(), String> {
                     &native_installed,
                     36,
                 ));
+            }
+            "nixos" => {
+                if let Some(out) = run_stdout(
+                    "nix",
+                    &[
+                        "--extra-experimental-features",
+                        "nix-command flakes",
+                        "search",
+                        "--json",
+                        "nixpkgs",
+                        &query,
+                    ],
+                ) {
+                    hits.extend(parse_nix_search_json(&out, &native_installed, 36));
+                }
             }
             _ => {}
         }
@@ -1422,6 +1626,29 @@ fn cmd_installed(args: &[String]) -> Result<(), String> {
                 ));
             }
         }
+        "nixos" => {
+            if let Some(raw) = run_stdout(
+                "nix",
+                &[
+                    "--extra-experimental-features",
+                    "nix-command flakes",
+                    "profile",
+                    "list",
+                    "--json",
+                ],
+            ) {
+                for (attr, ver) in parse_nix_profile_json(&raw) {
+                    let name = attr.rsplit('.').next().unwrap_or(&attr).to_string();
+                    rows.push((
+                        name,
+                        attr,
+                        "official".to_string(),
+                        ver,
+                        "Installed Nix profile package".to_string(),
+                    ));
+                }
+            }
+        }
         _ => {}
     }
 
@@ -1562,6 +1789,11 @@ fn cmd_updates() -> Result<(), String> {
                 "Portage updates use interactive dependency resolution via Update All".to_string(),
             );
         }
+        "nixos" => {
+            warnings.push(
+                "Nix user profile upgrades via nix profile upgrade --all; system packages update via nixos-rebuild switch".to_string(),
+            );
+        }
         _ => {}
     }
 
@@ -1641,6 +1873,10 @@ fn build_update_all_cmd(env: &StoreEnv) -> String {
         }
         "fedora" => parts.push(format!("sudo {} upgrade --refresh", env.native_manager)),
         "gentoo" => parts.push("sudo emaint sync -a && sudo emerge -avuDN @world".to_string()),
+        "nixos" => parts.push(
+            "nix --extra-experimental-features \"nix-command flakes\" profile upgrade --all"
+                .to_string(),
+        ),
         _ => {}
     }
     if env.has_flatpak {
@@ -1716,6 +1952,10 @@ fn build_plan_for_env(
                 "gentoo" => {
                     parts.push("sudo emaint sync -a && sudo emerge -avuDN @world".to_string())
                 }
+                "nixos" => parts.push(
+                    "nix --extra-experimental-features \"nix-command flakes\" profile upgrade --all"
+                        .to_string(),
+                ),
                 _ => {}
             }
             if has_flatpak {
@@ -1728,7 +1968,7 @@ fn build_plan_for_env(
                 "System & Apps Update".to_string(),
                 "Updates native packages and installed Flatpak apps".to_string(),
                 parts.join(" && "),
-                family != "other",
+                family != "other" && family != "nixos",
                 false,
             ));
         }
@@ -1803,13 +2043,23 @@ fn build_plan_for_env(
                 "arch" => format!("sudo pacman -S --needed {joined}"),
                 "fedora" => format!("sudo {native_manager} install {joined}"),
                 "gentoo" => format!("sudo emerge -av {GENTOO_AUTOUNMASK_FLAGS} {joined}"),
+                "nixos" => {
+                    let nix_refs = pkgs
+                        .iter()
+                        .map(|p| format!("nixpkgs#{p}"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    format!(
+                        "nix --extra-experimental-features \"nix-command flakes\" profile install {nix_refs}"
+                    )
+                }
                 _ => return Err("Unsupported native package manager".to_string()),
             };
             Ok((
                 format!("Install {} via {native_manager}", pkgs.len()),
                 joined,
                 cmd,
-                true,
+                family != "nixos",
                 false,
             ))
         }
@@ -1818,13 +2068,16 @@ fn build_plan_for_env(
                 "arch" => format!("sudo pacman -Rns {joined}"),
                 "fedora" => format!("sudo {native_manager} remove {joined}"),
                 "gentoo" => format!("sudo emerge -av --depclean {joined}"),
+                "nixos" => format!(
+                    "nix --extra-experimental-features \"nix-command flakes\" profile remove {joined}"
+                ),
                 _ => return Err("Unsupported native package manager".to_string()),
             };
             Ok((
                 format!("Remove {} via {native_manager}", pkgs.len()),
                 joined,
                 cmd,
-                true,
+                family != "nixos",
                 false,
             ))
         }
@@ -1836,9 +2089,18 @@ fn build_plan_for_env(
                 "arch" => format!("sudo pacman -S {joined}"),
                 "fedora" => format!("sudo {native_manager} upgrade {joined}"),
                 "gentoo" => format!("sudo emerge -avu1 {GENTOO_AUTOUNMASK_FLAGS} {joined}"),
+                "nixos" => format!(
+                    "nix --extra-experimental-features \"nix-command flakes\" profile upgrade {joined}"
+                ),
                 _ => return Err("Unsupported native package manager".to_string()),
             };
-            Ok((format!("Update {joined}"), String::new(), cmd, true, false))
+            Ok((
+                format!("Update {joined}"),
+                String::new(),
+                cmd,
+                family != "nixos",
+                false,
+            ))
         }
         _ => Err(format!(
             "Unsupported store plan action '{action}' / source '{src}'"
@@ -2013,5 +2275,53 @@ mod tests {
                 .unwrap();
         assert!(g_update.starts_with("sudo emerge -avu1 "));
         assert!(g_update.contains("--autounmask-continue=y"));
+
+        let nix_pkgs = vec!["firefox".to_string(), "kdePackages.kdenlive".to_string()];
+        let (_, _, n_install, n_root, _) =
+            build_plan_for_env("nixos", "nix", "", false, "install", "official", &nix_pkgs)
+                .unwrap();
+        assert!(!n_root);
+        assert!(n_install.contains("profile install nixpkgs#firefox nixpkgs#kdePackages.kdenlive"));
+
+        let (_, _, n_rm, n_rm_root, _) =
+            build_plan_for_env("nixos", "nix", "", false, "remove", "official", &nix_pkgs).unwrap();
+        assert!(!n_rm_root);
+        assert!(n_rm.contains("profile remove firefox kdePackages.kdenlive"));
+
+        let (_, _, n_upd_all, n_upd_root, _) =
+            build_plan_for_env("nixos", "nix", "", false, "update-all", "official", &[]).unwrap();
+        assert!(!n_upd_root);
+        assert!(n_upd_all.contains("profile upgrade --all"));
+    }
+
+    #[test]
+    fn parses_nix_profile_and_search_json() {
+        let prof_raw = r#"{
+            "elements": {
+                "firefox": {
+                    "attrPath": "legacyPackages.x86_64-linux.firefox",
+                    "storePaths": ["/nix/store/0000-firefox-133.0.1"]
+                }
+            }
+        }"#;
+        let prof = parse_nix_profile_json(prof_raw);
+        assert_eq!(prof.get("firefox").map(String::as_str), Some("133.0.1"));
+
+        let srch_raw = r#"{
+            "legacyPackages.x86_64-linux.firefox": {
+                "pname": "firefox",
+                "version": "133.0.1",
+                "description": "Web browser"
+            },
+            "legacyPackages.x86_64-linux.neovim": {
+                "pname": "neovim",
+                "version": "0.10.2",
+                "description": "Vim fork"
+            }
+        }"#;
+        let hits = parse_nix_search_json(srch_raw, &prof, 10);
+        assert_eq!(hits.len(), 2);
+        assert!(hits.iter().any(|h| h.pkg == "firefox" && h.installed));
+        assert!(hits.iter().any(|h| h.pkg == "neovim" && !h.installed));
     }
 }

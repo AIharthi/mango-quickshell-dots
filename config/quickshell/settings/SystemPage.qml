@@ -771,7 +771,7 @@ ColumnLayout {
                             ? (String(root.distroStatus.prettyName || DeviceCaps.distro)
                                 + " · " + String(root.distroStatus.initSystem || "")
                                 + " + " + String(root.distroStatus.seatManager || ""))
-                            : "Arch (pacman), Fedora (dnf), and Gentoo (Portage)"
+                            : "Arch (pacman), Fedora (dnf), Gentoo (Portage), and NixOS (Nix)"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(9)
                         color: Theme.fgSurfaceVariant
@@ -907,7 +907,9 @@ ColumnLayout {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: Number(root.distroStatus.installedCount || 0) + " installed"
-                                + (Number(root.distroStatus.worldCount || 0) > 0 ? (" · " + root.distroStatus.worldCount + " @world") : "")
+                                + (Number(root.distroStatus.worldCount || 0) > 0
+                                    ? (" · " + root.distroStatus.worldCount + (root.distroStatus.family === "nixos" ? " generations" : " @world"))
+                                    : "")
                             font.family: Theme.monoFont
                             font.pixelSize: Theme.fs(10)
                             font.weight: Font.Bold
@@ -939,7 +941,9 @@ ColumnLayout {
                         spacing: 3
 
                         Text {
-                            text: root.distroStatus.family === "gentoo" ? "Repositories & overlays" : "Enabled repositories"
+                            text: root.distroStatus.family === "gentoo"
+                                ? "Repositories & overlays"
+                                : (root.distroStatus.family === "nixos" ? "Channels & flakes" : "Enabled repositories")
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(9)
                             font.weight: Font.Bold
@@ -1006,7 +1010,9 @@ ColumnLayout {
                             elide: Text.ElideRight
                             text: root.distroStatus.dbLocked
                                 ? "Database lock present"
-                                : (root.distroStatus.preservedRebuild ? "Preserved libs in registry" : "Package DB unlocked")
+                                : (root.distroStatus.preservedRebuild
+                                    ? "Preserved libs in registry"
+                                    : (root.distroStatus.family === "nixos" ? "Nix store active" : "Package DB unlocked"))
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(9)
                             color: (root.distroStatus.dbLocked || root.distroStatus.preservedRebuild)

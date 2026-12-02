@@ -4,6 +4,7 @@
 
 _aurora_load_plugin() {
     local name="$1"
+    local nix_user="/etc/profiles/per-user/${USER:-$(id -un)}"
     local file
     for file in \
         "${ZSH_DATA_DIR}/plugins/${name}/${name}.plugin.zsh" \
@@ -12,7 +13,16 @@ _aurora_load_plugin() {
         "/usr/share/zsh/plugins/${name}/${name}.zsh" \
         "/usr/share/zsh/site-functions/${name}/${name}.plugin.zsh" \
         "/usr/share/${name}/${name}.plugin.zsh" \
-        "/usr/share/${name}/${name}.zsh"; do
+        "/usr/share/${name}/${name}.zsh" \
+        "${HOME}/.nix-profile/share/${name}/${name}.plugin.zsh" \
+        "${HOME}/.nix-profile/share/${name}/${name}.zsh" \
+        "${HOME}/.nix-profile/share/zsh/site-functions/${name}.plugin.zsh" \
+        "${nix_user}/share/${name}/${name}.plugin.zsh" \
+        "${nix_user}/share/${name}/${name}.zsh" \
+        "${nix_user}/share/zsh/site-functions/${name}.plugin.zsh" \
+        "/run/current-system/sw/share/${name}/${name}.plugin.zsh" \
+        "/run/current-system/sw/share/${name}/${name}.zsh" \
+        "/run/current-system/sw/share/zsh/site-functions/${name}.plugin.zsh"; do
         if [[ -r "$file" ]]; then
             source "$file"
             return 0

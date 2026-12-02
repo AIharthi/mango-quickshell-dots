@@ -432,7 +432,7 @@ Singleton {
             }
             if (d.sequoiaMenuIcon !== undefined) {
                 const smi = String(d.sequoiaMenuIcon).toLowerCase();
-                if (smi === "aurora" || smi === "apple" || smi === "cachyos" || smi === "arch" || smi === "fedora" || smi === "gentoo" || smi === "minimal")
+                if (smi === "aurora" || smi === "apple" || smi === "cachyos" || smi === "arch" || smi === "fedora" || smi === "gentoo" || smi === "nixos" || smi === "minimal")
                     root.sequoiaMenuIcon = smi;
             }
             if (d.sequoiaShowAppTitle !== undefined) root.sequoiaShowAppTitle = !!d.sequoiaShowAppTitle;
@@ -463,7 +463,7 @@ Singleton {
             }
             if (d.splitMenuIcon !== undefined) {
                 const spmi = String(d.splitMenuIcon).toLowerCase();
-                if (spmi === "aurora" || spmi === "apple" || spmi === "cachyos" || spmi === "arch" || spmi === "fedora" || spmi === "gentoo" || spmi === "minimal")
+                if (spmi === "aurora" || spmi === "apple" || spmi === "cachyos" || spmi === "arch" || spmi === "fedora" || spmi === "gentoo" || spmi === "nixos" || spmi === "minimal")
                     root.splitMenuIcon = spmi;
             }
             if (d.splitShowLauncherIcon !== undefined) root.splitShowLauncherIcon = !!d.splitShowLauncherIcon;
@@ -697,7 +697,7 @@ Singleton {
         }
         else if (key === "sequoiaMenuIcon") {
             const smi = String(value).toLowerCase();
-            if (smi === "aurora" || smi === "apple" || smi === "cachyos" || smi === "arch" || smi === "fedora" || smi === "gentoo" || smi === "minimal")
+            if (smi === "aurora" || smi === "apple" || smi === "cachyos" || smi === "arch" || smi === "fedora" || smi === "gentoo" || smi === "nixos" || smi === "minimal")
                 root.sequoiaMenuIcon = smi;
         }
         else if (key === "sequoiaShowAppTitle") root.sequoiaShowAppTitle = !!value;
@@ -728,7 +728,7 @@ Singleton {
         }
         else if (key === "splitMenuIcon") {
             const spmi = String(value).toLowerCase();
-            if (spmi === "aurora" || spmi === "apple" || spmi === "cachyos" || spmi === "arch" || spmi === "fedora" || spmi === "gentoo" || spmi === "minimal")
+            if (spmi === "aurora" || spmi === "apple" || spmi === "cachyos" || spmi === "arch" || spmi === "fedora" || spmi === "gentoo" || spmi === "nixos" || spmi === "minimal")
                 root.splitMenuIcon = spmi;
         }
         else if (key === "splitShowLauncherIcon") root.splitShowLauncherIcon = !!value;
@@ -1115,6 +1115,7 @@ Singleton {
         if (iconId === "arch") return "󰣇";
         if (iconId === "fedora") return "󰣛";
         if (iconId === "gentoo") return "󰣨";
+        if (iconId === "nixos") return "󱄅";
         if (iconId === "minimal") return "󰘔";
         return "󰀻";
     }

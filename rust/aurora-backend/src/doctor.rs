@@ -294,6 +294,15 @@ fn check_distro_pkg() -> CheckItem {
                 detail: format!("{pretty} (Portage)"),
             }
         }
+        "nixos" => {
+            let ok = which("nix").is_some() && Path::new("/nix/store").is_dir();
+            CheckItem {
+                id: "distro-pkg",
+                label: "Distro Profile",
+                status: if ok { "ok" } else { "warn" },
+                detail: format!("{pretty} (Nix)"),
+            }
+        }
         _ => CheckItem {
             id: "distro-pkg",
             label: "Distro Profile",

@@ -479,7 +479,7 @@ def validate_and_apply_pref(prefs, key, raw_val):
         prefs[key] = v if v in ("controlcenter", "compact", "media") else "controlcenter"
     elif key == "sequoiaMenuIcon":
         v = str(prefs[key]).strip().lower()
-        prefs[key] = v if v in ("aurora", "apple", "cachyos", "arch", "fedora", "gentoo", "minimal") else "aurora"
+        prefs[key] = v if v in ("aurora", "apple", "cachyos", "arch", "fedora", "gentoo", "nixos", "minimal") else "aurora"
     elif key == "splitBarHeight":
         prefs[key] = max(26, min(40, int(prefs[key])))
     elif key == "splitTopMargin":
@@ -494,7 +494,7 @@ def validate_and_apply_pref(prefs, key, raw_val):
         prefs[key] = v if v in ("controlcenter", "compact", "media") else "controlcenter"
     elif key == "splitMenuIcon":
         v = str(prefs[key]).strip().lower()
-        prefs[key] = v if v in ("aurora", "apple", "cachyos", "arch", "fedora", "gentoo", "minimal") else "aurora"
+        prefs[key] = v if v in ("aurora", "apple", "cachyos", "arch", "fedora", "gentoo", "nixos", "minimal") else "aurora"
     elif key == "matugenSourceIndex":
         prefs[key] = max(0, min(4, int(prefs[key])))
     elif key in ("matugenLightnessDark", "matugenLightnessLight"):

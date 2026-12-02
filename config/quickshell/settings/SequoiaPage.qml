@@ -19,6 +19,7 @@ ColumnLayout {
         { id: "arch",    label: "Arch",    glyph: "󰣇" },
         { id: "fedora",  label: "Fedora",  glyph: "󰣛" },
         { id: "gentoo",  label: "Gentoo",  glyph: "󰣨" },
+        { id: "nixos",   label: "NixOS",   glyph: "󱄅" },
         { id: "minimal", label: "Minimal", glyph: "󰘔" }
     ]
 

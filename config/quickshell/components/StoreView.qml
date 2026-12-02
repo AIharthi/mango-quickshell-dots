@@ -346,6 +346,7 @@ ColumnLayout {
             if (root.storeStatus.family === "arch") return "Arch Repo";
             if (root.storeStatus.family === "fedora") return "Fedora";
             if (root.storeStatus.family === "gentoo") return "Portage";
+            if (root.storeStatus.family === "nixos") return "Nixpkgs";
             return "Official";
         }
         if (src === "aur") return "AUR";
@@ -365,6 +366,7 @@ ColumnLayout {
         if (root.storeStatus.family === "arch") return "󰣇";
         if (root.storeStatus.family === "fedora") return "󰣛";
         if (root.storeStatus.family === "gentoo") return "󰣨";
+        if (root.storeStatus.family === "nixos") return "󱄅";
         return "󰏖";
     }
 

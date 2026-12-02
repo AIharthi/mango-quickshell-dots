@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Aurora Shell 2.1 (MangoWC + Quickshell) Dotfiles Installer
-# Supports Arch Linux, Fedora, and Gentoo (systemd and OpenRC + elogind).
+# Supports NixOS (Flakes / Home Manager), Arch Linux / CachyOS, Fedora, and Gentoo (systemd and OpenRC + elogind).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -13,7 +13,7 @@ BACKUP_DIR="$HOME/.config-backup-aurora-$(date +%Y%m%d_%H%M%S)"
 INSTALL_SESSION=0
 INSTALL_SDDM=0
 INSTALL_POWERD=0
-INSTALL_DEPS=0
+INSTALL_DEPS=1
 DEFAULT_ZSH=0
 CHECK_ONLY=0
 INTERACTIVE=0
@@ -34,16 +34,17 @@ Usage: ./install.sh [OPTIONS]
 
 Options:
   --check            Run read-only preflight check (distro, init, Rust & tools) and exit
-  --install-deps     Install missing core/optional packages (Arch/CachyOS/Fedora; respects --dry-run/--no-system)
+  --install-deps     Download & install missing dependencies automatically (default: enabled)
+  --skip-deps        Skip automatic package & Zsh plugin downloads
   --profile <style>  Pre-configure bar profile: sequoia | split | island | simple
   --interactive, -i  Run guided setup wizard to choose bar style, visual surface & system hooks
   --reload           Reload live MangoWC config and restart qs -d after installing
   --dry-run          Print planned actions without modifying files, building, or running sudo
-  --no-system        Skip root/system installation even if --with-session/--with-sddm/--install-deps is passed
+  --no-system        Skip root/system actions (pacman/dnf/emerge/session/sddm/powerd/chsh)
   --skip-build       Skip compiling rust/aurora-fm, rust/aurora-backend, and rust/aurora-powerd
   --skip-fonts       Skip installing bundled fonts into ~/.local/share/fonts
   --with-session     Also install /usr/local/bin/mango-session and
-                     /usr/share/wayland-sessions/mango.desktop (requires sudo/root)
+                     /usr/share/wayland-sessions/mango.desktop (requires sudo/root on FHS distros)
   --with-sddm        Also install matching animated SDDM theme (/usr/share/sddm/themes/aurora-island)
                      and configure /etc/sddm.conf.d/99-aurora-shell.conf (requires sudo/root)
   --with-powerd      Also install and start the aurora-powerd system service (requires sudo/root)
@@ -61,6 +62,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --install-deps)
             INSTALL_DEPS=1
+            shift
+            ;;
+        --skip-deps)
+            INSTALL_DEPS=0
             shift
             ;;
         --profile)
@@ -150,11 +155,33 @@ is_preserved_seed() {
     esac
 }
 
+refresh_user_path() {
+    local u="${SUDO_USER:-${USER:-$(id -un)}}"
+    local extra_dirs=(
+        "$HOME/.nix-profile/bin"
+        "/etc/profiles/per-user/$u/bin"
+        "/run/current-system/sw/bin"
+        "$HOME/.cargo/bin"
+        "$HOME/.local/bin"
+    )
+    local dir
+    for dir in "${extra_dirs[@]}"; do
+        if [[ -d "$dir" ]] && [[ ":$PATH:" != *":$dir:"* ]]; then
+            PATH="$dir:$PATH"
+        fi
+    done
+    export PATH
+}
+
 detect_distro_family() {
     local os_id="" os_like=""
     if [[ -r /etc/os-release ]]; then
         os_id="$(grep -E '^ID=' /etc/os-release 2>/dev/null | head -n1 | cut -d= -f2- | tr -d "\"'" | tr '[:upper:]' '[:lower:]')"
         os_like="$(grep -E '^ID_LIKE=' /etc/os-release 2>/dev/null | head -n1 | cut -d= -f2- | tr -d "\"'" | tr '[:upper:]' '[:lower:]')"
+    fi
+    if [[ "$os_id" == "nixos" || -f /etc/NIXOS ]]; then
+        echo "nixos"
+        return 0
     fi
     if [[ "$os_id" == "cachyos" ]] || grep -qs '\[cachyos' /etc/pacman.conf 2>/dev/null; then
         echo "cachyos"
@@ -222,12 +249,84 @@ run_interactive_wizard() {
     fi
 }
 
-install_system_deps() {
+install_zsh_plugins() {
     if [[ "$INSTALL_DEPS" -eq 0 ]]; then
         return 0
     fi
-    if [[ "$NO_SYSTEM" -eq 1 ]]; then
-        echo "==> Skipping system package installation (--no-system)"
+    local pdir="$DATA_DIR/zsh/plugins"
+    local u="${SUDO_USER:-${USER:-$(id -un)}}"
+    local specs=(
+        "zsh-autosuggestions|https://github.com/zsh-users/zsh-autosuggestions.git"
+        "fast-syntax-highlighting|https://github.com/zdharma-continuum/fast-syntax-highlighting.git"
+        "zsh-history-substring-search|https://github.com/zsh-users/zsh-history-substring-search.git"
+        "fzf-tab|https://github.com/Aloxaf/fzf-tab.git"
+    )
+    local missing_specs=() missing_names=()
+    local spec name url found cand
+    for spec in "${specs[@]}"; do
+        name="${spec%%|*}"
+        found=0
+        for cand in \
+            "$pdir/$name/$name.plugin.zsh" \
+            "$pdir/$name/$name.zsh" \
+            "/usr/share/zsh/plugins/$name/$name.plugin.zsh" \
+            "/usr/share/zsh/plugins/$name/$name.zsh" \
+            "/usr/share/zsh/site-functions/$name/$name.plugin.zsh" \
+            "/usr/share/$name/$name.plugin.zsh" \
+            "$HOME/.nix-profile/share/$name/$name.plugin.zsh" \
+            "$HOME/.nix-profile/share/$name/$name.zsh" \
+            "$HOME/.nix-profile/share/zsh/site-functions/${name}.plugin.zsh" \
+            "/etc/profiles/per-user/$u/share/$name/$name.plugin.zsh" \
+            "/etc/profiles/per-user/$u/share/$name/$name.zsh" \
+            "/etc/profiles/per-user/$u/share/zsh/site-functions/${name}.plugin.zsh" \
+            "/run/current-system/sw/share/$name/$name.plugin.zsh" \
+            "/run/current-system/sw/share/$name/$name.zsh" \
+            "/run/current-system/sw/share/zsh/site-functions/${name}.plugin.zsh"; do
+            if [[ -r "$cand" ]]; then
+                found=1
+                break
+            fi
+        done
+        if [[ "$name" == "fast-syntax-highlighting" && "$found" -eq 0 ]]; then
+            for cand in \
+                "/usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.plugin.zsh" \
+                "$HOME/.nix-profile/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" \
+                "/run/current-system/sw/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"; do
+                if [[ -r "$cand" ]]; then
+                    found=1
+                    break
+                fi
+            done
+        fi
+        if [[ "$found" -eq 0 ]]; then
+            missing_specs+=("$spec")
+            missing_names+=("$name")
+        fi
+    done
+
+    if [[ "${#missing_specs[@]}" -eq 0 ]]; then
+        return 0
+    fi
+    if ! command -v git >/dev/null 2>&1; then
+        echo "NOTE: 'git' unavailable; skipping Zsh plugin clone for: ${missing_names[*]}" >&2
+        return 0
+    fi
+
+    echo "==> Installing missing Aurora Zsh plugins into $pdir"
+    run_cmd mkdir -p "$pdir"
+    for spec in "${missing_specs[@]}"; do
+        name="${spec%%|*}"
+        url="${spec#*|}"
+        if [[ -d "$pdir/$name/.git" ]]; then
+            run_cmd git -C "$pdir/$name" pull --ff-only -q || true
+        else
+            run_cmd git clone --depth=1 "$url" "$pdir/$name" -q || true
+        fi
+    done
+}
+
+install_system_deps() {
+    if [[ "$INSTALL_DEPS" -eq 0 ]]; then
         return 0
     fi
 
@@ -238,54 +337,258 @@ install_system_deps() {
     fi
 
     case "$distro" in
+        nixos)
+            echo "==> Installing Aurora dependencies for NixOS"
+            local has_sys_bundle=0
+            if [[ -x "/run/current-system/sw/bin/aurora-backend" ]] \
+                && command -v mango >/dev/null 2>&1 \
+                && command -v qs >/dev/null 2>&1 \
+                && (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) \
+                && command -v matugen >/dev/null 2>&1; then
+                has_sys_bundle=1
+            fi
+
+            if [[ "$has_sys_bundle" -eq 1 ]]; then
+                echo "==> Core NixOS system dependencies already provided by system configuration"
+            elif command -v nix >/dev/null 2>&1; then
+                local profile_json=""
+                profile_json="$(nix --extra-experimental-features "nix-command flakes" profile list --json 2>/dev/null || true)"
+                if [[ "$profile_json" == *"aurora-deps"* || "$profile_json" == *"aurora-shell-deps"* ]]; then
+                    echo "==> Updating existing Nix user profile bundle (aurora-deps)"
+                    run_cmd nix --extra-experimental-features "nix-command flakes" profile upgrade aurora-deps \
+                        || run_cmd nix --extra-experimental-features "nix-command flakes" profile install --accept-flake-config "$SCRIPT_DIR#aurora-deps" || true
+                else
+                    echo "==> Installing complete flake bundle ($SCRIPT_DIR#aurora-deps) into Nix user profile (no root required)"
+                    if ! run_cmd nix --extra-experimental-features "nix-command flakes" profile install --accept-flake-config "$SCRIPT_DIR#aurora-deps"; then
+                        echo "WARNING: Flake install failed; attempting nixpkgs nix-env fallback for core utilities." >&2
+                        if command -v nix-env >/dev/null 2>&1; then
+                            run_cmd nix-env -iA \
+                                nixpkgs.python3 nixpkgs.git nixpkgs.curl nixpkgs.foot nixpkgs.kitty \
+                                nixpkgs.wlr-randr nixpkgs.grim nixpkgs.slurp nixpkgs.wl-clipboard \
+                                nixpkgs.brightnessctl nixpkgs.libnotify nixpkgs.playerctl \
+                                nixpkgs.matugen nixpkgs.zsh nixpkgs.fzf nixpkgs.zoxide \
+                                nixpkgs.eza nixpkgs.bat nixpkgs.fd nixpkgs.ripgrep nixpkgs.fastfetch || true
+                        fi
+                        echo "  Tip: For declarative NixOS setup, add this repo as a flake input and set programs.aurora-shell.enable = true;"
+                    fi
+                fi
+            elif command -v nix-env >/dev/null 2>&1; then
+                run_cmd nix-env -iA \
+                    nixpkgs.python3 nixpkgs.git nixpkgs.curl nixpkgs.foot nixpkgs.kitty \
+                    nixpkgs.wlr-randr nixpkgs.grim nixpkgs.slurp nixpkgs.wl-clipboard \
+                    nixpkgs.brightnessctl nixpkgs.libnotify nixpkgs.playerctl \
+                    nixpkgs.matugen nixpkgs.zsh nixpkgs.fzf nixpkgs.zoxide \
+                    nixpkgs.eza nixpkgs.bat nixpkgs.fd nixpkgs.ripgrep nixpkgs.fastfetch || true
+            else
+                echo "WARNING: 'nix' / 'nix-env' command not found on NixOS." >&2
+            fi
+            refresh_user_path
+            install_zsh_plugins
+            return 0
+            ;;
         cachyos|arch)
-            echo "==> Installing Aurora dependencies for $distro (pacman)"
+            if [[ "$NO_SYSTEM" -eq 1 ]]; then
+                echo "==> Skipping root pacman/AUR dependency installation (--no-system)"
+                install_zsh_plugins
+                return 0
+            fi
             local arch_pkgs=(
-                python foot kitty curl wlr-randr grim slurp wl-clipboard
+                python git foot kitty curl wlr-randr grim slurp wl-clipboard
                 brightnessctl libnotify pipewire wireplumber pipewire-pulse
                 playerctl xdg-desktop-portal xdg-desktop-portal-wlr
-                xdg-desktop-portal-gtk gnome-keyring rust
-                qt6-svg qt6-imageformats qt6-5compat matugen
+                xdg-desktop-portal-gtk gnome-keyring polkit-gnome adw-gtk-theme rust
+                qt6-svg qt6-imageformats qt6-multimedia qt6-5compat matugen
+                wlsunset wf-recorder hyprpicker satty pavucontrol qt6ct swaylock zip unzip
+                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship yazi fastfetch
             )
-            run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${arch_pkgs[@]}" || true
-            local arch_zsh_pkgs=(zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship)
-            run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${arch_zsh_pkgs[@]}" || true
-            local aur_helper=""
-            if command -v paru >/dev/null 2>&1; then
-                aur_helper="paru"
-            elif command -v yay >/dev/null 2>&1; then
-                aur_helper="yay"
-            fi
-            if [[ -n "$aur_helper" ]]; then
-                run_cmd "$aur_helper" -S --needed --noconfirm mangowm quickshell awww-git || true
+            local missing_arch=() pkg
+            for pkg in "${arch_pkgs[@]}"; do
+                case "$pkg" in
+                    rust)
+                        if pacman -Q rust >/dev/null 2>&1 || pacman -Q rustup >/dev/null 2>&1 || command -v cargo >/dev/null 2>&1; then
+                            continue
+                        fi
+                        ;;
+                    matugen)
+                        if pacman -Q matugen >/dev/null 2>&1 || pacman -Q matugen-bin >/dev/null 2>&1 || command -v matugen >/dev/null 2>&1; then
+                            continue
+                        fi
+                        ;;
+                    *)
+                        if pacman -Q "$pkg" >/dev/null 2>&1; then
+                            continue
+                        fi
+                        ;;
+                esac
+                missing_arch+=("$pkg")
+            done
+            if [[ "${#missing_arch[@]}" -gt 0 ]]; then
+                echo "==> Installing missing $distro packages via pacman: ${missing_arch[*]}"
+                run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${missing_arch[@]}" || true
             else
-                echo "NOTE: Install AUR packages manually or setup paru in Aurora Store: mangowm quickshell awww-git"
+                echo "==> All official Arch/CachyOS dependencies are already installed"
+            fi
+
+            local missing_aur=()
+            pacman -Q mangowm >/dev/null 2>&1 || command -v mango >/dev/null 2>&1 || missing_aur+=("mangowm")
+            pacman -Q quickshell >/dev/null 2>&1 || pacman -Q quickshell-git >/dev/null 2>&1 || command -v qs >/dev/null 2>&1 || missing_aur+=("quickshell")
+            pacman -Q awww-git >/dev/null 2>&1 || pacman -Q awww >/dev/null 2>&1 || command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1 || missing_aur+=("awww-git")
+
+            if [[ "${#missing_aur[@]}" -gt 0 ]]; then
+                local aur_helper=""
+                if command -v paru >/dev/null 2>&1; then
+                    aur_helper="paru"
+                elif command -v yay >/dev/null 2>&1; then
+                    aur_helper="yay"
+                fi
+                if [[ -z "$aur_helper" && "$EUID" -ne 0 ]]; then
+                    echo "==> Bootstrapping paru AUR helper for: ${missing_aur[*]}"
+                    run_cmd "${priv[@]}" pacman -S --needed --noconfirm base-devel git || true
+                    if [[ "$DRY_RUN" -eq 1 ]]; then
+                        echo "  [dry-run] git clone https://aur.archlinux.org/paru-bin.git /tmp/aurora-paru-bin && makepkg -si --noconfirm"
+                        aur_helper="paru"
+                    else
+                        local tmp_aur=""
+                        tmp_aur="$(mktemp -d)"
+                        if git clone --depth=1 https://aur.archlinux.org/paru-bin.git "$tmp_aur/paru-bin" \
+                            && (cd "$tmp_aur/paru-bin" && makepkg -si --noconfirm); then
+                            command -v paru >/dev/null 2>&1 && aur_helper="paru"
+                        fi
+                        rm -rf "$tmp_aur"
+                    fi
+                fi
+                if [[ -n "$aur_helper" ]]; then
+                    echo "==> Installing missing AUR packages via $aur_helper: ${missing_aur[*]}"
+                    run_cmd "$aur_helper" -S --needed --noconfirm "${missing_aur[@]}" || true
+                else
+                    echo "NOTE: Install AUR packages as non-root user: ${missing_aur[*]}" >&2
+                fi
             fi
             ;;
         fedora)
+            if [[ "$NO_SYSTEM" -eq 1 ]]; then
+                echo "==> Skipping root dnf dependency installation (--no-system)"
+                install_zsh_plugins
+                return 0
+            fi
             local dnf_bin="dnf"
             if command -v dnf5 >/dev/null 2>&1; then
                 dnf_bin="dnf5"
             fi
-            echo "==> Installing Aurora dependencies for Fedora ($dnf_bin)"
+            if ! command -v mango >/dev/null 2>&1 || ! command -v qs >/dev/null 2>&1 || (! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1); then
+                echo "==> Ensuring Fedora COPR repositories (MangoWC, Quickshell, awww)"
+                run_cmd "${priv[@]}" "$dnf_bin" copr enable -y dennemann/MangoWC || true
+                run_cmd "${priv[@]}" "$dnf_bin" copr enable -y errornointernet/quickshell || true
+                run_cmd "${priv[@]}" "$dnf_bin" copr enable -y scottames/awww || true
+            fi
             local fed_pkgs=(
-                python3 foot kitty curl wlr-randr grim slurp wl-clipboard
-                brightnessctl libnotify pipewire wireplumber pipewire-utils
-                playerctl xdg-desktop-portal xdg-desktop-portal-wlr
-                xdg-desktop-portal-gtk gnome-keyring cargo rust
-                qt6-qtsvg qt6-qtimageformats qt6-qt5compat
+                mangowc quickshell awww
+                python3 git foot kitty curl wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify pipewire pipewire-pulseaudio wireplumber playerctl
+                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
+                gnome-keyring polkit-gnome adw-gtk3-theme jetbrains-mono-fonts
+                qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat cargo rust
+                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep fastfetch
+                wlsunset swappy hyprpicker pavucontrol qt6ct swaylock zip unzip
             )
-            run_cmd "${priv[@]}" "$dnf_bin" install -y "${fed_pkgs[@]}" || true
-            local fed_zsh_pkgs=(zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep)
-            run_cmd "${priv[@]}" "$dnf_bin" install -y "${fed_zsh_pkgs[@]}" || true
+            local missing_fed=() pkg
+            for pkg in "${fed_pkgs[@]}"; do
+                case "$pkg" in
+                    mangowc) command -v mango >/dev/null 2>&1 && continue ;;
+                    quickshell) command -v qs >/dev/null 2>&1 && continue ;;
+                    awww) (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) && continue ;;
+                    cargo|rust) command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1 && continue ;;
+                esac
+                if rpm -q "$pkg" >/dev/null 2>&1; then
+                    continue
+                fi
+                missing_fed+=("$pkg")
+            done
+            if [[ "${#missing_fed[@]}" -gt 0 ]]; then
+                echo "==> Installing missing Fedora packages via $dnf_bin: ${missing_fed[*]}"
+                run_cmd "${priv[@]}" "$dnf_bin" install -y "${missing_fed[@]}" || true
+            else
+                echo "==> All Fedora RPM dependencies are already installed"
+            fi
+            refresh_user_path
+            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
+                echo "==> Installing matugen via cargo"
+                run_cmd cargo install --locked matugen || true
+            fi
             ;;
         gentoo)
-            echo "==> Gentoo detected: review README.md for Portage emerge atoms."
+            if [[ "$NO_SYSTEM" -eq 1 ]]; then
+                echo "==> Skipping root Portage dependency installation (--no-system)"
+                install_zsh_plugins
+                return 0
+            fi
+            local gentoo_checks=(
+                "gui-wm/mangowm|mango"
+                "gui-apps/quickshell|qs"
+                "x11-misc/matugen|matugen"
+                "gui-apps/awww|awww,swww"
+                "gui-apps/wlr-randr|wlr-randr"
+                "gui-apps/foot|foot"
+                "gui-apps/grim|grim"
+                "gui-apps/slurp|slurp"
+                "gui-apps/wl-clipboard|wl-copy"
+                "app-misc/brightnessctl|brightnessctl"
+                "x11-libs/libnotify|notify-send"
+                "net-misc/curl|curl"
+                "media-video/pipewire|pactl"
+                "media-video/wireplumber|wireplumber"
+                "media-sound/playerctl|playerctl"
+                "sys-apps/xdg-desktop-portal|"
+                "gui-libs/xdg-desktop-portal-wlr|"
+                "sys-apps/xdg-desktop-portal-gtk|"
+                "gnome-base/gnome-keyring|gnome-keyring-daemon"
+                "dev-lang/rust|cargo"
+                "dev-qt/qtsvg|"
+                "app-shells/zsh|zsh"
+            )
+            local missing_gentoo=() entry atom cmds c cat pkg matched
+            for entry in "${gentoo_checks[@]}"; do
+                atom="${entry%%|*}"
+                cmds="${entry#*|}"
+                matched=0
+                if [[ -n "$cmds" ]]; then
+                    IFS=',' read -r -a _cmd_arr <<< "$cmds"
+                    for c in "${_cmd_arr[@]}"; do
+                        if command -v "$c" >/dev/null 2>&1; then
+                            matched=1
+                            break
+                        fi
+                    done
+                fi
+                if [[ "$matched" -eq 0 ]]; then
+                    cat="${atom%%/*}"
+                    pkg="${atom#*/}"
+                    if compgen -G "/var/db/pkg/${cat}/${pkg}-[0-9]*" >/dev/null 2>&1; then
+                        matched=1
+                    fi
+                fi
+                if [[ "$matched" -eq 0 ]]; then
+                    missing_gentoo+=("$atom")
+                fi
+            done
+            if [[ "${#missing_gentoo[@]}" -gt 0 ]]; then
+                if [[ ! -d /var/db/repos/guru ]] && command -v eselect >/dev/null 2>&1; then
+                    echo "==> Enabling Gentoo GURU overlay for MangoWC/Quickshell/awww"
+                    run_cmd "${priv[@]}" eselect repository enable guru || true
+                    run_cmd "${priv[@]}" emaint sync -r guru || true
+                fi
+                echo "==> Installing missing Gentoo packages via emerge: ${missing_gentoo[*]}"
+                run_cmd "${priv[@]}" emerge --noreplace --autounmask=y --autounmask-write=y --autounmask-continue=y "${missing_gentoo[@]}" || true
+            else
+                echo "==> All core Gentoo dependencies are already installed"
+            fi
             ;;
         *)
             echo "==> Automatic dependency install is not supported for this distro ($distro)."
             ;;
     esac
+    refresh_user_path
+    install_zsh_plugins
 }
 
 check_dependencies() {
@@ -343,17 +646,21 @@ check_dependencies() {
 
     if [[ "$SKIP_BUILD" -eq 0 && ( -f "$SCRIPT_DIR/rust/aurora-fm/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-backend/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-powerd/Cargo.toml" ) ]]; then
         if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
-            echo "NOTE: Rust toolchain ('cargo'/'rustc') not found; aurora-fm/aurora-backend/aurora-powerd build will be skipped." >&2
-            echo "      Arch/CachyOS: 'sudo pacman -S rust' | Fedora: 'sudo dnf install cargo rust' | Gentoo: 'sudo emerge dev-lang/rust'" >&2
+            if [[ "$distro" == "nixos" ]] && command -v aurora-backend >/dev/null 2>&1; then
+                echo "  Nix binaries detected on PATH; Rust toolchain not needed."
+            else
+                echo "NOTE: Rust toolchain ('cargo'/'rustc') not found; aurora-fm/aurora-backend/aurora-powerd build will be skipped." >&2
+                echo "      NixOS: 'nix profile install .#aurora-deps' | Arch/CachyOS: 'sudo pacman -S rust' | Fedora: 'sudo dnf install cargo rust' | Gentoo: 'sudo emerge dev-lang/rust'" >&2
+            fi
         fi
     fi
 
     if [[ "${#missing_optional[@]}" -gt 0 ]]; then
         echo "NOTE: Missing optional/runtime tools: ${missing_optional[*]}" >&2
-        echo "      Run './install.sh --install-deps' or see README.md for package instructions." >&2
+        echo "      Run './install.sh' (or see README.md for distro package instructions)." >&2
     fi
 
-    if [[ ( "$INSTALL_SESSION" -eq 1 || "$INSTALL_SDDM" -eq 1 || "$INSTALL_POWERD" -eq 1 || "$INSTALL_DEPS" -eq 1 ) && "$NO_SYSTEM" -eq 0 && "$EUID" -ne 0 ]]; then
+    if [[ ( "$INSTALL_SESSION" -eq 1 || "$INSTALL_SDDM" -eq 1 || "$INSTALL_POWERD" -eq 1 ) && "$NO_SYSTEM" -eq 0 && "$EUID" -ne 0 && "$distro" != "nixos" ]]; then
         if ! command -v sudo >/dev/null 2>&1; then
             missing_required+=("sudo (required for system actions when not root; pass --no-system to skip)")
         fi
@@ -516,6 +823,9 @@ install_configs() {
 
     local ff_variant="config-arch.jsonc"
     case "$(detect_distro_family)" in
+        nixos)
+            ff_variant="config-nixos.jsonc"
+            ;;
         cachyos)
             ff_variant="config-cachyos.jsonc"
             ;;
@@ -587,6 +897,33 @@ build_rust_backends() {
         echo "==> Skipping Rust backend builds (--skip-build)"
         return 0
     fi
+    local distro
+    distro="$(detect_distro_family)"
+    if [[ "$distro" == "nixos" ]]; then
+        local nix_linked=0 crate nix_bin
+        for crate in aurora-fm aurora-backend aurora-powerd; do
+            nix_bin="$(command -v "$crate" 2>/dev/null || true)"
+            if [[ -n "$nix_bin" && ( "$nix_bin" == /nix/store/* || "$nix_bin" == *nix-profile* || "$nix_bin" == /run/current-system/* || "$nix_bin" == /etc/profiles/* ) ]]; then
+                if [[ "$DRY_RUN" -eq 1 ]]; then
+                    echo "  [dry-run] ln -sfn $nix_bin $CONFIG_DIR/quickshell/bin/$crate"
+                else
+                    mkdir -p "$CONFIG_DIR/quickshell/bin"
+                    ln -sfn "$nix_bin" "$CONFIG_DIR/quickshell/bin/$crate"
+                    echo "==> Linked Nix-built $crate -> $CONFIG_DIR/quickshell/bin/$crate"
+                fi
+                nix_linked=$((nix_linked + 1))
+            fi
+        done
+        if [[ "$nix_linked" -eq 3 ]]; then
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                echo "  [dry-run] ln -sfn aurora-fm $CONFIG_DIR/quickshell/bin/mango-fm"
+            elif [[ -e "$CONFIG_DIR/quickshell/bin/aurora-fm" ]]; then
+                ln -sfn aurora-fm "$CONFIG_DIR/quickshell/bin/mango-fm"
+            fi
+            return 0
+        fi
+    fi
+
     if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
         echo "==> Skipping Rust backend builds ('cargo'/'rustc' unavailable)"
         return 0
@@ -595,6 +932,9 @@ build_rust_backends() {
     echo "==> Building zero-dependency Rust backends (aurora-fm, aurora-backend, aurora-powerd)"
     local crate
     for crate in aurora-fm aurora-backend aurora-powerd; do
+        if [[ "$distro" == "nixos" && -L "$CONFIG_DIR/quickshell/bin/$crate" ]]; then
+            continue
+        fi
         if [[ ! -f "$SCRIPT_DIR/rust/$crate/Cargo.toml" ]]; then
             continue
         fi
@@ -716,6 +1056,12 @@ install_system_session() {
     if [[ "$INSTALL_SESSION" -eq 0 ]]; then
         return 0
     fi
+    if [[ "$(detect_distro_family)" == "nixos" ]]; then
+        echo "==> NixOS detected: installing user session wrapper to $HOME/.local/bin/mango-session"
+        run_cmd install -Dm755 "$SCRIPT_DIR/system/mango-session" "$HOME/.local/bin/mango-session"
+        echo "    For display manager login entry on NixOS, enable programs.aurora-shell.enable = true; in configuration.nix"
+        return 0
+    fi
     if [[ "$NO_SYSTEM" -eq 1 ]]; then
         echo "==> Skipping Wayland session installation (--no-system)"
         return 0
@@ -733,6 +1079,11 @@ install_system_session() {
 
 install_system_sddm() {
     if [[ "$INSTALL_SDDM" -eq 0 ]]; then
+        return 0
+    fi
+    if [[ "$(detect_distro_family)" == "nixos" ]]; then
+        echo "==> NixOS detected: /usr/share and /etc/sddm.conf.d are declarative."
+        echo "    Set programs.aurora-shell.sddm.enable = true; in your NixOS flake/configuration.nix."
         return 0
     fi
     if [[ "$NO_SYSTEM" -eq 1 ]]; then
@@ -798,6 +1149,11 @@ install_system_powerd() {
     if [[ "$INSTALL_POWERD" -eq 0 ]]; then
         return 0
     fi
+    if [[ "$(detect_distro_family)" == "nixos" ]]; then
+        echo "==> NixOS detected: systemd services are declarative."
+        echo "    Set programs.aurora-shell.powerd.enable = true; in your NixOS flake/configuration.nix."
+        return 0
+    fi
     if [[ "$NO_SYSTEM" -eq 1 ]]; then
         echo "==> Skipping aurora-powerd service installation (--no-system)"
         return 0
@@ -846,7 +1202,10 @@ apply_default_zsh() {
     fi
 
     if [[ -z "$zsh_path" ]]; then
-        if [[ "$DRY_RUN" -eq 1 ]]; then
+        if [[ "$(detect_distro_family)" == "nixos" ]]; then
+            echo "==> NixOS manages login shells & /etc/shells declaratively."
+            echo "    Set programs.aurora-shell.enableZsh = true; and users.users.$target_user.shell = pkgs.zsh; in NixOS."
+        elif [[ "$DRY_RUN" -eq 1 ]]; then
             echo "  [dry-run] zsh binary or /etc/shells entry missing right now; once zsh is installed, set default shell for $target_user via chsh"
         else
             echo "WARNING: zsh is not installed (or not listed in /etc/shells); skipping default shell change." >&2
@@ -861,6 +1220,12 @@ apply_default_zsh() {
     fi
     if [[ -n "$cur_shell" && "$(basename "$cur_shell")" == "zsh" ]]; then
         echo "==> Default login shell for $target_user is already $cur_shell"
+        return 0
+    fi
+
+    if [[ "$(detect_distro_family)" == "nixos" ]]; then
+        echo "==> NixOS login shells are declarative (/etc/passwd is managed by NixOS)."
+        echo "    Set programs.aurora-shell.enableZsh = true; and users.users.$target_user.shell = pkgs.zsh; then run nixos-rebuild switch."
         return 0
     fi
 
@@ -889,14 +1254,16 @@ apply_default_zsh() {
     fi
 }
 
-check_dependencies
+refresh_user_path
 if [[ "$CHECK_ONLY" -eq 1 ]]; then
+    check_dependencies
     exit 0
 fi
 if [[ "$INTERACTIVE" -eq 1 ]]; then
     run_interactive_wizard
 fi
 install_system_deps
+check_dependencies
 create_backups
 install_configs
 build_rust_backends

@@ -69,8 +69,12 @@ if (( $+commands[wl-copy] )); then
     alias paste='wl-paste'
 fi
 
-# Cross-distro package helpers (Gentoo, Arch/CachyOS, Fedora)
-if (( $+commands[emerge] )); then
+# Cross-distro package helpers (NixOS, Gentoo, Arch/CachyOS, Fedora)
+if (( $+commands[nixos-rebuild] )); then
+    alias up='sudo nixos-rebuild switch --upgrade'
+    alias pkg-search='nix --extra-experimental-features "nix-command flakes" search nixpkgs'
+    alias pkg-clean='nix-collect-garbage -d && sudo nix-collect-garbage -d'
+elif (( $+commands[emerge] )); then
     alias up='sudo emerge --sync && sudo emerge -avuDN @world'
     alias pkg-search='emerge -s'
     alias pkg-clean='sudo emerge --depclean -a'

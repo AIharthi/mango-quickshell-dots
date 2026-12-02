@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# MangoWC Session Autostart (Fedora / Arch / Gentoo - systemd & OpenRC + elogind)
+# MangoWC Session Autostart (NixOS / Fedora / Arch / Gentoo - systemd & OpenRC + elogind)
 
 CONFIG_BASE="${XDG_CONFIG_HOME:-$HOME/.config}"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -39,6 +39,9 @@ fi
 if ! command -v qs >/dev/null 2>&1; then
     if ! pgrep -f 'polkit-gnome-authentication-agent-1|polkit-kde-authentication-agent-1|lxqt-policykit-agent|mate-polkit|xfce-polkit' >/dev/null 2>&1; then
         for agent in \
+            /run/current-system/sw/libexec/polkit-gnome-authentication-agent-1 \
+            "${HOME}/.nix-profile/libexec/polkit-gnome-authentication-agent-1" \
+            "/etc/profiles/per-user/${USER:-$(id -un)}/libexec/polkit-gnome-authentication-agent-1" \
             /usr/libexec/polkit-gnome-authentication-agent-1 \
             /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
             /usr/lib64/polkit-gnome/polkit-gnome-authentication-agent-1 \

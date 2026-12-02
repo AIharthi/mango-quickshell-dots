@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::json::{self, JsonOut};
 use crate::util::{
-    atomic_write, cache_dir, data_dir, format_age, now_unix_secs, run_stdout, which,
+    atomic_write, cache_dir, data_dir, format_age, home_dir, now_unix_secs, run_stdout, which,
 };
 
 const CACHE_TTL_SECS: u64 = 900;
@@ -48,6 +48,8 @@ pub fn parse_os_release(txt: &str) -> (&'static str, String) {
         .any(|tok| matches!(tok, "gentoo" | "funtoo"))
     {
         "gentoo"
+    } else if combined.split_whitespace().any(|tok| tok == "nixos") || Path::new("/etc/NIXOS").exists() {
+        "nixos"
     } else {
         "linux"
     };
@@ -432,6 +434,90 @@ fn gather_status() -> DistroStatus {
                 update_cmd: "sudo dnf upgrade --refresh".to_string(),
             }
         }
+        "nixos" => {
+            let installed_count =
+                if let Some(out) = run_stdout("nix-store", &["-q", "--references", "/run/current-system/sw"]) {
+                    out.lines().filter(|l| !l.trim().is_empty()).count() as u64
+                } else if let Ok(rd) = fs::read_dir("/run/current-system/sw/bin") {
+                    rd.count() as u64
+                } else {
+                    0
+                };
+            let mut gen_count = 0u64;
+            if let Ok(rd) = fs::read_dir("/nix/var/nix/profiles") {
+                for ent in rd.flatten() {
+                    let name = ent.file_name().to_string_lossy().into_owned();
+                    if name.starts_with("system-") && name.ends_with("-link") {
+                        gen_count += 1;
+                    }
+                }
+            }
+            let has_flake = Path::new("/etc/nixos/flake.nix").is_file();
+            let mut repos = Vec::new();
+            if has_flake {
+                repos.push("flakes".to_string());
+                repos.push("nixpkgs".to_string());
+            } else {
+                for chan_file in [
+                    Path::new("/root/.nix-channels").to_path_buf(),
+                    home_dir().join(".nix-channels"),
+                ] {
+                    if let Ok(raw) = fs::read_to_string(&chan_file) {
+                        for line in raw.lines() {
+                            if let Some(name) = line.split_whitespace().nth(1) {
+                                if !repos.iter().any(|r| r == name) {
+                                    repos.push(name.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+                if repos.is_empty() {
+                    if let Some(out) = run_stdout("nix-channel", &["--list"]) {
+                        for line in out.lines() {
+                            if let Some(name) = line.split_whitespace().next() {
+                                if !name.is_empty() && !repos.iter().any(|r| r == name) {
+                                    repos.push(name.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let sync_status = if gen_count > 0 {
+                if has_flake {
+                    format!("Flake · {gen_count} gens")
+                } else {
+                    format!("Channel · {gen_count} gens")
+                }
+            } else {
+                "Nix store active".to_string()
+            };
+            let update_cmd = if has_flake {
+                "sudo nix flake update --flake /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos".to_string()
+            } else {
+                "sudo nix-channel --update && sudo nixos-rebuild switch --upgrade".to_string()
+            };
+            DistroStatus {
+                family,
+                pretty_name,
+                init_system,
+                seat_manager,
+                has_openrc_user,
+                package_manager: "Nix (NixOS)",
+                installed_count,
+                world_count: gen_count,
+                repos,
+                sync_status,
+                updates_checked: false,
+                pending_count: 0,
+                db_locked: false,
+                preserved_rebuild: false,
+                aur_helper: String::new(),
+                flatpak_count,
+                update_cmd,
+            }
+        }
         _ => DistroStatus {
             family,
             pretty_name,
@@ -543,6 +629,10 @@ mod tests {
 
         let (f4, _) = parse_os_release("ID=cachyos\nID_LIKE=arch\n");
         assert_eq!(f4, "arch");
+
+        let (f5, p5) = parse_os_release("NAME=NixOS\nID=nixos\nPRETTY_NAME=\"NixOS 25.05 (Warbler)\"\n");
+        assert_eq!(f5, "nixos");
+        assert!(p5.contains("NixOS"));
     }
 
     #[test]

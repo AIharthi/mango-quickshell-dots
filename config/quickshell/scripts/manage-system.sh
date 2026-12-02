@@ -95,7 +95,19 @@ def gsettings_get(schema, key, fallback):
 
 def list_icon_themes():
     themes = set()
-    for base in (os.path.join(DATA_DIR, "icons"), "/usr/share/icons"):
+    try:
+        cur_user = pwd.getpwuid(os.getuid()).pw_name
+    except Exception:
+        cur_user = os.environ.get("USER", "")
+    bases = [
+        os.path.join(DATA_DIR, "icons"),
+        "/usr/share/icons",
+        os.path.expanduser("~/.nix-profile/share/icons"),
+        "/run/current-system/sw/share/icons",
+    ]
+    if cur_user:
+        bases.append(f"/etc/profiles/per-user/{cur_user}/share/icons")
+    for base in bases:
         if not os.path.isdir(base):
             continue
         try:
@@ -1037,6 +1049,8 @@ def detect_zsh_distro():
             os_id = m1.group(1).lower()
         if m2:
             os_like = m2.group(1).lower()
+    if os_id == "nixos" or os.path.isfile("/etc/NIXOS"):
+        return "nixos", "nix --extra-experimental-features 'nix-command flakes' profile install .#aurora-deps"
     if os_id == "cachyos" or (os.path.isfile("/etc/pacman.conf") and "[cachyos]" in open("/etc/pacman.conf", encoding="utf-8", errors="ignore").read()):
         return "cachyos", "sudo pacman -S zsh starship fzf zoxide eza bat fd ripgrep yazi zsh-autosuggestions zsh-syntax-highlighting"
     comb = f" {os_id} {os_like} "
@@ -1085,13 +1099,32 @@ def write_zsh_prefs(updates):
 
 def detect_zsh_plugins():
     data_plugins = os.path.join(DATA_DIR, "zsh", "plugins")
-    roots = [data_plugins, "/usr/share/zsh/plugins", "/usr/share/zsh/site-functions", "/usr/share"]
+    try:
+        cur_user = pwd.getpwuid(os.getuid()).pw_name
+    except Exception:
+        cur_user = os.environ.get("USER", "")
+    roots = [
+        data_plugins,
+        "/usr/share/zsh/plugins",
+        "/usr/share/zsh/site-functions",
+        "/usr/share",
+        os.path.expanduser("~/.nix-profile/share"),
+        os.path.expanduser("~/.nix-profile/share/zsh/site-functions"),
+        "/run/current-system/sw/share",
+        "/run/current-system/sw/share/zsh/site-functions",
+    ]
+    if cur_user:
+        roots.extend([
+            f"/etc/profiles/per-user/{cur_user}/share",
+            f"/etc/profiles/per-user/{cur_user}/share/zsh/site-functions",
+        ])
     def has_plug(names):
         for n in names:
             for r in roots:
                 for cand in (
                     os.path.join(r, n, f"{n}.plugin.zsh"),
                     os.path.join(r, n, f"{n}.zsh"),
+                    os.path.join(r, f"{n}.plugin.zsh"),
                 ):
                     if os.path.isfile(cand):
                         return True

@@ -326,10 +326,10 @@ PanelWindow {
         { label: "Privacy, Clipboard, Lock & SDDM",   pageId: "privacy",      subTab: "",          keywords: "privacy clipboard clear recent files camera mic lock idle sddm greeter" },
         { label: "Thermal Sensors, Processes & Init", pageId: "monitor",      subTab: "",          keywords: "temp temperature cpu gpu process pid kill openrc systemd services" },
         { label: "Power Modes, Battery & Clock Format",pageId: "system",      subTab: "power",     keywords: "power daemon profile saver balanced performance governor epp aurora-powerd clock 24h seconds date keep awake" },
-        { label: "Aurora Config Updater & Distro Pkgs",pageId: "system",      subTab: "updates",   keywords: "update updater config dotfiles git pull sync distro arch pacman gentoo emerge fedora dnf flatpak" },
+        { label: "Aurora Config Updater & Distro Pkgs",pageId: "system",      subTab: "updates",   keywords: "update updater config dotfiles git pull sync distro arch pacman gentoo emerge fedora dnf nixos nix flake flatpak" },
         { label: "System Health Doctor & Backup",     pageId: "system",       subTab: "doctor",    keywords: "doctor health diagnostics reset restore factory backup export local.conf" },
         { label: "Hardware Summary & Disk Storage",   pageId: "system",       subTab: "hardware",  keywords: "hardware cpu gpu ram disk storage capabilities user account" },
-        { label: "Aurora App Store",                  pageId: "store",        subTab: "",          keywords: "store app software pacman aur paru yay fedora dnf flatpak flathub install updates" },
+        { label: "Aurora App Store",                  pageId: "store",        subTab: "",          keywords: "store app software pacman aur paru yay fedora dnf nixos nix flake flatpak flathub install updates" },
         { label: "CachyOS & Fedora Debloater",        pageId: "debloat",      subTab: "",          keywords: "debloat bloatware cachyos fedora arch remove abrt octopi orphans cache cleanup" }
     ]
 
