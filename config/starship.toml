@@ -1,0 +1,114 @@
+# Aurora Shell Starship Prompt (active when prompt style = "starship")
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = true
+command_timeout = 800
+palette = "aurora"
+
+format = """
+$os\
+$username\
+$hostname\
+$directory\
+$git_branch\
+$git_status\
+$python\
+$rust\
+$nodejs\
+$golang\
+$nix_shell\
+$cmd_duration\
+$line_break\
+$character"""
+
+[os]
+disabled = false
+format = "[$symbol]($style) "
+style = "bold primary"
+
+[os.symbols]
+Arch = "󰣇"
+CachyOS = "󰣇"
+Gentoo = "󰣨"
+Fedora = "󰣛"
+Ubuntu = "󰕈"
+Linux = "󰌽"
+
+[username]
+style_user = "bold info"
+style_root = "bold error"
+format = "[$user]($style)"
+show_always = false
+
+[hostname]
+ssh_only = true
+format = "[@$hostname]($style) "
+style = "bold info"
+
+[directory]
+truncation_length = 4
+truncation_symbol = "…/"
+style = "bold secondary"
+read_only = " 󰌾"
+read_only_style = "error"
+
+[git_branch]
+symbol = "󰊢 "
+style = "bold tertiary"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "warning"
+format = "([$all_status$ahead_behind]($style) )"
+
+[python]
+symbol = "󰌠 "
+style = "info"
+format = '[$symbol$pyenv_prefix(${version} )(\($virtualenv\) )]($style)'
+
+[rust]
+symbol = "󱘗 "
+style = "tertiary"
+format = "[$symbol($version )]($style)"
+
+[nodejs]
+symbol = "󰎙 "
+style = "success"
+format = "[$symbol($version )]($style)"
+
+[golang]
+symbol = "󰟓 "
+style = "info"
+format = "[$symbol($version )]($style)"
+
+[nix_shell]
+symbol = "󱄅 "
+style = "info"
+format = "[$symbol$state ]($style)"
+
+[cmd_duration]
+min_time = 2000
+style = "warning"
+format = "[󱎫 $duration]($style) "
+
+[character]
+success_symbol = "[❯](bold primary)"
+error_symbol = "[❯](bold error)"
+vicmd_symbol = "[❮](bold warning)"
+
+# >>> aurora-palette >>>
+[palettes.aurora]
+primary = "#cba6f7"
+secondary = "#89b4fa"
+tertiary = "#f5c2e7"
+bg = "#11111b"
+surface = "#1e1e2e"
+surface_high = "#313244"
+fg = "#cdd6f4"
+dim = "#a6adc8"
+outline = "#6c7086"
+error = "#f38ba8"
+success = "#a6e3a1"
+warning = "#f9e2af"
+info = "#89dceb"
+# <<< aurora-palette <<<

@@ -16,7 +16,7 @@ KEEP_FONTS=0
 DRY_RUN=0
 ASSUME_YES=0
 
-DIRS=(mango quickshell matugen foot kitty fastfetch xdg-desktop-portal)
+DIRS=(mango quickshell matugen foot kitty fastfetch xdg-desktop-portal zsh)
 
 usage() {
     cat <<'EOF'
@@ -128,6 +128,12 @@ done
 if [[ -f "$CONFIG_DIR/mango/local.conf" ]]; then
     echo "  NOTE: Personal overrides exist at $CONFIG_DIR/mango/local.conf (will be removed with $CONFIG_DIR/mango)."
 fi
+if [[ -e "$CONFIG_DIR/starship.toml" ]]; then
+    echo "  Remove config: $CONFIG_DIR/starship.toml"
+fi
+if [[ -f "$HOME/.zshenv" ]] && grep -qF "# >>> aurora-zsh >>>" "$HOME/.zshenv" 2>/dev/null; then
+    echo "  Strip aurora-zsh block from $HOME/.zshenv"
+fi
 if [[ "$KEEP_FONTS" -eq 0 ]]; then
     for fd in IBMPlexSans IBMPlexMono JetBrainsMono SymbolsNerdFont; do
         if [[ -e "$FONT_DIR/$fd" ]]; then
@@ -168,6 +174,29 @@ for d in "${DIRS[@]}"; do
         run_cmd rm -rf "$CONFIG_DIR/$d"
     fi
 done
+if [[ -e "$CONFIG_DIR/starship.toml" || -L "$CONFIG_DIR/starship.toml" ]]; then
+    run_cmd rm -f "$CONFIG_DIR/starship.toml"
+fi
+if [[ -f "$HOME/.zshenv" ]] && grep -qF "# >>> aurora-zsh >>>" "$HOME/.zshenv" 2>/dev/null; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "  [dry-run] strip # >>> aurora-zsh >>> block from $HOME/.zshenv"
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 - "$HOME/.zshenv" <<'PY'
+import os, re, sys, tempfile
+p = sys.argv[1]
+raw = open(p, "r", encoding="utf-8", errors="ignore").read()
+cleaned = re.sub(r"# >>> aurora-zsh >>>.*?# <<< aurora-zsh <<<\r?\n?", "", raw, flags=re.S)
+if not cleaned.strip():
+    os.unlink(p)
+else:
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p) or ".", prefix=".tmp_zshenv_", text=True)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(cleaned)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, p)
+PY
+    fi
+fi
 
 if [[ "$KEEP_FONTS" -eq 0 ]]; then
     echo "==> Removing bundled fonts from $FONT_DIR"

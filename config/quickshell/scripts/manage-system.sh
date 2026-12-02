@@ -5,10 +5,10 @@ CMD="${1:-}"
 shift || true
 
 case "$CMD" in
-    gtk-get|gtk-set|terminal-get|terminal-set|network-info|network-action|power-action|power|distro|store|debloat|audio-cards|audio-set-profile|audio-test|privacy-get|privacy-set|clear-clipboard|clear-recent|hwmon|processes|kill-proc|services|service-action|user-info|backup-settings|list-backups|restore-settings|doctor|config-update)
+    gtk-get|gtk-set|terminal-get|terminal-set|zsh-get|zsh-set|zsh-action|network-info|network-action|power-action|power|distro|store|debloat|audio-cards|audio-set-profile|audio-test|privacy-get|privacy-set|clear-clipboard|clear-recent|hwmon|processes|kill-proc|services|service-action|user-info|backup-settings|list-backups|restore-settings|doctor|config-update)
         ;;
     *)
-        echo "Usage: manage-system.sh <gtk-get|gtk-set|terminal-get|terminal-set|network-info|network-action|power-action|power|distro|store|debloat|audio-cards|audio-set-profile|audio-test|privacy-get|privacy-set|clear-clipboard|clear-recent|hwmon|processes|kill-proc|services|service-action|user-info|backup-settings|list-backups|restore-settings|doctor|config-update> [args...]" >&2
+        echo "Usage: manage-system.sh <gtk-get|gtk-set|terminal-get|terminal-set|zsh-get|zsh-set|zsh-action|network-info|network-action|power-action|power|distro|store|debloat|audio-cards|audio-set-profile|audio-test|privacy-get|privacy-set|clear-clipboard|clear-recent|hwmon|processes|kill-proc|services|service-action|user-info|backup-settings|list-backups|restore-settings|doctor|config-update> [args...]" >&2
         exit 1
         ;;
 esac
@@ -970,11 +970,209 @@ def cmd_config_update():
     sys.exit(1)
 
 
+ZSH_PREFS_SPEC = {
+    "promptStyle": ("AURORA_ZSH_PROMPT_STYLE", "aurora", {"aurora", "minimal", "starship"}, "str"),
+    "greeting":    ("AURORA_ZSH_GREETING",     "none",   {"none", "fastfetch", "compact"},  "str"),
+    "asyncGit":    ("AURORA_ZSH_ASYNC_GIT",    "1",      {"0", "1"},                        "bool"),
+    "cmdTimer":    ("AURORA_ZSH_CMD_TIMER",    "1",      {"0", "1"},                        "bool"),
+    "rprompt":     ("AURORA_ZSH_RPROMPT",      "1",      {"0", "1"},                        "bool"),
+    "viMode":      ("AURORA_ZSH_VI_MODE",      "0",      {"0", "1"},                        "bool"),
+    "liveTheme":   ("AURORA_ZSH_LIVE_THEME",   "1",      {"0", "1"},                        "bool"),
+    "plugins":     ("AURORA_ZSH_PLUGINS",      "1",      {"0", "1"},                        "bool"),
+}
+
+
+def detect_zsh_distro():
+    os_id = ""
+    os_like = ""
+    if os.path.isfile("/etc/os-release"):
+        with open("/etc/os-release", "r", encoding="utf-8", errors="ignore") as f:
+            txt = f.read()
+        m1 = re.search(r'^ID=["\']?([^"\'\n]+)', txt, re.M)
+        m2 = re.search(r'^ID_LIKE=["\']?([^"\'\n]+)', txt, re.M)
+        if m1:
+            os_id = m1.group(1).lower()
+        if m2:
+            os_like = m2.group(1).lower()
+    if os_id == "cachyos" or (os.path.isfile("/etc/pacman.conf") and "[cachyos]" in open("/etc/pacman.conf", encoding="utf-8", errors="ignore").read()):
+        return "cachyos", "sudo pacman -S zsh starship fzf zoxide eza bat fd ripgrep yazi zsh-autosuggestions zsh-syntax-highlighting"
+    comb = f" {os_id} {os_like} "
+    if "gentoo" in comb or "funtoo" in comb:
+        return "gentoo", "sudo emerge -av app-shells/zsh app-shells/starship app-shells/fzf app-shells/zoxide sys-apps/eza sys-apps/bat sys-apps/fd sys-apps/ripgrep"
+    if "fedora" in comb or "nobara" in comb:
+        return "fedora", "sudo dnf install -y zsh fzf zoxide eza bat fd-find ripgrep zsh-autosuggestions zsh-syntax-highlighting"
+    if "arch" in comb or "endeavouros" in comb or "manjaro" in comb:
+        return "arch", "sudo pacman -S zsh starship fzf zoxide eza bat fd ripgrep yazi zsh-autosuggestions zsh-syntax-highlighting"
+    return "linux", "Install 'zsh' via your distribution package manager, then run 'chsh -s $(which zsh)'"
+
+
+def parse_zsh_prefs():
+    prefs_path = os.path.join(CONFIG_DIR, "zsh", "prefs.zsh")
+    raw_vals = {env: default for _, (env, default, _, _) in ZSH_PREFS_SPEC.items()}
+    if os.path.isfile(prefs_path):
+        with open(prefs_path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                m = re.match(r'^\s*(?:export\s+)?(AURORA_ZSH_[A-Z_]+)=["\']?([^"\'#\n]+)["\']?', line)
+                if m and m.group(1) in raw_vals:
+                    raw_vals[m.group(1)] = m.group(2).strip()
+    out = {}
+    for key, (env, default, allowed, kind) in ZSH_PREFS_SPEC.items():
+        val = raw_vals.get(env, default)
+        if val not in allowed:
+            val = default
+        out[key] = (val == "1") if kind == "bool" else val
+    return out
+
+
+def write_zsh_prefs(updates):
+    prefs_path = os.path.join(CONFIG_DIR, "zsh", "prefs.zsh")
+    lines = [
+        "# Aurora Zsh Preferences (managed by Aurora Settings -> Terminal & Zsh)\n",
+        f'export AURORA_ZSH_PROMPT_STYLE="{updates["promptStyle"]}"\n',
+        f'export AURORA_ZSH_GREETING="{updates["greeting"]}"\n',
+        f'export AURORA_ZSH_ASYNC_GIT={"1" if updates["asyncGit"] else "0"}\n',
+        f'export AURORA_ZSH_CMD_TIMER={"1" if updates["cmdTimer"] else "0"}\n',
+        f'export AURORA_ZSH_RPROMPT={"1" if updates["rprompt"] else "0"}\n',
+        f'export AURORA_ZSH_VI_MODE={"1" if updates["viMode"] else "0"}\n',
+        f'export AURORA_ZSH_LIVE_THEME={"1" if updates["liveTheme"] else "0"}\n',
+        f'export AURORA_ZSH_PLUGINS={"1" if updates["plugins"] else "0"}\n',
+    ]
+    atomic_write(prefs_path, "".join(lines))
+
+
+def detect_zsh_plugins():
+    data_plugins = os.path.join(DATA_DIR, "zsh", "plugins")
+    roots = [data_plugins, "/usr/share/zsh/plugins", "/usr/share/zsh/site-functions", "/usr/share"]
+    def has_plug(names):
+        for n in names:
+            for r in roots:
+                for cand in (
+                    os.path.join(r, n, f"{n}.plugin.zsh"),
+                    os.path.join(r, n, f"{n}.zsh"),
+                ):
+                    if os.path.isfile(cand):
+                        return True
+        return False
+    return {
+        "autosuggestions":    has_plug(["zsh-autosuggestions"]),
+        "syntaxHighlighting": has_plug(["fast-syntax-highlighting", "zsh-syntax-highlighting"]),
+        "historySubstring":   has_plug(["zsh-history-substring-search"]),
+        "fzfTab":             has_plug(["fzf-tab"]),
+    }
+
+
+def detect_zsh_tools():
+    return {
+        "starship":  bool(shutil.which("starship")),
+        "fzf":       bool(shutil.which("fzf")),
+        "zoxide":    bool(shutil.which("zoxide")),
+        "eza":       bool(shutil.which("eza")),
+        "bat":       bool(shutil.which("bat") or shutil.which("batcat")),
+        "fd":        bool(shutil.which("fd") or shutil.which("fdfind")),
+        "rg":        bool(shutil.which("rg")),
+        "yazi":      bool(shutil.which("yazi")),
+        "fastfetch": bool(shutil.which("fastfetch")),
+    }
+
+
+def build_zsh_payload(action_msg="", ok=True):
+    zsh_bin = shutil.which("zsh") or ""
+    pw_shell = ""
+    try:
+        pw_shell = pwd.getpwuid(os.getuid()).pw_shell or ""
+    except Exception:
+        pw_shell = os.environ.get("SHELL", "")
+    distro, hint = detect_zsh_distro()
+    return {
+        "ok": ok,
+        "zshInstalled": bool(zsh_bin),
+        "zshPath": zsh_bin,
+        "configInstalled": os.path.isfile(os.path.join(CONFIG_DIR, "zsh", ".zshrc")),
+        "zshenvLinked": os.path.isfile(os.path.expanduser("~/.zshenv")),
+        "currentShell": pw_shell,
+        "isDefaultShell": os.path.basename(pw_shell) == "zsh",
+        "distroFamily": distro,
+        "installHint": hint,
+        "prefs": parse_zsh_prefs(),
+        "plugins": detect_zsh_plugins(),
+        "tools": detect_zsh_tools(),
+        "actionMsg": action_msg,
+    }
+
+
+def cmd_zsh_get():
+    print(json.dumps(build_zsh_payload()))
+
+
+def cmd_zsh_set():
+    if len(args) < 2:
+        sys.exit("Usage: manage-system.sh zsh-set <key> <val>")
+    key, raw_val = args[0], args[1].strip()
+    if key not in ZSH_PREFS_SPEC:
+        sys.exit(f"Unsupported Zsh pref key: {key}")
+    _, _, allowed, kind = ZSH_PREFS_SPEC[key]
+    cur = parse_zsh_prefs()
+    if kind == "bool":
+        vlow = raw_val.lower()
+        if vlow in ("1", "true", "yes", "on"):
+            cur[key] = True
+        elif vlow in ("0", "false", "no", "off"):
+            cur[key] = False
+        else:
+            sys.exit(f"Invalid boolean for {key}: {raw_val}")
+    else:
+        if raw_val not in allowed:
+            sys.exit(f"Invalid value for {key}: {raw_val}")
+        cur[key] = raw_val
+    write_zsh_prefs(cur)
+    print(json.dumps(build_zsh_payload(action_msg=f"Updated Zsh {key} -> {cur[key]}")))
+
+
+def cmd_zsh_action():
+    act = args[0] if args else ""
+    if act == "install-plugins":
+        if not shutil.which("git"):
+            print(json.dumps(build_zsh_payload(action_msg="git is required to clone Zsh plugins", ok=False)))
+            return
+        pdir = os.path.join(DATA_DIR, "zsh", "plugins")
+        os.makedirs(pdir, exist_ok=True)
+        repos = [
+            ("zsh-autosuggestions", "https://github.com/zsh-users/zsh-autosuggestions.git"),
+            ("fast-syntax-highlighting", "https://github.com/zdharma-continuum/fast-syntax-highlighting.git"),
+            ("zsh-history-substring-search", "https://github.com/zsh-users/zsh-history-substring-search.git"),
+            ("fzf-tab", "https://github.com/Aloxaf/fzf-tab.git"),
+        ]
+        done = 0
+        for name, url in repos:
+            dest = os.path.join(pdir, name)
+            try:
+                if os.path.isdir(os.path.join(dest, ".git")):
+                    r = subprocess.run(["git", "-C", dest, "pull", "--ff-only", "-q"], timeout=25.0, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    r = subprocess.run(["git", "clone", "--depth=1", url, dest, "-q"], timeout=25.0, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if r.returncode == 0:
+                    done += 1
+            except Exception:
+                pass
+        msg = f"Synced {done}/{len(repos)} Zsh plugins into ~/.local/share/zsh/plugins"
+        print(json.dumps(build_zsh_payload(action_msg=msg, ok=(done > 0))))
+    elif act == "reload-theme":
+        apply_sh = os.path.join(QS_DIR, "scripts", "apply-theme.sh")
+        if os.path.isfile(apply_sh):
+            subprocess.run([apply_sh, "--init", "--no-wallpaper"], timeout=10.0, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print(json.dumps(build_zsh_payload(action_msg="Synced live Zsh & Starship theme colors")))
+    else:
+        sys.exit(f"Unsupported zsh-action: {act}")
+
+
 DISPATCH = {
     "gtk-get": cmd_gtk_get,
     "gtk-set": cmd_gtk_set,
     "terminal-get": cmd_terminal_get,
     "terminal-set": cmd_terminal_set,
+    "zsh-get": cmd_zsh_get,
+    "zsh-set": cmd_zsh_set,
+    "zsh-action": cmd_zsh_action,
     "network-info": cmd_network_info,
     "network-action": cmd_network_action,
     "power-action": cmd_power_action,

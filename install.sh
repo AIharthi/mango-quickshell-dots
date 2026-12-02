@@ -25,7 +25,7 @@ SKIP_BUILD=0
 SKIP_FONTS=0
 DRY_RUN=0
 
-DIRS=(mango quickshell matugen foot kitty fastfetch xdg-desktop-portal)
+DIRS=(mango quickshell matugen foot kitty fastfetch xdg-desktop-portal zsh)
 
 usage() {
     cat <<'EOF'
@@ -134,7 +134,8 @@ is_preserved_seed() {
         mango/mode.conf|mango/theme.conf|\
         quickshell/colors.json|quickshell/theme-state.json|quickshell/shell-mode.json|\
         quickshell/mode-prefs.json|quickshell/hidden-apps.json|\
-        foot/colors.ini|foot/foot.ini|kitty/colors.conf|kitty/kitty.conf)
+        foot/colors.ini|foot/foot.ini|kitty/colors.conf|kitty/kitty.conf|\
+        zsh/local.zsh|zsh/prefs.zsh|zsh/theme.zsh)
             return 0
             ;;
         *)
@@ -239,6 +240,8 @@ install_system_deps() {
                 qt6-svg qt6-imageformats qt6-5compat matugen
             )
             run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${arch_pkgs[@]}" || true
+            local arch_zsh_pkgs=(zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship)
+            run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${arch_zsh_pkgs[@]}" || true
             local aur_helper=""
             if command -v paru >/dev/null 2>&1; then
                 aur_helper="paru"
@@ -265,6 +268,8 @@ install_system_deps() {
                 qt6-qtsvg qt6-qtimageformats qt6-qt5compat
             )
             run_cmd "${priv[@]}" "$dnf_bin" install -y "${fed_pkgs[@]}" || true
+            local fed_zsh_pkgs=(zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep)
+            run_cmd "${priv[@]}" "$dnf_bin" install -y "${fed_zsh_pkgs[@]}" || true
             ;;
         gentoo)
             echo "==> Gentoo detected: review README.md for Portage emerge atoms."
@@ -287,7 +292,7 @@ check_dependencies() {
         present_tools+=("python3")
     fi
 
-    for cmd in mango qs matugen wlr-randr grim slurp wl-copy pactl fc-cache; do
+    for cmd in mango qs matugen wlr-randr grim slurp wl-copy pactl fc-cache zsh; do
         if ! command -v "$cmd" >/dev/null 2>&1; then
             missing_optional+=("$cmd")
         else
@@ -402,6 +407,56 @@ atomic_copy_file() {
     return 0
 }
 
+install_zshenv_shim() {
+    local zshenv_path="$HOME/.zshenv"
+    local start_m="# >>> aurora-zsh >>>"
+    local end_m="# <<< aurora-zsh <<<"
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "  [dry-run] ensure $start_m block in $zshenv_path (ZDOTDIR=\${XDG_CONFIG_HOME:-\$HOME/.config}/zsh)"
+        return 0
+    fi
+    if ! command -v python3 >/dev/null 2>&1; then
+        return 0
+    fi
+    python3 - "$zshenv_path" "$start_m" "$end_m" <<'PY'
+import os, re, sys, tempfile
+
+path, start_m, end_m = sys.argv[1:4]
+block = (
+    f"{start_m}\n"
+    'export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"\n'
+    'export ZDOTDIR="${ZDOTDIR:-$XDG_CONFIG_HOME/zsh}"\n'
+    f"{end_m}\n"
+)
+
+raw = ""
+if os.path.isfile(path):
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        raw = f.read()
+
+pattern = re.compile(re.escape(start_m) + r".*?" + re.escape(end_m) + r"\r?\n?", re.S)
+if pattern.search(raw):
+    new_raw = pattern.sub(block, raw, count=1)
+else:
+    sep = "" if (not raw or raw.endswith("\n")) else "\n"
+    new_raw = raw + sep + block
+
+if new_raw != raw:
+    parent = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp_zshenv_", text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(new_raw)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+PY
+    echo "==> Linked ZDOTDIR in $zshenv_path -> $CONFIG_DIR/zsh"
+}
+
 install_configs() {
     echo "==> Installing dotfiles to $CONFIG_DIR (preserving user state & local.conf)"
     run_cmd mkdir -p "$CONFIG_DIR" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots" "$HOME/Videos/Recordings"
@@ -438,6 +493,18 @@ install_configs() {
     if [[ -f "$CONFIG_DIR/mango/local.conf" ]]; then
         echo "==> Preserved per-device overrides: $CONFIG_DIR/mango/local.conf"
     fi
+
+    if [[ -f "$SCRIPT_DIR/config/starship.toml" ]]; then
+        if [[ -e "$CONFIG_DIR/starship.toml" ]]; then
+            echo "  [keep] $CONFIG_DIR/starship.toml"
+        elif [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "  [dry-run] copy starship.toml -> $CONFIG_DIR/starship.toml"
+        else
+            atomic_copy_file "$SCRIPT_DIR/config/starship.toml" "$CONFIG_DIR/starship.toml" || true
+        fi
+    fi
+
+    install_zshenv_shim
 
     local ff_variant="config-arch.jsonc"
     case "$(detect_distro_family)" in

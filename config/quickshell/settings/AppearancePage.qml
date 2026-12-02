@@ -186,8 +186,22 @@ ColumnLayout {
         }
     }
 
+    property string activeTab: "surface"
+
+    SettingsTabBar {
+        tabs: [
+            { id: "surface", label: "Surface & Mode",   icon: "󰏘" },
+            { id: "fonts",   label: "Fonts & Cursor",   icon: "󰛖" },
+            { id: "motion",  label: "Motion & Effects", icon: "󰾅" },
+            { id: "gtk",     label: "GTK & Icons",      icon: "󰀻" }
+        ]
+        currentTab: root.activeTab
+        onTabSelected: tabId => root.activeTab = tabId
+    }
+
     // --- 0. Safe Recovery Row ---
     Rectangle {
+        visible: root.activeTab === "surface"
         Layout.fillWidth: true
         implicitHeight: appResetRow.implicitHeight + 18
         radius: Theme.r(22)
@@ -260,6 +274,7 @@ ColumnLayout {
 
     // --- 1. Shell & MangoWC Visual Mode ---
     Rectangle {
+        visible: root.activeTab === "surface"
         Layout.fillWidth: true
         implicitHeight: modeCol.implicitHeight + 28
         radius: Theme.r(22)
@@ -496,6 +511,7 @@ ColumnLayout {
 
     // --- 1b. M3 Expressive Shapes & Wavy Progress ---
     Rectangle {
+        visible: root.activeTab === "surface"
         Layout.fillWidth: true
         implicitHeight: m3ExpCol.implicitHeight + 28
         radius: Theme.r(22)
@@ -688,6 +704,7 @@ ColumnLayout {
 
     // --- 2. Shell Surface Finish & Transparency ---
     Rectangle {
+        visible: root.activeTab === "surface"
         Layout.fillWidth: true
         implicitHeight: surfCol.implicitHeight + 28
         radius: Theme.r(22)
@@ -1032,6 +1049,7 @@ ColumnLayout {
 
     // --- 3. Typography & System Font ---
     Rectangle {
+        visible: root.activeTab === "fonts"
         id: fontCard
         Layout.fillWidth: true
         implicitHeight: fontCol.implicitHeight + 28
@@ -1340,6 +1358,7 @@ ColumnLayout {
 
     // --- 4. Cursor Theme, Size & Auto-Hide ---
     Rectangle {
+        visible: root.activeTab === "fonts"
         Layout.fillWidth: true
         implicitHeight: curCol.implicitHeight + 28
         radius: Theme.r(22)
@@ -1570,8 +1589,204 @@ ColumnLayout {
         }
     }
 
+    // --- 4. Accessibility & Motion ---
+    Rectangle {
+        visible: root.activeTab === "motion"
+        Layout.fillWidth: true
+        implicitHeight: a11yCol.implicitHeight + 24
+        radius: Theme.r(22)
+        color: Theme.m3SurfaceC
+        border.width: 1
+        border.color: Theme.m3Line
+
+        ColumnLayout {
+            id: a11yCol
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 10
+
+            Text {
+                text: "Accessibility & Motion"
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fs(12)
+                font.weight: Font.DemiBold
+                color: Theme.fgSurface
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "Reduce Motion (Shell + GTK)"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(11)
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        text: "Disables spinning art, equalizer animation, and UI motion across Quickshell & GTK"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                    }
+                }
+
+                ToggleSwitch {
+                    checked: ShellState.reducedMotion
+                    onToggled: ShellState.setPref("reducedMotion", !ShellState.reducedMotion)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "High-Contrast Card & Island Outlines"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(11)
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        text: "Forces crisp high-visibility borders across panels, cards, and GTK a11y schema"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                    }
+                }
+
+                ToggleSwitch {
+                    checked: ShellState.highContrast
+                    onToggled: ShellState.setPref("highContrast", !ShellState.highContrast)
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.outlineVariant
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                opacity: ShellState.reducedMotion ? 0.45 : 1.0
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "UI Animation Speed"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(11)
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        text: "Tunes shell & launcher transition pacing globally"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                    }
+                }
+
+                RowLayout {
+                    spacing: 5
+
+                    Repeater {
+                        model: [
+                            { id: "snappy",   label: "Snappy 0.65×" },
+                            { id: "balanced", label: "Balanced 1.0×" },
+                            { id: "relaxed",  label: "Relaxed 1.35×" }
+                        ]
+
+                        delegate: Rectangle {
+                            id: spdBtn
+                            required property var modelData
+                            readonly property bool sel: ShellState.uiAnimSpeed === spdBtn.modelData.id
+                            implicitHeight: 26
+                            implicitWidth: spdLbl.implicitWidth + 14
+                            radius: Theme.r(spdBtn.sel ? 10 : 13)
+                            scale: spdMouse.pressed ? 0.94 : 1.0
+                            color: spdBtn.sel
+                                ? Theme.primary
+                                : (spdMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
+                            border.width: spdBtn.sel ? Theme.activeControlBorderWidth : 0
+                            border.color: Theme.primary
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                id: spdLbl
+                                anchors.centerIn: parent
+                                text: spdBtn.modelData.label
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                font.weight: spdBtn.sel ? Font.Bold : Font.Medium
+                                color: spdBtn.sel ? Theme.fgPrimary : Theme.fgSurface
+                            }
+
+                            MouseArea {
+                                id: spdMouse
+                                anchors.fill: parent
+                                enabled: !ShellState.reducedMotion
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.setPref("uiAnimSpeed", spdBtn.modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "Keep Launcher & Settings Warm in RAM"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(11)
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        text: "Keeps recently opened Launcher, Hub, and Settings windows warm for instant 0ms reopens (auto-unloads after idle)"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                    }
+                }
+
+                ToggleSwitch {
+                    checked: ShellState.warmPanelCache
+                    onToggled: ShellState.setPref("warmPanelCache", !ShellState.warmPanelCache)
+                }
+            }
+        }
+    }
+
+
     // --- 4. MangoWC Effects & Animations ---
     Rectangle {
+        visible: root.activeTab === "motion"
         Layout.fillWidth: true
         implicitHeight: tuneCol.implicitHeight + 28
         radius: Theme.r(22)
@@ -2091,6 +2306,7 @@ ColumnLayout {
 
     // --- 5. Wallpaper Transitions (awww / swww) ---
     Rectangle {
+        visible: root.activeTab === "motion"
         Layout.fillWidth: true
         implicitHeight: wpCol.implicitHeight + 28
         radius: Theme.r(22)
@@ -2290,6 +2506,7 @@ ColumnLayout {
 
     // --- 6. GTK, Icons & Font Rendering ---
     Rectangle {
+        visible: root.activeTab === "gtk"
         Layout.fillWidth: true
         implicitHeight: gtkCol.implicitHeight + 28
         radius: Theme.r(22)

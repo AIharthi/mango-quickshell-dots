@@ -1625,7 +1625,7 @@ ColumnLayout {
         { id: "split-set",   title: "Configure Split Islands",      sub: "Customize 3 pods, per-pod hubs & geometry", icon: "󰕰", kw: "split islands pods settings hub" },
         { id: "seq-set",     title: "Configure Sequoia Bar",        sub: "Customize macOS menu bar & Control Center", icon: "󰘔", kw: "sequoia menubar settings control center" },
         { id: "files",       title: "Open Dynamic File Manager",    sub: "Launch Rust-backed aurora-fm",        icon: "󰉋", kw: "files manager explorer" },
-        { id: "settings",    title: "Open Aurora Settings",         sub: "22-page configuration studio",       icon: "󰒓", kw: "settings preferences config" },
+        { id: "settings",    title: "Open Aurora Settings",         sub: "Organized M3 configuration studio",  icon: "󰒓", kw: "settings preferences config" },
         { id: "open-showcase", title: "Settings: Dock, Widgets & Audio", sub: "Floating dock, desktop widgets, visualizer & lyrics", icon: "󱂬", kw: "dock widgets visualizer spectrum lyrics showcase" },
         { id: "toggle-dock", title: "Toggle Floating App Dock",     sub: "Show or hide bottom/side floating app dock", icon: "󰕰", kw: "dock app bar autohide intellihide toggle" },
         { id: "toggle-widgets", title: "Toggle Desktop Widgets",    sub: "Show or hide interactive wallpaper widgets", icon: "󱂬", kw: "desktop widgets clock vinyl tasks weather toggle" },

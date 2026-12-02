@@ -435,8 +435,21 @@ ColumnLayout {
         }
     }
 
+    property string activeTab: "presets"
+
+    SettingsTabBar {
+        tabs: [
+            { id: "presets",   label: "Vibes & Presets",      icon: "󰌁" },
+            { id: "wallpaper", label: "Wallpapers & Matugen", icon: "󰸉" },
+            { id: "custom",    label: "Palette & Borders",    icon: "󰏗" }
+        ]
+        currentTab: root.activeTab
+        onTabSelected: tabId => root.activeTab = tabId
+    }
+
     // --- 1. One-Click Aesthetic Vibes ---
     Rectangle {
+        visible: root.activeTab === "presets"
         Layout.fillWidth: true
         implicitHeight: vibeCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -578,6 +591,7 @@ ColumnLayout {
 
     // --- 2. Color Engine & Dark/Light Scheme ---
     Rectangle {
+        visible: root.activeTab === "presets"
         Layout.fillWidth: true
         implicitHeight: engineCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -748,6 +762,7 @@ ColumnLayout {
 
     // --- 3. 16 Curated Theme Presets ---
     Rectangle {
+        visible: root.activeTab === "presets"
         Layout.fillWidth: true
         implicitHeight: presetsCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -883,6 +898,7 @@ ColumnLayout {
 
     // --- 4. Seed Accent Color Generator ---
     Rectangle {
+        visible: root.activeTab === "presets"
         Layout.fillWidth: true
         implicitHeight: seedCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1122,6 +1138,7 @@ ColumnLayout {
 
     // --- 5. Wallpaper Studio & Matugen Tuning ---
     Rectangle {
+        visible: root.activeTab === "wallpaper"
         Layout.fillWidth: true
         implicitHeight: wpStudioCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1724,6 +1741,7 @@ ColumnLayout {
 
     // --- 6. Live Palette Slot Editor & Saved Custom Themes ---
     Rectangle {
+        visible: root.activeTab === "custom"
         Layout.fillWidth: true
         implicitHeight: slotCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -2205,6 +2223,7 @@ ColumnLayout {
 
     // --- 7. MangoWC Window Border, Shadow & Dim Colors ---
     Rectangle {
+        visible: root.activeTab === "custom"
         Layout.fillWidth: true
         implicitHeight: mangoCol.implicitHeight + 24
         radius: Theme.r(22)

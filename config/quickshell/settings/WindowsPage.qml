@@ -254,8 +254,21 @@ ColumnLayout {
         }
     }
 
+    property string activeTab: "layouts"
+
+    SettingsTabBar {
+        tabs: [
+            { id: "layouts", label: "Layouts & Gaps",     icon: "󰖲" },
+            { id: "pip",     label: "Picture-in-Picture", icon: "󰹙" },
+            { id: "rules",   label: "Workspaces & Rules", icon: "󰖯" }
+        ]
+        currentTab: root.activeTab
+        onTabSelected: tabId => root.activeTab = tabId
+    }
+
     // --- 0. Picture-in-Picture (PiP) ---
     Rectangle {
+        visible: root.activeTab === "pip"
         Layout.fillWidth: true
         implicitHeight: pipCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -546,6 +559,7 @@ ColumnLayout {
 
     // --- 1. Focus & Cursor Behavior ---
     Rectangle {
+        visible: root.activeTab === "layouts"
         Layout.fillWidth: true
         implicitHeight: focusCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -622,6 +636,7 @@ ColumnLayout {
 
     // --- 2. Tiling & Layout Defaults ---
     Rectangle {
+        visible: root.activeTab === "layouts"
         Layout.fillWidth: true
         implicitHeight: tileCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -769,6 +784,7 @@ ColumnLayout {
 
     // --- 3. Floating Windows ---
     Rectangle {
+        visible: root.activeTab === "layouts"
         Layout.fillWidth: true
         implicitHeight: fltCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -833,6 +849,7 @@ ColumnLayout {
 
     // --- 4. Extended Layout, Scroller, Overview & Hotarea ---
     Rectangle {
+        visible: root.activeTab === "layouts"
         Layout.fillWidth: true
         implicitHeight: extCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1019,6 +1036,7 @@ ColumnLayout {
 
     // --- 4b. Custom Workspace Names (Tags 1-9) ---
     Rectangle {
+        visible: root.activeTab === "rules"
         Layout.fillWidth: true
         implicitHeight: wsNamesCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1170,6 +1188,7 @@ ColumnLayout {
 
     // --- 5. Per-Tag Default Layouts (Tags 1-9) ---
     Rectangle {
+        visible: root.activeTab === "rules"
         Layout.fillWidth: true
         implicitHeight: tagRuleCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1255,6 +1274,7 @@ ColumnLayout {
 
     // --- 6. Custom Window Rules ---
     Rectangle {
+        visible: root.activeTab === "rules"
         Layout.fillWidth: true
         implicitHeight: winRuleCol.implicitHeight + 24
         radius: Theme.r(22)

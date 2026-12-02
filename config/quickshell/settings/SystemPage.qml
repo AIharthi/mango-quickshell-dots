@@ -532,8 +532,22 @@ ColumnLayout {
         }
     }
 
+    property string activeTab: "power"
+
+    SettingsTabBar {
+        tabs: [
+            { id: "power",    label: "Power & Clock",    icon: "󰂄" },
+            { id: "updates",  label: "Updates & Distro", icon: "󰚰" },
+            { id: "doctor",   label: "Doctor & Backup",  icon: "󰓙" },
+            { id: "hardware", label: "Device & Storage", icon: "󰋊" }
+        ]
+        currentTab: root.activeTab
+        onTabSelected: tabId => root.activeTab = tabId
+    }
+
     // --- 0. Aurora Shell 2.1 · System Health Doctor ---
     Rectangle {
+        visible: root.activeTab === "doctor"
         Layout.fillWidth: true
         implicitHeight: docCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -715,6 +729,7 @@ ColumnLayout {
 
     // --- 0b. Cross-Distro Package & Init Center (Arch / Fedora / Gentoo) ---
     Rectangle {
+        visible: root.activeTab === "updates"
         Layout.fillWidth: true
         implicitHeight: distCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1006,6 +1021,7 @@ ColumnLayout {
 
     // --- 0c. Aurora Config Updater ---
     Rectangle {
+        visible: root.activeTab === "updates"
         Layout.fillWidth: true
         implicitHeight: updCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1377,6 +1393,7 @@ ColumnLayout {
 
     // --- 1. Device & Hardware Summary ---
     Rectangle {
+        visible: root.activeTab === "hardware"
         Layout.fillWidth: true
         implicitHeight: hostCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1549,6 +1566,7 @@ ColumnLayout {
 
     // --- 2. Date & Time Format ---
     Rectangle {
+        visible: root.activeTab === "power"
         Layout.fillWidth: true
         implicitHeight: clockCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1684,6 +1702,7 @@ ColumnLayout {
 
     // --- 3. Disk Storage ---
     Rectangle {
+        visible: root.activeTab === "hardware"
         Layout.fillWidth: true
         implicitHeight: diskCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1826,6 +1845,7 @@ ColumnLayout {
 
     // --- 4. Detected Hardware Capabilities ---
     Rectangle {
+        visible: root.activeTab === "hardware"
         Layout.fillWidth: true
         implicitHeight: capCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -1947,6 +1967,7 @@ ColumnLayout {
 
     // --- 5. Power, Idle Inhibitor & Session ---
     Rectangle {
+        visible: root.activeTab === "power"
         Layout.fillWidth: true
         implicitHeight: pwrCol.implicitHeight + 24
         radius: Theme.r(22)
@@ -2419,6 +2440,7 @@ ColumnLayout {
 
     // --- 6. Per-Device MangoWC Overrides ---
     Rectangle {
+        visible: root.activeTab === "doctor"
         Layout.fillWidth: true
         implicitHeight: 46
         radius: Theme.r(22)
@@ -2576,6 +2598,7 @@ ColumnLayout {
 
     // --- 7. User Account & Settings Backup ---
     Rectangle {
+        visible: root.activeTab === "doctor"
         Layout.fillWidth: true
         implicitHeight: acctCol.implicitHeight + 24
         radius: Theme.r(22)
