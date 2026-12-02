@@ -417,8 +417,8 @@ ColumnLayout {
                         spacing: 5
 
                         Rectangle {
-                            width: 7
-                            height: 7
+                            implicitWidth: 7
+                            implicitHeight: 7
                             radius: 3.5
                             color: (root.ethStatus && root.ethStatus.carrier) ? Theme.success : Theme.m3InkDim
                         }
@@ -690,8 +690,8 @@ ColumnLayout {
                                     spacing: 6
 
                                     Rectangle {
-                                        width: 7
-                                        height: 7
+                                        implicitWidth: 7
+                                        implicitHeight: 7
                                         radius: 3.5
                                         color: ethOutChip.modelData.carrier
                                             ? (ethOutChip.picked ? Theme.m3OnPrimary : Theme.success)
@@ -865,8 +865,8 @@ ColumnLayout {
                                 spacing: 6
 
                                 Rectangle {
-                                    width: 7
-                                    height: 7
+                                    implicitWidth: 7
+                                    implicitHeight: 7
                                     radius: 3.5
                                     color: cliEthChip.modelData.carrier
                                         ? (cliEthChip.picked ? Theme.m3OnPrimary : Theme.success)

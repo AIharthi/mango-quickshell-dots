@@ -130,9 +130,12 @@ Rectangle {
                     implicitHeight: 98
                     radius: Theme.r(metricMouse.pressed ? 14 : 20)
                     color: metricMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                    border.width: 1
+                    border.color: metricTile.modelData.hot ? Theme.withAlpha(Theme.m3Error, 0.55) : (metricMouse.containsMouse ? Theme.withAlpha(Theme.m3Primary, 0.42) : Theme.m3Line)
                     scale: metricMouse.pressed ? 0.96 : 1.0
 
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
                     Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
@@ -171,6 +174,7 @@ Rectangle {
                                 font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                                 color: metricTile.modelData.hot ? Theme.m3OnErrorContainer : Theme.m3OnPrimaryContainer
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 

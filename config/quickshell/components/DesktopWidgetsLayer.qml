@@ -77,7 +77,7 @@ PanelWindow {
         Region { item: telemetryFrame.shown ? telemetryFrame : emptyMask }
         Region { item: weatherFrame.shown ? weatherFrame : emptyMask }
         Region { item: tasksFrame.shown ? tasksFrame : emptyMask }
-        Region { item: editBanner.visible ? editBanner : emptyMask }
+        Region { item: editBanner.bannerShown ? editBanner : emptyMask }
     }
 
     SystemClock {
@@ -150,7 +150,9 @@ PanelWindow {
             }
         }
 
-        visible: frame.shown
+        opacity: frame.shown ? 1.0 : 0.0
+        visible: opacity > 0.01
+        scale: frame.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
         x: frame._dragging ? frame._dragX : frame.resolvedX
         y: frame._dragging ? frame._dragY : frame.resolvedY
         radius: frame.framed ? Theme.r(26) : Theme.r(18)
@@ -164,6 +166,11 @@ PanelWindow {
         border.width: frame.showEditChrome ? 1.5 : (frame.framed ? Theme.islandBorderWidth : 0)
         border.color: frame.showEditChrome ? Theme.m3Primary : Theme.islandBorder
         clip: true
+
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
         HoverHandler { id: frameHover }
 
@@ -278,9 +285,12 @@ PanelWindow {
                 implicitWidth: 22
                 implicitHeight: 22
                 radius: Theme.r(11)
+                scale: hideWgMouse.pressed ? 0.88 : 1.0
                 color: hideWgMouse.containsMouse ? Theme.m3ErrorContainer : Theme.withAlpha(Theme.m3SurfaceHighest, 0.90)
                 border.width: 1
                 border.color: Theme.m3Line
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -288,6 +298,7 @@ PanelWindow {
                     font.family: Theme.iconFont
                     font.pixelSize: 11
                     color: hideWgMouse.containsMouse ? Theme.m3Error : Theme.m3InkDim
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 }
 
                 MouseArea {
@@ -468,6 +479,34 @@ PanelWindow {
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
             }
         }
+
+        // Crisp 2px seconds progress hairline on framed clock styles
+        Rectangle {
+            visible: ShellState.widgetClockStyle !== "minimal" && ShellState.clockShowSeconds
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            anchors.bottomMargin: 6
+            height: 2
+            radius: 1
+            color: Theme.m3Track
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                radius: 1
+                width: Math.max(2, Math.round(parent.width * ((wClock.date.getSeconds() + 1) / 60.0)))
+                color: Theme.m3Primary
+
+                Behavior on width {
+                    enabled: !Theme.reducedMotion
+                    NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                }
+            }
+        }
     }
 
     // ==================== 2. SPINNING VINYL NOW-PLAYING WIDGET ====================
@@ -577,6 +616,66 @@ PanelWindow {
                         border.color: Theme.m3Outline
                     }
                 }
+
+                // Pivoting turntable tonearm (tracks playing state)
+                Item {
+                    id: vinylTonearm
+                    x: 90
+                    y: 6
+                    width: 16
+                    height: 70
+                    z: 5
+
+                    transform: Rotation {
+                        origin.x: 8
+                        origin.y: 7
+                        angle: mediaFrame.isPlaying ? 18 : -6
+
+                        Behavior on angle {
+                            enabled: !Theme.reducedMotion
+                            NumberAnimation { duration: 420; easing.type: Theme.m3Springy }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 7
+                        width: 2.5
+                        height: 48
+                        radius: 1.25
+                        color: Theme.m3Outline
+                    }
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 52
+                        width: 6
+                        height: 10
+                        radius: 2
+                        rotation: 16
+                        color: mediaFrame.isPlaying ? Theme.m3Primary : Theme.m3Ink
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    }
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 0
+                        width: 14
+                        height: 14
+                        radius: 7
+                        color: Theme.m3SurfaceHighest
+                        border.width: 1.5
+                        border.color: Theme.m3Outline
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 4
+                            height: 4
+                            radius: 2
+                            color: Theme.m3Primary
+                        }
+                    }
+                }
             }
 
             // Track info, lyrics, spectrum & transport controls
@@ -604,7 +703,10 @@ PanelWindow {
                         implicitHeight: 18
                         implicitWidth: wgBadgeTxt.implicitWidth + 10
                         radius: Theme.r(9)
-                        color: Theme.m3PrimaryContainer
+                        color: wgBadgeMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+                        scale: wgBadgeMouse.pressed ? 0.92 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: wgBadgeTxt
@@ -613,11 +715,13 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(8)
                             font.weight: Font.Bold
-                            color: Theme.m3OnPrimaryContainer
+                            color: wgBadgeMouse.containsMouse ? Theme.m3Ink : Theme.m3OnPrimaryContainer
                         }
 
                         MouseArea {
+                            id: wgBadgeMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: ShellState.cycleMprisPlayer()
                         }
@@ -668,26 +772,37 @@ PanelWindow {
                     Item { Layout.fillWidth: true }
 
                     Rectangle {
-                        implicitWidth: 28; implicitHeight: 28; radius: Theme.r(14)
+                        implicitWidth: 28; implicitHeight: 28; radius: Theme.r(wgPrevMouse.pressed ? 9 : 14)
                         color: wgPrevMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                        scale: wgPrevMouse.pressed ? 0.90 : 1.0
                         opacity: (MediaAudioState.hasPlayer && mediaFrame.player.canGoPrevious) ? 1.0 : 0.42
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰒮"; font.family: Theme.iconFont; font.pixelSize: 13; color: Theme.m3Ink }
                         MouseArea { id: wgPrevMouse; anchors.fill: parent; hoverEnabled: true; enabled: MediaAudioState.hasPlayer && mediaFrame.player.canGoPrevious; cursorShape: Qt.PointingHandCursor; onClicked: mediaFrame.player.previous() }
                     }
 
                     Rectangle {
-                        implicitWidth: 42; implicitHeight: 28; radius: Theme.r(mediaFrame.isPlaying ? 10 : 14)
-                        color: Theme.m3Primary
+                        implicitWidth: 42; implicitHeight: 28; radius: Theme.r(wgPlayMouse.pressed ? 9 : (mediaFrame.isPlaying ? 10 : 14))
+                        color: wgPlayMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
+                        scale: wgPlayMouse.pressed ? 0.92 : 1.0
                         opacity: (MediaAudioState.hasPlayer && mediaFrame.player.canTogglePlaying) ? 1.0 : 0.45
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 180; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: mediaFrame.isPlaying ? "󰏤" : "󰐊"; font.family: Theme.iconFont; font.pixelSize: 15; color: Theme.m3OnPrimary }
                         MouseArea { id: wgPlayMouse; anchors.fill: parent; hoverEnabled: true; enabled: MediaAudioState.hasPlayer && mediaFrame.player.canTogglePlaying; cursorShape: Qt.PointingHandCursor; onClicked: mediaFrame.player.togglePlaying() }
                     }
 
                     Rectangle {
-                        implicitWidth: 28; implicitHeight: 28; radius: Theme.r(14)
+                        implicitWidth: 28; implicitHeight: 28; radius: Theme.r(wgNextMouse.pressed ? 9 : 14)
                         color: wgNextMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                        scale: wgNextMouse.pressed ? 0.90 : 1.0
                         opacity: (MediaAudioState.hasPlayer && mediaFrame.player.canGoNext) ? 1.0 : 0.42
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰒭"; font.family: Theme.iconFont; font.pixelSize: 13; color: Theme.m3Ink }
                         MouseArea { id: wgNextMouse; anchors.fill: parent; hoverEnabled: true; enabled: MediaAudioState.hasPlayer && mediaFrame.player.canGoNext; cursorShape: Qt.PointingHandCursor; onClicked: mediaFrame.player.next() }
                     }
@@ -733,6 +848,9 @@ PanelWindow {
                     implicitWidth: monLinkTxt.implicitWidth + 12
                     radius: Theme.r(10)
                     color: monLinkMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    scale: monLinkMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: monLinkTxt
@@ -772,7 +890,7 @@ PanelWindow {
                             anchors.fill: parent
                             value: Math.max(0.0, Math.min(1.0, SystemTelemetry.cpuPercent / 100.0))
                             moving: telemetryFrame.shown
-                            color: Theme.m3Primary
+                            color: SystemTelemetry.cpuPercent > 85 ? Theme.m3Error : Theme.m3Primary
                             track: Theme.m3Track
                             thick: 3.5
                         }
@@ -783,7 +901,8 @@ PanelWindow {
                             font.family: Theme.monoFont
                             font.pixelSize: 12
                             font.weight: Font.Bold
-                            color: Theme.m3Ink
+                            color: SystemTelemetry.cpuPercent > 85 ? Theme.m3Error : Theme.m3Ink
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                         }
                     }
 
@@ -811,7 +930,7 @@ PanelWindow {
                             anchors.fill: parent
                             value: Math.max(0.0, Math.min(1.0, SystemTelemetry.memPercent / 100.0))
                             moving: telemetryFrame.shown
-                            color: Theme.secondary
+                            color: SystemTelemetry.memPercent > 85 ? Theme.warning : Theme.secondary
                             track: Theme.m3Track
                             thick: 3.5
                         }
@@ -822,7 +941,8 @@ PanelWindow {
                             font.family: Theme.monoFont
                             font.pixelSize: 12
                             font.weight: Font.Bold
-                            color: Theme.m3Ink
+                            color: SystemTelemetry.memPercent > 85 ? Theme.warning : Theme.m3Ink
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                         }
                     }
 
@@ -858,8 +978,9 @@ PanelWindow {
                             width: parent.width
                             height: Math.max(2, Math.round((Number(histCol.modelData) / 100.0) * 20))
                             radius: 1.5
-                            color: Theme.m3Primary
+                            color: Number(histCol.modelData) > 85 ? Theme.m3Error : Theme.m3Primary
                             opacity: 0.35 + (Number(histCol.modelData) / 100.0) * 0.65
+                            Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                         }
                     }
                 }
@@ -954,6 +1075,9 @@ PanelWindow {
                     implicitWidth: enWxTxt.implicitWidth + 20
                     radius: Theme.r(13)
                     color: enWxMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
+                    scale: enWxMouse.pressed ? 0.94 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: enWxTxt
@@ -1035,13 +1159,29 @@ PanelWindow {
                         implicitHeight: 26
                         radius: Theme.r(13)
                         color: wxRefMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                        scale: wxRefMouse.pressed ? 0.90 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
+                            id: wxRefIcon
                             anchors.centerIn: parent
                             text: ShellState.weatherLoading ? "󰑓" : "󰑐"
                             font.family: Theme.iconFont
                             font.pixelSize: 13
                             color: Theme.m3Primary
+
+                            RotationAnimator on rotation {
+                                from: 0
+                                to: 360
+                                duration: 1000
+                                loops: Animation.Infinite
+                                running: ShellState.weatherLoading && weatherFrame.shown && !Theme.reducedMotion
+                                onRunningChanged: {
+                                    if (!running)
+                                        wxRefIcon.rotation = 0;
+                                }
+                            }
                         }
 
                         MouseArea {
@@ -1150,6 +1290,9 @@ PanelWindow {
                     implicitWidth: pruneTxt.implicitWidth + 10
                     radius: Theme.r(9)
                     color: pruneMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    scale: pruneMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: pruneTxt
@@ -1174,6 +1317,9 @@ PanelWindow {
                     implicitWidth: hubOpenTxt.implicitWidth + 10
                     radius: Theme.r(9)
                     color: hubOpenMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    scale: hubOpenMouse.pressed ? 0.92 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: hubOpenTxt
@@ -1209,6 +1355,9 @@ PanelWindow {
                     height: 28
                     radius: Theme.r(9)
                     color: wTaskMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                    scale: wTaskMouse.pressed ? 0.98 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -1239,6 +1388,9 @@ PanelWindow {
                             implicitHeight: 20
                             radius: Theme.r(6)
                             color: wTaskDelMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                            scale: wTaskDelMouse.pressed ? 0.88 : 1.0
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1332,10 +1484,12 @@ PanelWindow {
     // --- Floating Edit Bar while dragging or hovering unlocked widgets ---
     Rectangle {
         id: editBanner
+        readonly property bool bannerShown: ShellState.desktopWidgetsEnabled && !ShellState.widgetsLocked && (root.activeDragCount > 0 || root.unlockedHoverCount > 0)
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottomMargin: ShellState.dockEnabled ? 86 : 20
-        visible: ShellState.desktopWidgetsEnabled && !ShellState.widgetsLocked && (root.activeDragCount > 0 || root.unlockedHoverCount > 0)
+        opacity: editBanner.bannerShown ? 1.0 : 0.0
+        visible: opacity > 0.01
         implicitWidth: editRow.implicitWidth + 22
         implicitHeight: 36
         radius: Theme.r(18)
@@ -1343,6 +1497,12 @@ PanelWindow {
         border.width: 1
         border.color: Theme.m3Primary
         z: 50
+
+        transform: Translate {
+            y: (editBanner.bannerShown || Theme.reducedMotion) ? 0 : 12
+            Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        }
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
         RowLayout {
             id: editRow
@@ -1362,6 +1522,9 @@ PanelWindow {
                 implicitWidth: rstLayTxt.implicitWidth + 14
                 radius: Theme.r(12)
                 color: rstLayMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                scale: rstLayMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: rstLayTxt
@@ -1386,6 +1549,9 @@ PanelWindow {
                 implicitWidth: lockLayTxt.implicitWidth + 14
                 radius: Theme.r(12)
                 color: lockLayMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
+                scale: lockLayMouse.pressed ? 0.92 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Text {
                     id: lockLayTxt

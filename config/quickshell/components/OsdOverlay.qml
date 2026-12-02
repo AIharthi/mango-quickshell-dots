@@ -21,6 +21,7 @@ Item {
     property bool osdSupported: true
     property string osdTextValue: ""
     property bool osdShowBar: true
+    readonly property bool isOverAmp: (root.osdType === "volume" || root.osdType === "mute") && !root.osdMuted && root.osdValue > 1.0
 
     // Notification State
     property var currentNotif: null
@@ -304,9 +305,13 @@ Item {
             M3Blob {
                 anchors.fill: parent
                 kind: ShellState.m3Shape
-                color: (root.osdType !== "brightness" && root.osdType !== "kb" && root.osdType.indexOf("media-") !== 0 && root.osdMuted)
-                    ? Theme.m3ErrorContainer
-                    : Theme.m3PrimaryContainer
+                color: {
+                    if (root.osdType !== "brightness" && root.osdType !== "kb" && root.osdType.indexOf("media-") !== 0 && root.osdMuted)
+                        return Theme.m3ErrorContainer;
+                    if (root.isOverAmp)
+                        return Theme.withAlpha(Theme.warning, 0.24);
+                    return Theme.m3PrimaryContainer;
+                }
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
             }
 
@@ -314,9 +319,14 @@ Item {
                 anchors.centerIn: parent
                 font.family: Theme.iconFont
                 font.pixelSize: Theme.fs(16)
-                color: (root.osdType !== "brightness" && root.osdType !== "kb" && root.osdType.indexOf("media-") !== 0 && root.osdMuted)
-                    ? Theme.m3OnErrorContainer
-                    : Theme.m3OnPrimaryContainer
+                color: {
+                    if (root.osdType !== "brightness" && root.osdType !== "kb" && root.osdType.indexOf("media-") !== 0 && root.osdMuted)
+                        return Theme.m3OnErrorContainer;
+                    if (root.isOverAmp)
+                        return Theme.warning;
+                    return Theme.m3OnPrimaryContainer;
+                }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 text: {
                     if (root.osdType === "brightness")
                         return "󰃠";
@@ -382,9 +392,14 @@ Item {
                     font.family: (root.osdType === "kb" || root.osdType.indexOf("media-") === 0) ? Theme.fontFamily : Theme.monoFont
                     font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
-                    color: (root.osdType !== "brightness" && root.osdType !== "kb" && root.osdType.indexOf("media-") !== 0 && root.osdMuted)
-                        ? Theme.m3Error
-                        : Theme.m3Primary
+                    color: {
+                        if (root.osdType !== "brightness" && root.osdType !== "kb" && root.osdType.indexOf("media-") !== 0 && root.osdMuted)
+                            return Theme.m3Error;
+                        if (root.isOverAmp)
+                            return Theme.warning;
+                        return Theme.m3Primary;
+                    }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 }
             }
 
@@ -395,7 +410,9 @@ Item {
                 value: Math.max(0.0, Math.min(1.0, root.osdValue))
                 moving: root.osdWaveActive
                 handle: false
-                color: (root.osdType !== "brightness" && root.osdMuted) ? Theme.m3Error : Theme.m3Primary
+                color: (root.osdType !== "brightness" && root.osdMuted)
+                    ? Theme.m3Error
+                    : (root.isOverAmp ? Theme.warning : Theme.m3Primary)
                 track: Theme.m3Track
             }
         }
@@ -449,6 +466,8 @@ Item {
                 anchors.fill: parent
                 radius: Theme.r(14)
                 color: Theme.m3SurfaceC
+                border.width: 1
+                border.color: Theme.m3Line
 
                 Image {
                     id: notifImg
@@ -516,7 +535,7 @@ Item {
                     implicitWidth: 22
                     implicitHeight: 22
                     radius: Theme.r(closeMouse.pressed ? 7 : 11)
-                    color: closeMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC
+                    color: closeMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceC
                     scale: closeMouse.pressed ? 0.90 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -527,7 +546,8 @@ Item {
                         text: "󰅖"
                         font.family: Theme.iconFont
                         font.pixelSize: 10
-                        color: Theme.m3InkDim
+                        color: closeMouse.containsMouse ? Theme.m3Error : Theme.m3InkDim
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     }
 
                     MouseArea {

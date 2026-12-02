@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Widgets
 import ".."
 import "../m3"
 
@@ -118,6 +117,16 @@ Item {
         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
         Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
+        Rectangle {
+            anchors.fill: parent
+            radius: leftPod.radius
+            visible: Theme.showGlassSheen
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.24) }
+                GradientStop { position: 0.50; color: "transparent" }
+            }
+        }
+
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -147,6 +156,7 @@ Item {
                 scale: spMenuMouse.pressed ? 0.92 : 1.0
 
                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Theme.m3Springy } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100 } }
 
                 Text {
@@ -279,6 +289,16 @@ Item {
         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
         Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: centerPod.radius
+            visible: Theme.showGlassSheen
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.24) }
+                GradientStop { position: 0.50; color: "transparent" }
+            }
+        }
 
         MouseArea {
             id: centerMouse
@@ -569,6 +589,16 @@ Item {
         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
         Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
+        Rectangle {
+            anchors.fill: parent
+            radius: rightPod.radius
+            visible: Theme.showGlassSheen
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.24) }
+                GradientStop { position: 0.50; color: "transparent" }
+            }
+        }
+
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -631,14 +661,16 @@ Item {
                         text: MangoState.volMuted ? "󰝟" : (MangoState.volPercent <= 50 ? "󰖀" : "󰕾")
                         font.family: Theme.iconFont
                         font.pixelSize: Theme.fs(11)
-                        color: MangoState.volMuted ? Theme.m3InkDim : Theme.m3Primary
+                        color: MangoState.volMuted ? Theme.m3InkDim : (MangoState.volPercent > 100 ? Theme.warning : Theme.m3Primary)
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     }
                     Text {
                         text: MangoState.volMuted ? "Mute" : (MangoState.volPercent + "%")
                         font.family: Theme.monoFont
                         font.pixelSize: Theme.fs(10)
                         font.weight: Font.DemiBold
-                        color: MangoState.volMuted ? Theme.m3InkDim : Theme.m3Ink
+                        color: MangoState.volMuted ? Theme.m3InkDim : (MangoState.volPercent > 100 ? Theme.warning : Theme.m3Ink)
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     }
                 }
 

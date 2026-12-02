@@ -4,7 +4,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Widgets
 import Quickshell.Services.Pam
 import Quickshell.Services.Mpris
 import ".."
@@ -1236,8 +1235,8 @@ Item {
 
                         Item {
                             Layout.alignment: Qt.AlignHCenter
-                            width: Math.round(108 * lockSurf.uiScale)
-                            height: width
+                            implicitWidth: Math.round(108 * lockSurf.uiScale)
+                            implicitHeight: implicitWidth
 
                             M3Blob {
                                 anchors.fill: parent
@@ -1711,8 +1710,8 @@ Item {
                         }
 
                         Rectangle {
-                            width: 34
-                            height: 34
+                            implicitWidth: 34
+                            implicitHeight: 34
                             radius: Theme.r(17)
                             color: eyeMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
                             scale: eyeMouse.pressed ? 0.90 : 1.0
@@ -1741,8 +1740,8 @@ Item {
                         }
 
                         Rectangle {
-                            width: 38
-                            height: 38
+                            implicitWidth: 38
+                            implicitHeight: 38
                             radius: Theme.r(submitMouse.pressed ? 12 : 19)
                             color: submitMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
                             scale: submitMouse.pressed ? 0.92 : 1.0

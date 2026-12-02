@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Widgets
 import ".."
 import "../m3"
 
@@ -108,6 +107,31 @@ Item {
             z: 5
         }
 
+        // Aurora mode-specific top glass sheen & neon accent hairline
+        Rectangle {
+            anchors.fill: parent
+            radius: barSurface.radius
+            visible: Theme.showGlassSheen
+            z: 0
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.24) }
+                GradientStop { position: 0.55; color: "transparent" }
+            }
+        }
+
+        Rectangle {
+            visible: Theme.showNeonAccentBar
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 1
+            width: Math.max(48, Math.round(barSurface.width * 0.16))
+            height: 2
+            radius: 1
+            color: Theme.m3Primary
+            opacity: 0.85
+            z: 6
+        }
+
         // Left: Menu Icon + Bold Active App + Workspaces + Layout
         RowLayout {
             id: leftCluster
@@ -152,6 +176,7 @@ Item {
             }
 
             Text {
+                id: seqAppTxt
                 Layout.alignment: Qt.AlignVCenter
                 Layout.maximumWidth: 150
                 visible: ShellState.sequoiaShowAppTitle
@@ -161,9 +186,27 @@ Item {
                 font.pixelSize: Theme.fs(11)
                 font.weight: Font.Bold
                 color: Theme.fgSurface
+
+                NumberAnimation {
+                    id: seqAppFade
+                    target: seqAppTxt
+                    property: "opacity"
+                    from: 0.55
+                    to: 1.0
+                    duration: Theme.animFast
+                    easing.type: Easing.OutCubic
+                }
+
+                onTextChanged: {
+                    if (!Theme.reducedMotion && root.visible)
+                        seqAppFade.restart();
+                    else
+                        opacity = 1.0;
+                }
             }
 
             Text {
+                id: seqWinTxt
                 Layout.alignment: Qt.AlignVCenter
                 Layout.maximumWidth: 165
                 visible: ShellState.sequoiaShowAppTitle
@@ -175,6 +218,23 @@ Item {
                 font.pixelSize: Theme.fs(10)
                 font.weight: Font.Medium
                 color: Theme.fgSurfaceVariant
+
+                NumberAnimation {
+                    id: seqWinFade
+                    target: seqWinTxt
+                    property: "opacity"
+                    from: 0.55
+                    to: 1.0
+                    duration: Theme.animFast
+                    easing.type: Easing.OutCubic
+                }
+
+                onTextChanged: {
+                    if (!Theme.reducedMotion && root.visible)
+                        seqWinFade.restart();
+                    else
+                        opacity = 1.0;
+                }
             }
 
             Rectangle {
@@ -239,10 +299,13 @@ Item {
             width: Math.min(availWidth, centerMediaRow.implicitWidth + 14)
             radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
             color: centerMediaMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+            border.width: 1
+            border.color: root.isPlaying ? Theme.withAlpha(Theme.m3Primary, 0.30) : Theme.m3Line
             scale: centerMediaMouse.pressed ? 0.97 : 1.0
 
             Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic } }
             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
             Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
@@ -572,14 +635,16 @@ Item {
                         text: MangoState.volMuted ? "󰝟" : (MangoState.volPercent <= 50 ? "󰖀" : "󰕾")
                         font.family: Theme.iconFont
                         font.pixelSize: Theme.fs(12)
-                        color: MangoState.volMuted ? Theme.m3InkDim : Theme.m3Primary
+                        color: MangoState.volMuted ? Theme.m3InkDim : (MangoState.volPercent > 100 ? Theme.warning : Theme.m3Primary)
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     }
                     Text {
                         text: MangoState.volMuted ? "Mute" : (MangoState.volPercent + "%")
                         font.family: Theme.monoFont
                         font.pixelSize: Theme.fs(10)
                         font.weight: Font.DemiBold
-                        color: MangoState.volMuted ? Theme.m3InkDim : Theme.m3Ink
+                        color: MangoState.volMuted ? Theme.m3InkDim : (MangoState.volPercent > 100 ? Theme.warning : Theme.m3Ink)
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     }
                 }
 
@@ -780,11 +845,23 @@ Item {
                     }
 
                     Rectangle {
+                        id: seqUnreadDot
                         visible: ShellState.unreadCount > 0
                         implicitWidth: 6
                         implicitHeight: 6
                         radius: 3
                         color: Theme.m3Primary
+
+                        SequentialAnimation on opacity {
+                            running: ShellState.unreadCount > 0 && root.visible && !Theme.reducedMotion
+                            loops: Animation.Infinite
+                            onRunningChanged: {
+                                if (!running)
+                                    seqUnreadDot.opacity = 1.0;
+                            }
+                            NumberAnimation { to: 0.45; duration: 950; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 950; easing.type: Easing.InOutSine }
+                        }
                     }
                 }
 

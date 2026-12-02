@@ -311,6 +311,30 @@ PanelWindow {
 
         MouseArea { anchors.fill: parent }
 
+        Rectangle {
+            anchors.fill: parent
+            radius: controlsCard.radius
+            visible: Theme.showGlassSheen
+            z: 0
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.22) }
+                GradientStop { position: 0.45; color: "transparent" }
+            }
+        }
+
+        Rectangle {
+            visible: Theme.showNeonAccentBar
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: 2
+            width: Math.max(48, Math.round(controlsCard.width * 0.42))
+            height: 2
+            radius: 1
+            color: Theme.m3Primary
+            opacity: 0.82
+            z: 5
+        }
+
         ColumnLayout {
             id: controlsCol
             anchors.top: parent.top
@@ -361,8 +385,11 @@ PanelWindow {
                             color: segBtn.selected
                                 ? Theme.m3Primary
                                 : (segMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
+                            border.width: 1
+                            border.color: segBtn.selected ? Theme.m3Primary : Theme.m3Line
 
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
                             Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
@@ -374,6 +401,7 @@ PanelWindow {
                                 font.pixelSize: Theme.fs(10)
                                 font.weight: Font.Medium
                                 color: segBtn.selected ? Theme.m3OnPrimary : Theme.m3Ink
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                             }
 
                             MouseArea {
@@ -832,6 +860,30 @@ PanelWindow {
 
         MouseArea { anchors.fill: parent }
 
+        Rectangle {
+            anchors.fill: parent
+            radius: notifsCard.radius
+            visible: Theme.showGlassSheen
+            z: 0
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.22) }
+                GradientStop { position: 0.45; color: "transparent" }
+            }
+        }
+
+        Rectangle {
+            visible: Theme.showNeonAccentBar
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: 2
+            width: Math.max(48, Math.round(notifsCard.width * 0.42))
+            height: 2
+            radius: 1
+            color: Theme.m3Primary
+            opacity: 0.82
+            z: 5
+        }
+
         Loader {
             anchors.fill: parent
             anchors.margins: 14
@@ -872,6 +924,30 @@ PanelWindow {
         Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: launcherCard.cardShown ? Theme.animNormal : Theme.animFast; easing.type: launcherCard.cardShown ? Theme.m3Springy : Easing.InCubic } }
 
         MouseArea { anchors.fill: parent }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: launcherCard.radius
+            visible: Theme.showGlassSheen
+            z: 0
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.22) }
+                GradientStop { position: 0.45; color: "transparent" }
+            }
+        }
+
+        Rectangle {
+            visible: Theme.showNeonAccentBar
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: 2
+            width: Math.max(48, Math.round(launcherCard.width * 0.42))
+            height: 2
+            radius: 1
+            color: Theme.m3Primary
+            opacity: 0.82
+            z: 5
+        }
 
         Loader {
             anchors.fill: parent
@@ -953,6 +1029,30 @@ PanelWindow {
             }
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.shown ? Easing.OutCubic : Easing.InCubic } }
             Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: toastContainer.toastShown ? Theme.animNormal : Theme.animFast; easing.type: toastContainer.toastShown ? Theme.m3Springy : Easing.InCubic } }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: toastRect.radius
+                visible: Theme.showGlassSheen
+                z: 0
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.22) }
+                    GradientStop { position: 0.45; color: "transparent" }
+                }
+            }
+
+            Rectangle {
+                visible: Theme.showNeonAccentBar
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.topMargin: 2
+                width: Math.max(40, Math.round(toastRect.width * 0.40))
+                height: 2
+                radius: 1
+                color: (root.panelMode === "notification" && osdOverlay.isUrgent) ? Theme.m3Error : Theme.m3Primary
+                opacity: 0.85
+                z: 5
+            }
 
             OsdOverlay {
                 id: osdOverlay

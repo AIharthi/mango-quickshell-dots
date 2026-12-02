@@ -216,80 +216,92 @@ ColumnLayout {
                 }
             }
 
-            GridLayout {
+            Item {
                 Layout.fillWidth: true
-                columns: 7
-                rowSpacing: 2
-                columnSpacing: 0
-                transform: Translate { x: ov.calSlideX }
+                implicitHeight: ovCalGrid.implicitHeight
+                clip: true
 
-                Repeater {
-                    model: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
-                    delegate: Text {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: modelData
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fs(10)
-                        font.weight: Font.Bold
-                        color: Theme.m3InkDim
+                Item {
+                    width: parent.width
+                    implicitHeight: ovCalGrid.implicitHeight
+                    transform: Translate { x: ov.calSlideX }
+
+                    GridLayout {
+                        id: ovCalGrid
+                        width: parent.width
+                        columns: 7
+                        rowSpacing: 2
+                        columnSpacing: 0
+
+                    Repeater {
+                        model: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+                        delegate: Text {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: modelData
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(10)
+                            font.weight: Font.Bold
+                            color: Theme.m3InkDim
+                        }
+                    }
+
+                    Repeater {
+                        model: (new Date(ov.viewYear, ov.viewMonth, 1).getDay() + 6) % 7
+                            + new Date(ov.viewYear, ov.viewMonth + 1, 0).getDate()
+
+                        delegate: Item {
+                            id: ovDay
+                            required property int index
+                            readonly property int leadCount: (new Date(ov.viewYear, ov.viewMonth, 1).getDay() + 6) % 7
+                            readonly property int dayNum: index - leadCount + 1
+                            readonly property bool isToday: dayNum > 0
+                                && ov.viewYear === ovClock.date.getFullYear()
+                                && ov.viewMonth === ovClock.date.getMonth()
+                                && dayNum === ovClock.date.getDate()
+
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+
+                            M3Blob {
+                                visible: ovDay.isToday
+                                anchors.centerIn: parent
+                                width: 28
+                                height: 28
+                                kind: ShellState.m3Shape
+                                color: Theme.m3Primary
+                            }
+
+                            Rectangle {
+                                visible: !ovDay.isToday && ovDay.dayNum > 0
+                                anchors.centerIn: parent
+                                width: 26
+                                height: 26
+                                radius: Theme.r(13)
+                                color: ovDayHover.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                visible: ovDay.dayNum > 0
+                                text: String(ovDay.dayNum)
+                                font.family: Theme.monoFont
+                                font.pixelSize: Theme.fs(11)
+                                font.weight: ovDay.isToday ? Font.Bold : Font.Normal
+                                color: ovDay.isToday ? Theme.m3OnPrimary : Theme.m3Ink
+                            }
+
+                            MouseArea {
+                                id: ovDayHover
+                                anchors.fill: parent
+                                enabled: ovDay.dayNum > 0
+                                hoverEnabled: true
+                            }
+                        }
                     }
                 }
-
-                Repeater {
-                    model: (new Date(ov.viewYear, ov.viewMonth, 1).getDay() + 6) % 7
-                        + new Date(ov.viewYear, ov.viewMonth + 1, 0).getDate()
-
-                    delegate: Item {
-                        id: ovDay
-                        required property int index
-                        readonly property int leadCount: (new Date(ov.viewYear, ov.viewMonth, 1).getDay() + 6) % 7
-                        readonly property int dayNum: index - leadCount + 1
-                        readonly property bool isToday: dayNum > 0
-                            && ov.viewYear === ovClock.date.getFullYear()
-                            && ov.viewMonth === ovClock.date.getMonth()
-                            && dayNum === ovClock.date.getDate()
-
-                        Layout.fillWidth: true
-                        implicitHeight: 30
-
-                        M3Blob {
-                            visible: ovDay.isToday
-                            anchors.centerIn: parent
-                            width: 28
-                            height: 28
-                            kind: ShellState.m3Shape
-                            color: Theme.m3Primary
-                        }
-
-                        Rectangle {
-                            visible: !ovDay.isToday && ovDay.dayNum > 0
-                            anchors.centerIn: parent
-                            width: 26
-                            height: 26
-                            radius: Theme.r(13)
-                            color: ovDayHover.containsMouse ? Theme.m3SurfaceHigh : "transparent"
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            visible: ovDay.dayNum > 0
-                            text: String(ovDay.dayNum)
-                            font.family: Theme.monoFont
-                            font.pixelSize: Theme.fs(11)
-                            font.weight: ovDay.isToday ? Font.Bold : Font.Normal
-                            color: ovDay.isToday ? Theme.m3OnPrimary : Theme.m3Ink
-                        }
-
-                        MouseArea {
-                            id: ovDayHover
-                            anchors.fill: parent
-                            enabled: ovDay.dayNum > 0
-                            hoverEnabled: true
-                        }
-                    }
                 }
             }
         }

@@ -47,7 +47,7 @@ Rectangle {
     Row {
         id: btnRow
         anchors.centerIn: parent
-        spacing: compact ? 5 : 7
+        spacing: b.compact ? 5 : 7
 
         Text {
             visible: b.icon.length > 0

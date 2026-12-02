@@ -142,6 +142,7 @@ Rectangle {
 
         // List Header Row (clickable sort columns when in list mode & not trash)
         RowLayout {
+            id: listHeaderRow
             Layout.fillWidth: true
             Layout.leftMargin: 4
             Layout.rightMargin: 4
@@ -161,7 +162,7 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    text: (root.isSearchView ? "Name (Path)" : "Name") + (ShellState.fmSortBy === "name" ? parent.parent.sortArrow : "")
+                    text: (root.isSearchView ? "Name (Path)" : "Name") + (ShellState.fmSortBy === "name" ? listHeaderRow.sortArrow : "")
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(10)
                     font.weight: Font.Bold
@@ -199,7 +200,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Size" + (ShellState.fmSortBy === "size" ? parent.parent.sortArrow : "")
+                    text: "Size" + (ShellState.fmSortBy === "size" ? listHeaderRow.sortArrow : "")
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(10)
                     font.weight: Font.Bold
@@ -226,7 +227,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Modified" + (ShellState.fmSortBy === "mtime" ? parent.parent.sortArrow : "")
+                    text: "Modified" + (ShellState.fmSortBy === "mtime" ? listHeaderRow.sortArrow : "")
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fs(10)
                     font.weight: Font.Bold

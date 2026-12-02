@@ -33,6 +33,11 @@ PanelWindow {
     property var dockItems: []
     property int hoveredIndex: -1
     property string hoveredTooltip: ""
+    property real hoveredAnchorAxis: 0
+    onHoveredTooltipChanged: {
+        if (root.hoveredTooltip.length > 0)
+            tooltipPill.displayTooltip = root.hoveredTooltip;
+    }
     property bool _pointerInDock: false
     property bool _pointerInEdge: false
     property bool _hoverRevealed: false
@@ -503,8 +508,11 @@ PanelWindow {
     // --- Tooltip Pill above / beside hovered icon ---
     Rectangle {
         id: tooltipPill
-        visible: root.dockVisible && !root.contextMenuOpen && root.hoveredIndex >= 0 && root.hoveredTooltip.length > 0
-        opacity: visible ? 1.0 : 0.0
+        property string displayTooltip: ""
+        readonly property bool shown: root.dockVisible && !root.contextMenuOpen && root.hoveredIndex >= 0 && root.hoveredTooltip.length > 0
+        opacity: tooltipPill.shown ? 1.0 : 0.0
+        visible: opacity > 0.01
+        scale: tooltipPill.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.90)
         radius: Theme.r(10)
         color: Theme.m3PanelBg
         border.width: Theme.islandBorderWidth
@@ -518,20 +526,25 @@ PanelWindow {
                 return dockCapsule.x + dockCapsule.width + 12;
             if (root.pos === "right")
                 return dockCapsule.x - width - 12;
-            return Math.max(12, Math.min(parent.width - width - 12, dockCapsule.x + (dockCapsule.width - width) * 0.5));
+            const anchorX = root.hoveredAnchorAxis > 0 ? root.hoveredAnchorAxis : (dockCapsule.x + dockCapsule.width * 0.5);
+            return Math.max(12, Math.min(root.width - width - 12, Math.round(anchorX - width * 0.5)));
         }
         y: {
             if (!root.isVertical)
                 return Math.max(8, dockCapsule.y - height - 10);
-            return Math.max(12, Math.min(parent.height - height - 12, dockCapsule.y + (dockCapsule.height - height) * 0.5));
+            const anchorY = root.hoveredAnchorAxis > 0 ? root.hoveredAnchorAxis : (dockCapsule.y + dockCapsule.height * 0.5);
+            return Math.max(12, Math.min(root.height - height - 12, Math.round(anchorY - height * 0.5)));
         }
 
+        Behavior on x { enabled: !Theme.reducedMotion && tooltipPill.opacity > 0.05; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: !Theme.reducedMotion && tooltipPill.opacity > 0.05; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 120; easing.type: Theme.m3Springy } }
         Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100 } }
 
         Text {
             id: ttTxt
             anchors.centerIn: parent
-            text: root.hoveredTooltip
+            text: tooltipPill.displayTooltip
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fs(11)
             font.weight: Font.DemiBold
@@ -678,10 +691,12 @@ PanelWindow {
                         }
 
                         Rectangle {
+                            id: tileBox
                             anchors.centerIn: parent
                             width: root.iconSize
                             height: root.iconSize
                             radius: Theme.r(Math.round(root.iconSize * 0.28))
+                            scale: slotMouse.pressed ? 0.92 : 1.0
                             color: {
                                 if (slotMouse.pressed)
                                     return Theme.m3PrimaryContainer;
@@ -695,6 +710,18 @@ PanelWindow {
                             border.color: slotItem.hasFocus ? Theme.m3Primary : Theme.m3Line
 
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 120 } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: tileBox.radius
+                                visible: Theme.showGlassSheen || slotItem.hasFocus || slotMouse.containsMouse
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.26) }
+                                    GradientStop { position: 0.50; color: "transparent" }
+                                }
+                            }
 
                             IconImage {
                                 anchors.centerIn: parent
@@ -751,6 +778,8 @@ PanelWindow {
 
                         onEntered: {
                             root.hoveredIndex = slotItem.index;
+                            const pt = slotItem.mapToItem(root.contentItem, slotItem.width * 0.5, slotItem.height * 0.5);
+                            root.hoveredAnchorAxis = root.isVertical ? pt.y : pt.x;
                             const wc = slotItem.winCount;
                             root.hoveredTooltip = wc > 1
                                 ? (slotItem.modelData.label + " (" + wc + ")")
@@ -783,14 +812,22 @@ PanelWindow {
     // --- Anchored Context Popover (Right-click on any dock icon) ---
     Rectangle {
         id: contextPopover
-        visible: root.contextMenuOpen && root.contextItem !== null
+        readonly property bool popShown: root.contextMenuOpen && root.contextItem !== null
+        opacity: contextPopover.popShown ? 1.0 : 0.0
+        visible: opacity > 0.01
+        scale: contextPopover.popShown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
+        transformOrigin: root.pos === "left" ? Item.Left : (root.pos === "right" ? Item.Right : Item.Bottom)
         width: 248
         height: Math.min(root.maxPopoverCross - 24, ctxCol.implicitHeight + 20)
         radius: Theme.r(18)
         color: Theme.m3PanelBg
         border.width: 1
         border.color: Theme.islandBorder
+        clip: true
         z: 20
+
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: contextPopover.popShown ? Theme.animNormal : Theme.animFast; easing.type: contextPopover.popShown ? Theme.m3Springy : Easing.InCubic } }
 
         x: {
             if (root.pos === "left")
@@ -803,6 +840,17 @@ PanelWindow {
             if (!root.isVertical)
                 return Math.max(8, dockCapsule.y - height - 12);
             return Math.max(12, Math.min(parent.height - height - 12, root.contextAnchorAxis - height * 0.5));
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: contextPopover.radius
+            visible: Theme.showGlassSheen
+            z: 0
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.22) }
+                GradientStop { position: 0.45; color: "transparent" }
+            }
         }
 
         ColumnLayout {
@@ -857,6 +905,9 @@ PanelWindow {
                     implicitHeight: 28
                     radius: Theme.r(10)
                     color: ctxWinMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
+                    scale: ctxWinMouse.pressed ? 0.97 : 1.0
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -929,6 +980,9 @@ PanelWindow {
                 implicitHeight: 28
                 radius: Theme.r(10)
                 color: newWinMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: newWinMouse.pressed ? 0.97 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -959,6 +1013,9 @@ PanelWindow {
                 implicitHeight: 28
                 radius: Theme.r(10)
                 color: pinMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: pinMouse.pressed ? 0.97 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
                 readonly property bool isPinnedNow: root.contextItem ? ShellState.isDockPinned(root.contextItem.key) : false
 
                 RowLayout {
@@ -990,6 +1047,9 @@ PanelWindow {
                 implicitHeight: 28
                 radius: Theme.r(10)
                 color: closeAllMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                scale: closeAllMouse.pressed ? 0.97 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1020,6 +1080,9 @@ PanelWindow {
                 implicitHeight: 28
                 radius: Theme.r(10)
                 color: dockSetMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                scale: dockSetMouse.pressed ? 0.97 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent

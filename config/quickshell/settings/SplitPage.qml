@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import ".."
 
 ColumnLayout {
@@ -124,6 +123,7 @@ ColumnLayout {
 
             // Live Mini 3-Pod Preview Strip
             Rectangle {
+                id: splitPreviewBox
                 Layout.fillWidth: true
                 implicitHeight: 46
                 radius: Theme.r(12)
@@ -143,7 +143,7 @@ ColumnLayout {
                         anchors.verticalCenter: parent.verticalCenter
                         height: 28
                         width: prevL.implicitWidth + 16
-                        radius: parent.parent.prevRad
+                        radius: splitPreviewBox.prevRad
                         color: ShellState.splitBarTranslucent ? Theme.cardBg : Theme.surfaceContainerHigh
                         border.width: 1; border.color: Theme.cardBorder
 
@@ -162,7 +162,7 @@ ColumnLayout {
                         anchors.centerIn: parent
                         height: 28
                         width: prevC.implicitWidth + 18
-                        radius: parent.parent.prevRad
+                        radius: splitPreviewBox.prevRad
                         color: ShellState.splitBarTranslucent ? Theme.cardBg : Theme.surfaceContainerHigh
                         border.width: 1; border.color: Theme.withAlpha(Theme.primary, 0.4)
 
@@ -181,7 +181,7 @@ ColumnLayout {
                         anchors.verticalCenter: parent.verticalCenter
                         height: 28
                         width: prevR.implicitWidth + 16
-                        radius: parent.parent.prevRad
+                        radius: splitPreviewBox.prevRad
                         color: ShellState.splitBarTranslucent ? Theme.cardBg : Theme.surfaceContainerHigh
                         border.width: 1; border.color: Theme.cardBorder
 

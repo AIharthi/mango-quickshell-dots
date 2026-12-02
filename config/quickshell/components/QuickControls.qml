@@ -404,7 +404,9 @@ Rectangle {
                 Layout.preferredWidth: root.compactLayout ? 92 : 104
                 implicitHeight: root.compactLayout ? 38 : 46
                 radius: Theme.r(micArea.pressed ? Math.round(implicitHeight * 0.34) : Math.round(implicitHeight / 2))
-                color: root.micMuted ? Theme.m3SurfaceHigh : Theme.m3SecondaryContainer
+                color: root.micMuted
+                    ? (micArea.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                    : (micArea.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SecondaryContainer)
                 border.width: 1
                 border.color: Theme.m3Line
                 scale: micArea.pressed ? 0.95 : 1.0
@@ -461,8 +463,10 @@ Rectangle {
             radius: Theme.r(18)
             color: Theme.m3SurfaceHigh
             border.width: 1
-            border.color: Theme.m3Line
+            border.color: root.mixerOpen ? Theme.withAlpha(Theme.m3Primary, 0.45) : Theme.m3Line
             clip: true
+
+            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
             Behavior on Layout.preferredHeight {
                 enabled: !Theme.reducedMotion

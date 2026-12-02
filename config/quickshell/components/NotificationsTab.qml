@@ -427,83 +427,95 @@ RowLayout {
                     }
                 }
 
-                GridLayout {
+                Item {
                     Layout.fillWidth: true
-                    columns: 7
-                    rowSpacing: 2
-                    columnSpacing: 2
-                    transform: Translate { x: root.calSlideX }
+                    implicitHeight: notifCalGrid.implicitHeight
+                    clip: true
 
-                    Repeater {
-                        model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-                        delegate: Text {
-                            required property string modelData
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: modelData
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fs(9)
-                            font.weight: Font.Bold
-                            color: Theme.m3InkDim
+                    Item {
+                        width: parent.width
+                        implicitHeight: notifCalGrid.implicitHeight
+                        transform: Translate { x: root.calSlideX }
+
+                        GridLayout {
+                            id: notifCalGrid
+                            width: parent.width
+                            columns: 7
+                            rowSpacing: 2
+                            columnSpacing: 2
+
+                        Repeater {
+                            model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+                            delegate: Text {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: modelData
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(9)
+                                font.weight: Font.Bold
+                                color: Theme.m3InkDim
+                            }
                         }
-                    }
 
-                    Repeater {
-                        model: root.calendarCells
-                        delegate: Item {
-                            id: dayCell
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: 23
+                        Repeater {
+                            model: root.calendarCells
+                            delegate: Item {
+                                id: dayCell
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 23
 
-                            M3Blob {
-                                visible: dayCell.modelData.isToday
-                                anchors.centerIn: parent
-                                width: 23
-                                height: 23
-                                kind: ShellState.m3Shape
-                                color: Theme.m3Primary
-                            }
-
-                            Rectangle {
-                                visible: !dayCell.modelData.isToday
-                                anchors.centerIn: parent
-                                width: 22
-                                height: 22
-                                radius: 11
-                                color: (dayHover.containsMouse && dayCell.modelData.inMonth) ? Theme.m3SurfaceHigh : "transparent"
-                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                            }
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: dayCell.modelData.day
-                                font.family: Theme.monoFont
-                                font.pixelSize: Theme.fs(10)
-                                font.weight: dayCell.modelData.isToday ? Font.Bold : Font.Medium
-                                color: {
-                                    if (dayCell.modelData.isToday)
-                                        return Theme.m3OnPrimary;
-                                    return dayCell.modelData.inMonth
-                                        ? Theme.m3Ink
-                                        : Theme.withAlpha(Theme.m3InkDim, 0.50);
+                                M3Blob {
+                                    visible: dayCell.modelData.isToday
+                                    anchors.centerIn: parent
+                                    width: 23
+                                    height: 23
+                                    kind: ShellState.m3Shape
+                                    color: Theme.m3Primary
                                 }
-                            }
 
-                            MouseArea {
-                                id: dayHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: dayCell.modelData.inMonth ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: {
-                                    if (dayCell.modelData.inMonth && dayCell.modelData.isoDate.length > 0) {
-                                        root.copyTextToClipboard(dayCell.modelData.isoDate);
-                                        root.calCopiedToast = "Copied " + dayCell.modelData.isoDate;
-                                        calCopiedTimer.restart();
+                                Rectangle {
+                                    visible: !dayCell.modelData.isToday
+                                    anchors.centerIn: parent
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: (dayHover.containsMouse && dayCell.modelData.inMonth) ? Theme.m3SurfaceHigh : "transparent"
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: dayCell.modelData.day
+                                    font.family: Theme.monoFont
+                                    font.pixelSize: Theme.fs(10)
+                                    font.weight: dayCell.modelData.isToday ? Font.Bold : Font.Medium
+                                    color: {
+                                        if (dayCell.modelData.isToday)
+                                            return Theme.m3OnPrimary;
+                                        return dayCell.modelData.inMonth
+                                            ? Theme.m3Ink
+                                            : Theme.withAlpha(Theme.m3InkDim, 0.50);
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: dayHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: dayCell.modelData.inMonth ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: {
+                                        if (dayCell.modelData.inMonth && dayCell.modelData.isoDate.length > 0) {
+                                            root.copyTextToClipboard(dayCell.modelData.isoDate);
+                                            root.calCopiedToast = "Copied " + dayCell.modelData.isoDate;
+                                            calCopiedTimer.restart();
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

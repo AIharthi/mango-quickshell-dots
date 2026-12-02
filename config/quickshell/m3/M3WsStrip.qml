@@ -70,7 +70,8 @@ Item {
             delegate: Item {
                 id: cell
                 required property var modelData
-                readonly property int wid: Number(cell.modelData.index || (index + 1))
+                required property int index
+                readonly property int wid: Number(cell.modelData.index || (cell.index + 1))
                 readonly property bool isActive: !!cell.modelData.is_active
                 readonly property bool isUrgent: !!cell.modelData.is_urgent
                 readonly property bool isOccupied: Number(cell.modelData.client_count || 0) > 0
@@ -118,6 +119,10 @@ Item {
                     Behavior on color {
                         enabled: !Theme.reducedMotion
                         ColorAnimation { duration: Theme.animNormal }
+                    }
+                    Behavior on opacity {
+                        enabled: !Theme.reducedMotion
+                        NumberAnimation { duration: Theme.animFast }
                     }
                     Behavior on scale {
                         enabled: !Theme.reducedMotion

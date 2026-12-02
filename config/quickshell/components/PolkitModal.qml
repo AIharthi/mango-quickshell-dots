@@ -116,11 +116,16 @@ Item {
 
             // Authentication Card
             Rectangle {
+                id: polkitCard
+                readonly property bool _animating: !Theme.reducedMotion && ((opacity > 0.01 && opacity < 0.999) || Math.abs(scale - 1.0) > 0.001)
+                layer.enabled: polkitCard._animating
+                layer.smooth: true
                 anchors.centerIn: parent
                 width: Math.min(460, Math.max(320, polkitWin.width - 48))
                 implicitHeight: cardCol.implicitHeight + 44
                 radius: Theme.r(30)
                 color: Theme.m3PanelBg
+                clip: true
                 border.width: 1
                 border.color: (agent.flow && agent.flow.supplementaryIsError) ? Theme.m3Error : Theme.m3Line
                 opacity: polkitWin.shown ? 1.0 : 0.0
@@ -129,6 +134,30 @@ Item {
                 Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
                 Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: polkitCard.radius
+                    visible: Theme.showGlassSheen
+                    z: 0
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.22) }
+                        GradientStop { position: 0.45; color: "transparent" }
+                    }
+                }
+
+                Rectangle {
+                    visible: Theme.showNeonAccentBar
+                    anchors.top: parent.top
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.topMargin: 2
+                    width: Math.max(48, Math.round(polkitCard.width * 0.36))
+                    height: 2
+                    radius: 1
+                    color: (agent.flow && agent.flow.supplementaryIsError) ? Theme.m3Error : Theme.m3Primary
+                    opacity: 0.85
+                    z: 5
+                }
 
                 ColumnLayout {
                     id: cardCol
@@ -145,9 +174,22 @@ Item {
                             implicitHeight: 46
 
                             M3Blob {
+                                id: polkitBadgeBlob
                                 anchors.fill: parent
                                 kind: ShellState.m3Shape
                                 color: Theme.m3PrimaryContainer
+
+                                RotationAnimator on rotation {
+                                    from: 0
+                                    to: 360
+                                    duration: 1800
+                                    loops: Animation.Infinite
+                                    running: polkitWin.submitting && !Theme.reducedMotion
+                                    onRunningChanged: {
+                                        if (!running)
+                                            polkitBadgeBlob.rotation = 0;
+                                    }
+                                }
                             }
 
                             Text {
@@ -252,6 +294,7 @@ Item {
                                 font.family: Theme.iconFont
                                 font.pixelSize: Theme.fs(15)
                                 color: pwdInput.activeFocus ? Theme.m3Primary : Theme.m3InkDim
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                             }
 
                             Item {
@@ -305,6 +348,7 @@ Item {
                                     font.family: Theme.iconFont
                                     font.pixelSize: Theme.fs(14)
                                     color: polkitWin.revealPwd ? Theme.m3Primary : Theme.m3InkDim
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                                 }
 
                                 MouseArea {

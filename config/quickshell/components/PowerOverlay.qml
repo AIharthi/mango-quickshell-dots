@@ -11,6 +11,7 @@ PanelWindow {
 
     property bool isOpen: false
     property bool _entered: false
+    property bool _closing: false
     readonly property bool shown: root.isOpen && root._entered
     property int selectedIndex: 0
     property string confirmId: ""
@@ -20,7 +21,7 @@ PanelWindow {
     signal closeRequested()
     signal lockRequested()
 
-    visible: root.isOpen
+    visible: root.isOpen || root._closing
     color: "transparent"
 
     anchors {
@@ -44,19 +45,47 @@ PanelWindow {
     ]
 
     Component.onCompleted: Qt.callLater(() => {
-        root._entered = true;
         if (root.isOpen) {
+            root._entered = true;
             uptimeProc.running = true;
             powerScope.forceActiveFocus();
         }
     })
 
     onIsOpenChanged: {
-        if (isOpen) {
+        if (root.isOpen) {
+            hideWinTimer.stop();
+            root._closing = false;
             root.confirmId = "";
             root.selectedIndex = 0;
             uptimeProc.running = true;
             focusTimer.restart();
+            if (Theme.reducedMotion)
+                root._entered = true;
+            else if (!root._entered)
+                Qt.callLater(() => { if (root.isOpen) root._entered = true; });
+        } else {
+            focusTimer.stop();
+            confirmResetTimer.stop();
+            if (!Theme.reducedMotion) {
+                root._closing = true;
+                hideWinTimer.restart();
+            } else {
+                root._closing = false;
+                root._entered = false;
+            }
+        }
+    }
+
+    Timer {
+        id: hideWinTimer
+        interval: Theme.reducedMotion ? 10 : 190
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen) {
+                root._closing = false;
+                root._entered = false;
+            }
         }
     }
 
@@ -250,6 +279,7 @@ PanelWindow {
                 implicitWidth: 40
                 implicitHeight: 40
                 radius: Theme.r(14)
+                scale: actMouse.pressed ? 0.92 : ((actCard.isSel || actMouse.containsMouse) ? 1.07 : 1.0)
                 color: {
                     if (actCard.isPending)
                         return Theme.withAlpha(Theme.m3OnError, 0.18);
@@ -261,6 +291,10 @@ PanelWindow {
                 Behavior on color {
                     enabled: !Theme.reducedMotion
                     ColorAnimation { duration: 140 }
+                }
+                Behavior on scale {
+                    enabled: !Theme.reducedMotion
+                    NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy }
                 }
 
                 Text {
@@ -362,6 +396,10 @@ PanelWindow {
 
         // Centered M3 Power Dialog
         Rectangle {
+            id: pwrDialog
+            readonly property bool _animating: !Theme.reducedMotion && ((opacity > 0.01 && opacity < 0.999) || Math.abs(scale - 1.0) > 0.001)
+            layer.enabled: pwrDialog._animating
+            layer.smooth: true
             anchors.centerIn: parent
             width: Math.min(680, Math.max(400, root.width - 64))
             implicitHeight: pwrCol.implicitHeight + 44
@@ -389,6 +427,30 @@ PanelWindow {
 
             MouseArea {
                 anchors.fill: parent
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: pwrDialog.radius
+                visible: Theme.showGlassSheen
+                z: 0
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.22) }
+                    GradientStop { position: 0.45; color: "transparent" }
+                }
+            }
+
+            Rectangle {
+                visible: Theme.showNeonAccentBar
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.topMargin: 2
+                width: Math.max(48, Math.round(pwrDialog.width * 0.36))
+                height: 2
+                radius: 1
+                color: Theme.m3Primary
+                opacity: 0.85
+                z: 5
             }
 
             ColumnLayout {
@@ -436,10 +498,15 @@ PanelWindow {
                     Rectangle {
                         implicitWidth: 28
                         implicitHeight: 28
-                        radius: Theme.r(14)
+                        radius: Theme.r(clsMouse.pressed ? 9 : 14)
                         color: clsMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.22) : Theme.cardBg
                         border.width: Theme.subBorderWidth
                         border.color: Theme.cardBorder
+                        scale: clsMouse.pressed ? 0.90 : 1.0
+
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -447,6 +514,7 @@ PanelWindow {
                             font.family: Theme.iconFont
                             font.pixelSize: Theme.fs(13)
                             color: clsMouse.containsMouse ? Theme.error : Theme.fgSurfaceVariant
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                         }
 
                         MouseArea {
