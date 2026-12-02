@@ -788,6 +788,116 @@ ColumnLayout {
                     onToggled: ShellState.setPref("highContrast", !ShellState.highContrast)
                 }
             }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.outlineVariant
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                opacity: ShellState.reducedMotion ? 0.45 : 1.0
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "UI Animation Speed"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(11)
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        text: "Tunes shell & launcher transition pacing globally"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                    }
+                }
+
+                RowLayout {
+                    spacing: 5
+
+                    Repeater {
+                        model: [
+                            { id: "snappy",   label: "Snappy 0.65×" },
+                            { id: "balanced", label: "Balanced 1.0×" },
+                            { id: "relaxed",  label: "Relaxed 1.35×" }
+                        ]
+
+                        delegate: Rectangle {
+                            id: spdBtn
+                            required property var modelData
+                            readonly property bool sel: ShellState.uiAnimSpeed === spdBtn.modelData.id
+                            implicitHeight: 26
+                            implicitWidth: spdLbl.implicitWidth + 14
+                            radius: Theme.r(spdBtn.sel ? 10 : 13)
+                            scale: spdMouse.pressed ? 0.94 : 1.0
+                            color: spdBtn.sel
+                                ? Theme.primary
+                                : (spdMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
+                            border.width: spdBtn.sel ? Theme.activeControlBorderWidth : 0
+                            border.color: Theme.primary
+
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                id: spdLbl
+                                anchors.centerIn: parent
+                                text: spdBtn.modelData.label
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                font.weight: spdBtn.sel ? Font.Bold : Font.Medium
+                                color: spdBtn.sel ? Theme.fgPrimary : Theme.fgSurface
+                            }
+
+                            MouseArea {
+                                id: spdMouse
+                                anchors.fill: parent
+                                enabled: !ShellState.reducedMotion
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.setPref("uiAnimSpeed", spdBtn.modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "Keep Launcher & Settings Warm in RAM"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(11)
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        text: "Keeps recently opened Launcher, Hub, and Settings windows warm for instant 0ms reopens (auto-unloads after idle)"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                    }
+                }
+
+                ToggleSwitch {
+                    checked: ShellState.warmPanelCache
+                    onToggled: ShellState.setPref("warmPanelCache", !ShellState.warmPanelCache)
+                }
+            }
         }
     }
 

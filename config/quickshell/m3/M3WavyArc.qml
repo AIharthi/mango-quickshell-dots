@@ -28,10 +28,14 @@ Item {
     Timer {
         interval: 50
         repeat: true
-        running: wa.visible && wa.moving && wa.wavy && !Theme.reducedMotion
+        running: wa.visible && wa.opacity > 0.01 && wa.moving && wa.wavy && !Theme.reducedMotion
         onTriggered: wa.phase = (Date.now() % 2200) / 2200 * Math.PI * 2
     }
 
+    onVisibleChanged: {
+        if (visible)
+            cv.requestPaint();
+    }
     onPhaseChanged: cv.requestPaint()
     onAnimatedValueChanged: cv.requestPaint()
     onThickChanged: cv.requestPaint()
@@ -47,7 +51,7 @@ Item {
         renderStrategy: Canvas.Cooperative
 
         onPaint: {
-            if (width <= 4 || height <= 4)
+            if (!wa.visible || width <= 4 || height <= 4)
                 return;
             const c = getContext("2d");
             c.reset();

@@ -276,25 +276,7 @@ PanelWindow {
     }
 
     function resolveClientIcon(appId: string): string {
-        const clean = String(appId || "").trim();
-        if (clean.length === 0)
-            return "";
-        const low = clean.replace(/\.desktop$/i, "").toLowerCase();
-        const apps = DesktopEntries.applications.values;
-        if (apps) {
-            for (let i = 0; i < apps.length; i++) {
-                const a = apps[i];
-                const aid = String(a.id || "").replace(/\.desktop$/i, "").toLowerCase();
-                const wm = String(a.startupClass || "").toLowerCase();
-                const nm = String(a.name || "").toLowerCase();
-                if (aid === low || wm === low || nm === low) {
-                    const resolved = Quickshell.iconPath(a.icon, true);
-                    if (resolved.length > 0)
-                        return resolved;
-                }
-            }
-        }
-        return Quickshell.iconPath(clean, true);
+        return LauncherIndex.resolveClientIcon(appId);
     }
 
     function wsLabel(tagNum: int): string {
@@ -472,6 +454,9 @@ PanelWindow {
     // Main Modal
     Rectangle {
         id: dialog
+        readonly property bool _animating: !Theme.reducedMotion && ((opacity > 0.01 && opacity < 0.999) || Math.abs(scale - 1.0) > 0.001)
+        layer.enabled: dialog._animating
+        layer.smooth: true
         anchors.centerIn: parent
         width: Math.min(760, Math.max(420, root.width - 64))
         height: Math.min(640, Math.max(330, 310 + (root.sessions.length > 0 ? 36 : 0) + (root.saveSessionOpen ? 42 : 0) + Math.max(1, root.filteredClients.length) * 62))
@@ -1212,6 +1197,7 @@ PanelWindow {
                                         id: appIc
                                         anchors.fill: parent
                                         asynchronous: true
+                                        sourceSize: Qt.size(34, 34)
                                         readonly property string resolvedIcon: root.resolveClientIcon(winRow.appId)
                                         source: resolvedIcon
                                         visible: resolvedIcon.length > 0 && status === Image.Ready

@@ -25,6 +25,7 @@ RowLayout {
     property string notifFilter: "all"               // "all" | "urgent"
     property int expandedNotifUid: -1
     property bool notesCopied: false
+    property bool notesChecklistMode: false
     property string calCopiedToast: ""
     property bool pomoSettingsOpen: false
     property bool weatherForecastOpen: false
@@ -210,6 +211,86 @@ RowLayout {
             if (!scratchInput.activeFocus && scratchInput.text !== ShellState.scratchpadText)
                 scratchInput.text = ShellState.scratchpadText;
         }
+    }
+
+    readonly property bool _anyNoteOrSearchFocus: scratchInput.activeFocus || notifSearchInput.activeFocus || newTaskInput.activeFocus
+    on_AnyNoteOrSearchFocusChanged: root.inputFocusChanged(root._anyNoteOrSearchFocus)
+
+    readonly property var scratchTasks: {
+        const raw = String(ShellState.scratchpadText || "");
+        if (raw.length === 0)
+            return [];
+        const lines = raw.split("\n");
+        const tasks = [];
+        for (let i = 0; i < lines.length; i++) {
+            const m = /^\s*-\s*\[([ xX])\]\s*(.*)$/.exec(lines[i]);
+            if (m) {
+                tasks.push({
+                    lineIdx: i,
+                    done: m[1].toLowerCase() === "x",
+                    text: m[2]
+                });
+            }
+        }
+        return tasks;
+    }
+
+    readonly property int scratchDoneCount: {
+        let c = 0;
+        const list = root.scratchTasks || [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].done)
+                c++;
+        }
+        return c;
+    }
+
+    function toggleChecklistMode(): void {
+        if (!root.notesChecklistMode && scratchInput.text !== ShellState.scratchpadText) {
+            scratchSaveTimer.stop();
+            root.scratchSaving = false;
+            ShellState.setPref("scratchpadText", scratchInput.text);
+        }
+        root.notesChecklistMode = !root.notesChecklistMode;
+    }
+
+    function toggleScratchTask(lineIdx: int): void {
+        const lines = String(ShellState.scratchpadText || "").split("\n");
+        if (lineIdx < 0 || lineIdx >= lines.length)
+            return;
+        const m = /^(\s*-\s*\[)([ xX])(\]\s*.*)$/.exec(lines[lineIdx]);
+        if (!m)
+            return;
+        const nextMark = m[2].toLowerCase() === "x" ? " " : "x";
+        lines[lineIdx] = m[1] + nextMark + m[3];
+        ShellState.setPref("scratchpadText", lines.join("\n"));
+    }
+
+    function addScratchTask(label: string): void {
+        const clean = String(label || "").trim();
+        if (clean.length === 0)
+            return;
+        const cur = String(ShellState.scratchpadText || "");
+        const sep = (cur.length > 0 && !cur.endsWith("\n")) ? "\n" : "";
+        ShellState.setPref("scratchpadText", cur + sep + "- [ ] " + clean);
+    }
+
+    function deleteScratchTask(lineIdx: int): void {
+        const lines = String(ShellState.scratchpadText || "").split("\n");
+        if (lineIdx < 0 || lineIdx >= lines.length)
+            return;
+        lines.splice(lineIdx, 1);
+        ShellState.setPref("scratchpadText", lines.join("\n"));
+    }
+
+    function clearDoneScratchTasks(): void {
+        const lines = String(ShellState.scratchpadText || "").split("\n");
+        const kept = [];
+        for (let i = 0; i < lines.length; i++) {
+            if (!/^\s*-\s*\[[xX]\]\s*/.test(lines[i]))
+                kept.push(lines[i]);
+        }
+        ShellState.setPref("scratchpadText", kept.join("\n"));
     }
 
     Timer {
@@ -1502,6 +1583,59 @@ RowLayout {
 
                     Rectangle {
                         implicitHeight: 22
+                        implicitWidth: modeTaskLbl.implicitWidth + 12
+                        radius: Theme.r(11)
+                        color: root.notesChecklistMode ? Theme.m3Primary : (modeTaskMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                        scale: modeTaskMouse.pressed ? 0.93 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        Text {
+                            id: modeTaskLbl
+                            anchors.centerIn: parent
+                            text: {
+                                const tot = (root.scratchTasks || []).length;
+                                if (root.notesChecklistMode)
+                                    return tot > 0 ? ("Raw (" + root.scratchDoneCount + "/" + tot + ")") : "Raw";
+                                return tot > 0 ? ("Tasks " + root.scratchDoneCount + "/" + tot) : "Tasks";
+                            }
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fs(9)
+                            font.weight: Font.Bold
+                            color: root.notesChecklistMode ? Theme.m3OnPrimary : (modeTaskMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim)
+                        }
+
+                        MouseArea {
+                            id: modeTaskMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.toggleChecklistMode()
+                        }
+                    }
+
+                    Rectangle {
+                        visible: root.notesChecklistMode && root.scratchDoneCount > 0
+                        implicitHeight: 22
+                        implicitWidth: clrDoneLbl.implicitWidth + 10
+                        radius: Theme.r(11)
+                        color: clrDoneMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
+                        scale: clrDoneMouse.pressed ? 0.93 : 1.0
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Text { id: clrDoneLbl; anchors.centerIn: parent; text: "Prune"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: clrDoneMouse.containsMouse ? Theme.m3OnSecondaryContainer : Theme.m3InkDim }
+                        MouseArea {
+                            id: clrDoneMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.clearDoneScratchTasks()
+                        }
+                    }
+
+                    Rectangle {
+                        visible: !root.notesChecklistMode
+                        implicitHeight: 22
                         implicitWidth: taskNoteLbl.implicitWidth + 10
                         radius: Theme.r(11)
                         color: taskNoteMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
@@ -1619,10 +1753,166 @@ RowLayout {
                     Layout.fillHeight: true
                     clip: true
 
+                    // Interactive Checklist View (backed cleanly by markdown '- [ ]' / '- [x]' lines in scratchpadText)
+                    ColumnLayout {
+                        anchors.fill: parent
+                        visible: root.notesChecklistMode
+                        spacing: 6
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 28
+                            radius: Theme.r(14)
+                            color: newTaskInput.activeFocus ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
+                            border.width: newTaskInput.activeFocus ? 1 : 0
+                            border.color: Theme.m3Primary
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: "󰐕"
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: Theme.fs(11)
+                                    color: Theme.m3Primary
+                                }
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: newTaskInput.text.length === 0
+                                        text: "Add a task and press Enter..."
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fs(10)
+                                        color: Theme.m3InkDim
+                                    }
+
+                                    TextInput {
+                                        id: newTaskInput
+                                        anchors.fill: parent
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        color: Theme.m3Ink
+                                        selectionColor: Theme.m3Primary
+                                        selectedTextColor: Theme.m3OnPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fs(10)
+                                        clip: true
+                                        Keys.onReturnPressed: {
+                                            root.addScratchTask(text);
+                                            text = "";
+                                        }
+                                        Keys.onEnterPressed: {
+                                            root.addScratchTask(text);
+                                            text = "";
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ListView {
+                            id: tasksListView
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: 4
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: root.notesChecklistMode ? root.scratchTasks : []
+
+                            delegate: Rectangle {
+                                id: taskRow
+                                required property var modelData
+                                width: tasksListView.width
+                                height: 28
+                                radius: Theme.r(10)
+                                color: taskMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
+                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 6
+                                    spacing: 8
+
+                                    Rectangle {
+                                        implicitWidth: 18
+                                        implicitHeight: 18
+                                        radius: 9
+                                        color: taskRow.modelData.done ? Theme.m3Primary : "transparent"
+                                        border.width: taskRow.modelData.done ? 0 : 1.5
+                                        border.color: Theme.m3Primary
+                                        scale: taskMouse.pressed ? 0.88 : 1.0
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            visible: taskRow.modelData.done
+                                            text: "󰄬"
+                                            font.family: Theme.iconFont
+                                            font.pixelSize: 10
+                                            color: Theme.m3OnPrimary
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: String(taskRow.modelData.text || "(empty)")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fs(10)
+                                        font.strikeout: taskRow.modelData.done
+                                        color: taskRow.modelData.done ? Theme.m3InkDim : Theme.m3Ink
+                                    }
+
+                                    Rectangle {
+                                        visible: taskMouse.containsMouse || taskDelMouse.containsMouse
+                                        implicitWidth: 18
+                                        implicitHeight: 18
+                                        radius: 9
+                                        color: taskDelMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "󰅖"
+                                            font.family: Theme.iconFont
+                                            font.pixelSize: 9
+                                            color: taskDelMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
+                                        }
+
+                                        MouseArea {
+                                            id: taskDelMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.deleteScratchTask(taskRow.modelData.lineIdx)
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: taskMouse
+                                    anchors.fill: parent
+                                    anchors.rightMargin: 24
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleScratchTask(taskRow.modelData.lineIdx)
+                                }
+                            }
+                        }
+                    }
+
                     Text {
                         anchors.top: parent.top
                         anchors.left: parent.left
-                        visible: scratchInput.text.length === 0
+                        visible: !root.notesChecklistMode && scratchInput.text.length === 0
                         text: "Type a quick note (auto-saved)..."
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(10)
@@ -1632,6 +1922,7 @@ RowLayout {
                     Flickable {
                         id: notesFlick
                         anchors.fill: parent
+                        visible: !root.notesChecklistMode
                         contentWidth: width
                         contentHeight: Math.max(height, scratchInput.contentHeight + 8)
                         boundsBehavior: Flickable.StopAtBounds
@@ -1663,7 +1954,6 @@ RowLayout {
                                 }
                             }
                             onActiveFocusChanged: {
-                                root.inputFocusChanged(activeFocus || notifSearchInput.activeFocus);
                                 if (!activeFocus && scratchInput.text !== ShellState.scratchpadText) {
                                     root.scratchSaving = false;
                                     ShellState.setPref("scratchpadText", scratchInput.text);
@@ -1947,7 +2237,6 @@ RowLayout {
                             font.pixelSize: Theme.fs(10)
                             clip: true
                             onTextChanged: root.notifQuery = text
-                            onActiveFocusChanged: root.inputFocusChanged(activeFocus || scratchInput.activeFocus)
                             Keys.onEscapePressed: {
                                 text = "";
                                 root.notifQuery = "";

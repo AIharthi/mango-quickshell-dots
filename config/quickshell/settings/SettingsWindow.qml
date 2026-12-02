@@ -12,6 +12,8 @@ PanelWindow {
     property bool isOpen: true
     property string activePage: "appearance"
     property bool _entered: false
+    property bool _closing: false
+    property bool _pageMountReady: false
     readonly property bool shown: root.isOpen && root._entered
 
     signal pageSelected(string page)
@@ -35,21 +37,62 @@ PanelWindow {
         onTriggered: root.confirmFactoryReset = false
     }
 
-    Component.onCompleted: Qt.callLater(() => {
-        root._entered = true;
-        if (root.isOpen)
-            settingsFocusScope.forceActiveFocus();
-    })
+    Timer {
+        id: hideWinTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen) {
+                root._closing = false;
+                root._entered = false;
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (Theme.reducedMotion) {
+            root._entered = true;
+            root._pageMountReady = true;
+            if (root.isOpen)
+                settingsFocusScope.forceActiveFocus();
+        } else {
+            Qt.callLater(() => {
+                if (root.isOpen) {
+                    root._entered = true;
+                    settingsFocusScope.forceActiveFocus();
+                }
+                root._pageMountReady = true;
+            });
+        }
+    }
     onIsOpenChanged: {
         if (isOpen) {
-            Qt.callLater(() => {
+            hideWinTimer.stop();
+            root._closing = false;
+            root._pageMountReady = true;
+            if (Theme.reducedMotion) {
+                root._entered = true;
                 settingsFocusScope.forceActiveFocus();
-            });
+            } else {
+                Qt.callLater(() => {
+                    if (root.isOpen) {
+                        root._entered = true;
+                        settingsFocusScope.forceActiveFocus();
+                    }
+                });
+            }
         } else {
             searchQuery = "";
             resetMenuOpen = false;
             confirmFactoryReset = false;
             railTipIdx = -1;
+            if (!Theme.reducedMotion) {
+                root._closing = true;
+                hideWinTimer.restart();
+            } else {
+                root._closing = false;
+                root._entered = false;
+            }
         }
     }
 
@@ -130,6 +173,7 @@ PanelWindow {
         { label: "Simple Bar & Screenshots",   pageId: "shell",         keywords: "bar height top bottom layout screenshot grim slurp clipboard delay screen record video weather slideshow" },
         { label: "Weather & Wallpaper Slideshow", pageId: "shell",      keywords: "weather wttr city temperature celsius fahrenheit bar slideshow rotate wallpaper" },
         { label: "Accessibility & Motion",     pageId: "shell",         keywords: "reduced motion animations high contrast borders a11y" },
+        { label: "Animation Speed & Frame Rate Performance", pageId: "shell", keywords: "animation speed snappy balanced relaxed fps framerate warm cache performance smooth" },
         { label: "Aurora App Store (Arch & Fedora)", pageId: "store",   keywords: "store app software pacman aur paru yay fedora dnf rpmfusion flatpak flathub install remove updates catalog search" },
         { label: "CachyOS & Fedora Debloater", pageId: "debloat",       keywords: "debloat bloatware cachyos fedora arch remove abrt octopi packagekit orphans dnf5 pacman cache cleanup snapshot restore" },
         { label: "Reset & Factory Recovery",   pageId: "system",        keywords: "reset restore undo default factory recovery reset appearance reset bar" },
@@ -169,13 +213,24 @@ PanelWindow {
         for (let i = 0; i < root.navItems.length; i++)
             availableIds[root.navItems[i].id] = true;
         const hits = [];
+        const seenPages = {};
         for (let i = 0; i < root.searchIndex.length; i++) {
             const entry = root.searchIndex[i];
             if (!availableIds[entry.pageId])
                 continue;
             const hay = (entry.label + " " + entry.keywords + " " + entry.pageId).toLowerCase();
-            if (hay.indexOf(q) !== -1)
+            if (hay.indexOf(q) !== -1) {
                 hits.push(entry);
+                seenPages[entry.pageId] = true;
+            }
+        }
+        for (let j = 0; j < root.navItems.length; j++) {
+            const nav = root.navItems[j];
+            if (seenPages[nav.id])
+                continue;
+            const hay = (nav.label + " " + nav.sub + " " + nav.section + " " + nav.id).toLowerCase();
+            if (hay.indexOf(q) !== -1)
+                hits.push({ label: nav.label, pageId: nav.id, keywords: nav.sub });
         }
         return hits;
     }
@@ -249,9 +304,20 @@ PanelWindow {
         right: true
     }
 
+    visible: root.isOpen || root._closing
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
+
+    Item {
+        id: emptyMask
+        width: 0
+        height: 0
+    }
+
+    mask: Region {
+        item: root.isOpen ? settingsFocusScope : emptyMask
+    }
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell-settings"
@@ -269,6 +335,22 @@ PanelWindow {
                 searchInput.forceActiveFocus();
                 searchInput.selectAll();
                 event.accepted = true;
+                return;
+            }
+            if ((event.modifiers & Qt.AltModifier) !== 0) {
+                if (event.key === Qt.Key_Left) {
+                    root.goBack();
+                    event.accepted = true;
+                    return;
+                }
+                const gIdx = event.key - Qt.Key_1;
+                if (gIdx >= 0 && gIdx < root.railGroups.length) {
+                    const grp = root.railGroups[gIdx];
+                    const targetId = root.lastInGroup[grp.id] || grp.items[0].id;
+                    root.navigateTo(targetId);
+                    event.accepted = true;
+                    return;
+                }
             }
         }
 
@@ -302,6 +384,9 @@ PanelWindow {
         // Centered M3 Expressive Settings Dialog (DarkShadowShell layout)
         Rectangle {
             id: dialog
+            readonly property bool _animating: !Theme.reducedMotion && ((opacity > 0.01 && opacity < 0.999) || Math.abs(scale - 1.0) > 0.001)
+            layer.enabled: dialog._animating
+            layer.smooth: true
             anchors.centerIn: parent
             width: Math.min(parent.width - 40, 1080)
             height: Math.min(parent.height - 40, 720)
@@ -323,10 +408,16 @@ PanelWindow {
                 NumberAnimation { duration: root.shown ? Theme.animNormal : Theme.animFast; easing.type: root.shown ? Theme.m3Springy : Easing.InCubic; easing.overshoot: 1.2 }
             }
 
-            // Eat clicks inside dialog and dismiss transient popovers
+            // Eat clicks inside dialog and dismiss transient popovers (Mouse Back goes to previous page)
             MouseArea {
                 anchors.fill: parent
-                onClicked: root.resetMenuOpen = false
+                acceptedButtons: Qt.LeftButton | Qt.BackButton
+                onClicked: mouse => {
+                    if (mouse.button === Qt.BackButton)
+                        root.goBack();
+                    else
+                        root.resetMenuOpen = false;
+                }
             }
 
             // ================= Left 80px M3 Navigation Rail =================
@@ -356,7 +447,7 @@ PanelWindow {
                             to: 360
                             duration: 42000
                             loops: Animation.Infinite
-                            running: root.shown && !Theme.reducedMotion
+                            running: root.shown && !dialog._animating && !Theme.reducedMotion
                         }
                     }
 
@@ -792,7 +883,7 @@ PanelWindow {
                     Item {
                         anchors.left: parent.left
                         anchors.leftMargin: 38
-                        anchors.right: clearSearchBtn.visible ? clearSearchBtn.left : parent.right
+                        anchors.right: clearSearchBtn.visible ? clearSearchBtn.left : (ctrlKHint.visible ? ctrlKHint.left : parent.right)
                         anchors.rightMargin: 8
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
@@ -843,6 +934,29 @@ PanelWindow {
                                     root.searchQuery = "";
                                 }
                             }
+                        }
+                    }
+
+                    Rectangle {
+                        id: ctrlKHint
+                        visible: !searchInput.activeFocus && root.searchQuery.length === 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        implicitHeight: 20
+                        implicitWidth: ctrlKLbl.implicitWidth + 10
+                        radius: Theme.r(6)
+                        color: Theme.m3SurfaceC
+                        border.width: 1
+                        border.color: Theme.m3Line
+
+                        Text {
+                            id: ctrlKLbl
+                            anchors.centerIn: parent
+                            text: "Ctrl+K"
+                            font.family: Theme.monoFont
+                            font.pixelSize: Theme.fs(9)
+                            color: Theme.m3InkDim
                         }
                     }
 
@@ -1175,6 +1289,8 @@ PanelWindow {
                             Loader {
                                 id: pageLoader
                                 width: scrollFlick.width
+                                asynchronous: true
+                                active: root._pageMountReady
                                 source: root.pageSource
 
                                 ParallelAnimation {
@@ -1219,6 +1335,36 @@ PanelWindow {
                                     root.openStoreRequested();
                                 }
                             }
+                        }
+
+                        // Lightweight M3 Skeleton Placeholder while page Loader finishes async compile
+                        ColumnLayout {
+                            id: skelCol
+                            anchors.fill: parent
+                            visible: pageLoader.status === Loader.Loading
+                            spacing: 12
+
+                            Repeater {
+                                model: [92, 168, 128]
+                                delegate: Rectangle {
+                                    id: skelCard
+                                    required property int modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: skelCard.modelData
+                                    radius: Theme.r(22)
+                                    color: Theme.m3SurfaceC
+                                    border.width: 1
+                                    border.color: Theme.m3Line
+
+                                    SequentialAnimation on opacity {
+                                        loops: Animation.Infinite
+                                        running: skelCol.visible && !Theme.reducedMotion
+                                        NumberAnimation { from: 0.55; to: 0.90; duration: 550; easing.type: Easing.InOutQuad }
+                                        NumberAnimation { from: 0.90; to: 0.55; duration: 550; easing.type: Easing.InOutQuad }
+                                    }
+                                }
+                            }
+                            Item { Layout.fillHeight: true }
                         }
                     }
                 }

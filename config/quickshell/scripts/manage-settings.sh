@@ -144,6 +144,8 @@ def default_prefs():
         "pipWidthPct": 25,
         "pipMargin": 20,
         "reducedMotion": False,
+        "uiAnimSpeed": "balanced",
+        "warmPanelCache": True,
         "highContrast": False,
         "audioOverAmp": False,
         "screenshotDir": "~/Pictures/Screenshots",
@@ -392,6 +394,9 @@ def validate_and_apply_pref(prefs, key, raw_val):
         prefs[key] = max(22, min(44, int(prefs[key])))
     elif key == "simpleBarPosition":
         prefs[key] = "bottom" if str(prefs[key]).strip().lower() == "bottom" else "top"
+    elif key == "uiAnimSpeed":
+        v = str(prefs[key]).strip().lower()
+        prefs[key] = v if v in ("snappy", "balanced", "relaxed") else "balanced"
     elif key == "matugenContrast":
         prefs[key] = round(max(-1.0, min(1.0, float(prefs[key]))), 2)
     elif key == "wallpaperFps":
@@ -637,7 +642,7 @@ def reset_appearance_impl(prefs):
         "islandStyle", "islandTopMargin", "pillHeight",
         "accentSeedColor", "solidWallpaperColor",
         "mangoFocusColor", "mangoBorderColor", "mangoShadowTint", "mangoShadowAlpha", "mangoDimAlpha",
-        "reducedMotion", "highContrast",
+        "reducedMotion", "uiAnimSpeed", "warmPanelCache", "highContrast",
     )
     for k in appearance_keys:
         if k in defaults:
@@ -718,7 +723,7 @@ def cmd_reset_bar():
         "barShowSystem", "barShowNetSpeed", "barShowVolume", "barShowKbLayout", "barShowTray",
         "barShowQuickIcons", "barShowFiles", "barShowBattery",
         "screenshotDir", "screenshotCopyClipboard", "screenshotNotify", "screenshotDelay",
-        "reducedMotion", "highContrast",
+        "reducedMotion", "uiAnimSpeed", "warmPanelCache", "highContrast",
     )
     for k in bar_keys:
         if k in defaults:

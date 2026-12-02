@@ -7,7 +7,7 @@ Item {
     id: root
 
     // --- Public API & Window Integration ---
-    readonly property alias maskTarget: islandContainer
+    readonly property alias maskTarget: maskProxy
     property string screenName: ""
     property var externalPlayer: null
     property string islandState: "collapsed"    // "collapsed" | "osd" | "notification" | "expanded"
@@ -302,6 +302,16 @@ Item {
         }
     }
 
+    // Non-animated geometry proxy for Wayland input mask (avoids 30+ wl_surface region updates/sec during morph)
+    Item {
+        id: maskProxy
+        anchors.top: parent.top
+        anchors.topMargin: islandContainer.anchors.topMargin
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: islandContainer.hiddenInSimple ? 0 : root.targetWidth
+        height: islandContainer.hiddenInSimple ? 0 : root.targetHeight
+    }
+
     // --- Main Morphing Floating Pill / Square Dropdown Container ---
     Rectangle {
         id: islandContainer
@@ -542,7 +552,7 @@ Item {
 
         Timer {
             id: expandedUnloadTimer
-            interval: 90000
+            interval: ShellState.warmPanelCache ? 300000 : 90000
             repeat: false
             onTriggered: {
                 if (root.islandState !== "expanded")
@@ -557,6 +567,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             width: root.expandedWidth - 28
             height: root.expandedHeight - 28
+            asynchronous: true
             active: islandContainer._expandedLoaded
             visible: active
             source: "ExpandedDashboard.qml"

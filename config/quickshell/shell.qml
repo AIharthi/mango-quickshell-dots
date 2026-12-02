@@ -12,6 +12,8 @@ import "files"
 ShellRoot {
     id: root
 
+    Component.onCompleted: LauncherIndex.scheduleWarmup()
+
     // --- Modal Lazy States ---
     property bool settingsOpen: false
     property bool _settingsLoaded: false
@@ -562,7 +564,7 @@ ShellRoot {
         if (!isl) return;
         if (norm === "clip") isl.toggleClipboard();
         else if (norm === "snippets") isl.toggleSnippets();
-        else if (norm === "emoji" || norm === "calc" || norm === "cmds") isl.toggleLauncherMode(norm);
+        else if (norm === "emoji" || norm === "calc" || norm === "cmds" || norm === "windows") isl.toggleLauncherMode(norm);
         else isl.toggleLauncher();
     }
 
@@ -624,10 +626,10 @@ ShellRoot {
         root._closeOtherModals("");
     }
 
-    // --- Unload Timers (modal windows unload cleanly after exit fade; Sequoia stays warm) ---
+    // --- Unload Timers (honors ShellState.warmPanelCache for 0ms reopens) ---
     Timer {
         id: settingsUnloadTimer
-        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        interval: ShellState.warmPanelCache ? 180000 : (Theme.reducedMotion ? 10 : (Theme.animNormal + 30))
         repeat: false
         onTriggered: {
             if (!root.settingsOpen)
@@ -707,7 +709,7 @@ ShellRoot {
 
     Timer {
         id: sequoiaUnloadTimer
-        interval: 120000
+        interval: ShellState.warmPanelCache ? 300000 : (Theme.reducedMotion ? 10 : (Theme.animNormal + 30))
         repeat: false
         onTriggered: {
             if (!root.sequoiaHubOpen)
@@ -717,7 +719,7 @@ ShellRoot {
 
     Timer {
         id: splitUnloadTimer
-        interval: 120000
+        interval: ShellState.warmPanelCache ? 300000 : (Theme.reducedMotion ? 10 : (Theme.animNormal + 30))
         repeat: false
         onTriggered: {
             if (!root.splitHubOpen)
@@ -1208,6 +1210,7 @@ ShellRoot {
         function toggleEmoji(): void { root.dispatchLauncher("emoji"); }
         function toggleCalc(): void { root.dispatchLauncher("calc"); }
         function toggleCommands(): void { root.dispatchLauncher("cmds"); }
+        function toggleWindows(): void { root.dispatchLauncher("windows"); }
         function cycleMediaPlayer(): void { ShellState.cycleMprisPlayer(); }
         function toggleNightLight(): void { ShellState.setNightLight(!ShellState.nightLightEnabled, ShellState.nightLightTemp); }
         function toggleWindowSwitcher(): void { root.toggleWindowSwitcher(); }
@@ -1288,6 +1291,7 @@ ShellRoot {
         function toggleEmoji(): void { root.dispatchLauncher("emoji"); }
         function toggleCalc(): void { root.dispatchLauncher("calc"); }
         function toggleCommands(): void { root.dispatchLauncher("cmds"); }
+        function toggleWindows(): void { root.dispatchLauncher("windows"); }
         function cycleMediaPlayer(): void { ShellState.cycleMprisPlayer(); }
         function toggleNightLight(): void { ShellState.setNightLight(!ShellState.nightLightEnabled, ShellState.nightLightTemp); }
         function toggleWindowSwitcher(): void { root.toggleWindowSwitcher(); }

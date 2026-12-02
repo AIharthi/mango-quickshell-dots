@@ -3,3 +3,4 @@ singleton DeviceCaps 1.0 DeviceCaps.qml
 singleton ShellState 1.0 ShellState.qml
 singleton SystemTelemetry 1.0 SystemTelemetry.qml
 singleton MangoState 1.0 MangoState.qml
+singleton LauncherIndex 1.0 LauncherIndex.qml

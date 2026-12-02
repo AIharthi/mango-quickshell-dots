@@ -254,9 +254,18 @@ ColumnLayout {
     Component.onCompleted: {
         syncSeedRgbFromHex(root.seedHex);
         syncSlotsFromTheme();
-        loadWallpapers();
-        loadWallpaperColors();
-        loadCustomThemes();
+    }
+
+    Timer {
+        id: initProbeTimer
+        interval: Theme.reducedMotion ? 10 : 180
+        running: true
+        repeat: false
+        onTriggered: {
+            root.loadWallpapers();
+            root.loadWallpaperColors();
+            root.loadCustomThemes();
+        }
     }
 
     Connections {

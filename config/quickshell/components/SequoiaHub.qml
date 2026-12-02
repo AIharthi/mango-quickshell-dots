@@ -61,8 +61,10 @@ PanelWindow {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.isOpen)
+            if (!root.isOpen) {
                 root._closing = false;
+                root._entered = false;
+            }
         }
     }
 
@@ -126,8 +128,10 @@ PanelWindow {
             root._closing = false;
             _syncWarmPanels();
             _armPassiveTimer();
-            if (!root._entered)
-                Qt.callLater(() => { root._entered = true; });
+            if (Theme.reducedMotion)
+                root._entered = true;
+            else if (!root._entered)
+                Qt.callLater(() => { if (root.isOpen) root._entered = true; });
         } else {
             osdHideTimer.stop();
             notifHideTimer.stop();
@@ -136,6 +140,7 @@ PanelWindow {
                 hideWinTimer.restart();
             } else {
                 root._closing = false;
+                root._entered = false;
             }
         }
     }
@@ -273,6 +278,9 @@ PanelWindow {
     Rectangle {
         id: controlsCard
         readonly property bool cardShown: root.shown && root.panelMode === "controls"
+        readonly property bool _animating: !Theme.reducedMotion && ((opacity > 0.01 && opacity < 0.999) || Math.abs(scale - 1.0) > 0.001)
+        layer.enabled: controlsCard._animating
+        layer.smooth: true
         readonly property bool isMediaStyle: ShellState.sequoiaHubStyle === "media"
         visible: opacity > 0.01
         anchors.top: parent.top
@@ -743,6 +751,7 @@ PanelWindow {
                     readonly property bool isTab: root.panelMode === "controls" && root.controlsTab === "themes"
                     opacity: isTab ? 1.0 : 0.0
                     visible: opacity > 0.01
+                    asynchronous: true
                     active: root._themesTabLoaded
                     source: "ThemeSwitcher.qml"
 
@@ -770,6 +779,7 @@ PanelWindow {
                     readonly property bool isTab: root.panelMode === "controls" && root.controlsTab === "files"
                     opacity: isTab ? 1.0 : 0.0
                     visible: opacity > 0.01
+                    asynchronous: true
                     active: root._filesTabLoaded
                     source: "../files/QuickFilesTab.qml"
 
@@ -797,6 +807,9 @@ PanelWindow {
     Rectangle {
         id: notifsCard
         readonly property bool cardShown: root.shown && root.panelMode === "notifications"
+        readonly property bool _animating: !Theme.reducedMotion && ((opacity > 0.01 && opacity < 0.999) || Math.abs(scale - 1.0) > 0.001)
+        layer.enabled: notifsCard._animating
+        layer.smooth: true
         visible: opacity > 0.01
         anchors.top: parent.top
         anchors.topMargin: root.topBarOffset + 8
@@ -822,6 +835,7 @@ PanelWindow {
         Loader {
             anchors.fill: parent
             anchors.margins: 14
+            asynchronous: true
             active: root._notifsPanelLoaded
             visible: root.panelMode === "notifications"
             source: "NotificationsTab.qml"
@@ -836,6 +850,9 @@ PanelWindow {
     Rectangle {
         id: launcherCard
         readonly property bool cardShown: root.shown && root.panelMode === "launcher"
+        readonly property bool _animating: !Theme.reducedMotion && ((opacity > 0.01 && opacity < 0.999) || Math.abs(scale - 1.0) > 0.001)
+        layer.enabled: launcherCard._animating
+        layer.smooth: true
         visible: opacity > 0.01
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
@@ -859,6 +876,7 @@ PanelWindow {
         Loader {
             anchors.fill: parent
             anchors.margins: 14
+            asynchronous: true
             active: root._launcherPanelLoaded
             visible: root.panelMode === "launcher"
             source: "AppLauncher.qml"

@@ -90,9 +90,10 @@ Singleton {
     readonly property string monoFont: ShellState.monoFontFamily.length > 0 ? ShellState.monoFontFamily : "IBM Plex Mono"
     readonly property string iconFont: "Symbols Nerd Font"
     readonly property bool reducedMotion: isSimple || ShellState.reducedMotion
-    readonly property int animFast: reducedMotion ? 0 : 110
-    readonly property int animNormal: reducedMotion ? 0 : 170
-    readonly property int animSlow: reducedMotion ? 0 : 230
+    readonly property real animSpeedScale: ShellState.uiAnimSpeed === "snappy" ? 0.65 : (ShellState.uiAnimSpeed === "relaxed" ? 1.35 : 1.0)
+    readonly property int animFast: reducedMotion ? 0 : Math.max(55, Math.round(110 * animSpeedScale))
+    readonly property int animNormal: reducedMotion ? 0 : Math.max(85, Math.round(170 * animSpeedScale))
+    readonly property int animSlow: reducedMotion ? 0 : Math.max(120, Math.round(230 * animSpeedScale))
 
     // --- Reactive Material You / Preset Color Palette ---
     property bool isDark: true

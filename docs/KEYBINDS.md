@@ -11,16 +11,16 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + Return` | Open default terminal (`launch-app.sh terminal`) |
 | `Super + B` | Open default browser (`launch-app.sh browser`) |
 | `Super + Z` | Open default editor (`launch-app.sh editor`) |
-| `Super + A` / `Super + Space` | Toggle Multi-Mode Launcher (`Apps`, `; ` Snippets with edit & `{{date}}`/`{{time}}`/`{{iso}}`/`{{uuid}}` placeholders, `=` Calc/Units/WCAG Contrast, `>` Commands, `:` Emoji, `cb ` Clipboard with inline previews, and Web Bangs `!g !gh !yt !aw !gw !rs !mdn !w`) |
+| `Super + A` / `Super + Space` | Toggle Multi-Mode Launcher (`Apps`, `@` Live Window Jump, `$ ` Shell Runner, `; ` Snippets with edit & `{{date}}`/`{{time}}`/`{{iso}}`/`{{uuid}}` placeholders, `=` Calc/Units/WCAG Contrast/World Clock/Epoch/UUID/Pass/B64/URL, `>` Commands, `:` Emoji, `cb ` Clipboard with inline previews, and Web Bangs `!g !gh !yt !aw !aur !fed !gw !rs !crates !npm !py !nix !mdn !maps !tr !w`) |
 | `Super + ;` | Toggle Snippets Vault in Launcher (`AppLauncher.qml` / `aurora-backend snippets`) |
 | `Super + W` | Toggle Open Window Switcher & Workspace Sessions (`WindowSwitcher.qml` via `mmsg get all-clients` + `aurora-backend workspaces`) |
 | `Super + Escape` | Toggle Full-Screen Power Overlay (`Lock`, `Suspend`, `Hibernate`, `Logout`, `Reboot`, `Poweroff`) |
 | `Super + Shift + G` | Toggle Game Mode (switches bar to Minimal Pill + pauses slideshow & idle auto-lock) |
 | `Super + V` | Toggle Clipboard History Manager (`manage-clipboard.sh`) |
-| `Super + Shift + N` | Toggle Alerts & Agenda Hub (Notifications, Calendar, Timer/Stopwatch, Weather, Scratchpad) |
+| `Super + Shift + N` | Toggle Alerts & Agenda Hub (Notifications, Calendar, Timer/Stopwatch, Weather, Scratchpad & Interactive Quick Tasks Checklist) |
 | `Super + /` | Toggle Interactive Keybind Cheat Sheet Modal |
 | `Super + D` | Toggle Dynamic Island Hub |
-| `Super + S` | Toggle Built-in Settings App (`21` hardware-aware pages) |
+| `Super + S` | Toggle Built-in Settings App (`21` hardware-aware pages; `Ctrl+K` search, `Alt+Left` history back, `Alt+1..7` groups) |
 | `Super + Alt + S` | Toggle Aurora App Store (`StoreWindow.qml`) |
 | `Super + Alt + D` | Open CachyOS / Fedora System Debloater in Settings |
 | `Super + Shift + T` | Toggle Theme & Wallpaper Switcher |
@@ -159,6 +159,7 @@ qs ipc call aurora toggleSnippets
 qs ipc call aurora toggleEmoji
 qs ipc call aurora toggleCalc
 qs ipc call aurora toggleCommands
+qs ipc call aurora toggleWindows
 qs ipc call aurora toggleCaptureHub
 qs ipc call aurora closeCaptureHub
 qs ipc call aurora openSnip <photo|video> <area|window|screen>

@@ -532,6 +532,7 @@ ColumnLayout {
         Loader {
             id: overviewLoader
             anchors.fill: parent
+            asynchronous: true
             active: root._overviewLoaded
             visible: opacity > 0.01
             opacity: root.activeTab === "overview" ? 1.0 : 0.0
@@ -563,6 +564,7 @@ ColumnLayout {
         Loader {
             id: filesTabLoader
             anchors.fill: parent
+            asynchronous: true
             active: root._filesLoaded
             visible: opacity > 0.01
             opacity: root.activeTab === "files" ? 1.0 : 0.0
@@ -594,6 +596,7 @@ ColumnLayout {
         Loader {
             id: themesLoader
             anchors.fill: parent
+            asynchronous: true
             active: root._themesLoaded
             visible: opacity > 0.01
             opacity: root.activeTab === "themes" ? 1.0 : 0.0
@@ -621,6 +624,7 @@ ColumnLayout {
         Loader {
             id: launcherLoader
             anchors.fill: parent
+            asynchronous: true
             active: root._launcherLoaded
             visible: opacity > 0.01
             opacity: root.activeTab === "launcher" ? 1.0 : 0.0
@@ -655,6 +659,7 @@ ColumnLayout {
         Loader {
             id: notificationsLoader
             anchors.fill: parent
+            asynchronous: true
             active: root._notifsLoaded
             visible: opacity > 0.01
             opacity: root.activeTab === "notifications" ? 1.0 : 0.0

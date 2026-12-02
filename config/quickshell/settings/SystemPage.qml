@@ -232,7 +232,13 @@ ColumnLayout {
         root.runPowerAction(["config", key, val], "");
     }
 
-    Component.onCompleted: loadOverrides()
+    Timer {
+        id: initProbeTimer
+        interval: Theme.reducedMotion ? 10 : 180
+        running: true
+        repeat: false
+        onTriggered: root.loadOverrides()
+    }
 
     SystemClock {
         id: sysClock

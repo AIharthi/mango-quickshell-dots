@@ -12,7 +12,7 @@ ColumnLayout {
 
     property bool active: false
     property string initialMode: "apps"
-    property string activeMode: "apps"        // "apps" | "clip" | "snippets" | "calc" | "cmds" | "emoji"
+    property string activeMode: "apps"        // "apps" | "clip" | "snippets" | "calc" | "cmds" | "emoji" | "windows"
     property int selectedIndex: 0
     property string query: ""
     property var clipboardItems: []
@@ -23,6 +23,11 @@ ColumnLayout {
     property bool composerOpen: false
     property bool _composerClipboardMode: false
     property int editingSnippetId: 0
+    property string composerTitle: ""
+    property string composerTag: "shell"
+    property string composerBody: ""
+    property int composerSeq: 0
+    property bool _pendingFocusComposer: false
     property string clipFilter: "all"        // "all" | "pinned" | "text" | "images"
     property int expandedClipId: 0
     property bool confirmClearClip: false
@@ -31,21 +36,27 @@ ColumnLayout {
     property var contextAppEntry: null
     property string hoveredEmojiName: ""
     property var calcHistory: []
+    property var windowClients: []
+    property bool windowsLoading: false
+    property int moveTagWindowId: 0
 
-    property var hiddenConfig: ({
-        hiddenIds: [
-            "foot-server", "footclient",
-            "assistant", "designer", "linguist", "qdbusviewer",
-            "libfm-pref-apps", "pcmanfm-desktop-pref", "lxshortcut",
-            "cups", "rofi", "rofi-theme-selector",
-            "gtk3-demo", "gtk4-demo", "gtk3-widget-factory", "gtk4-widget-factory",
-            "gtk3-icon-browser", "gtk4-icon-browser",
-            "org.gtk.Demo4", "org.gtk.IconBrowser4", "org.gtk.WidgetFactory4",
-            "xdg-desktop-portal-gtk",
-            "avahi-discover", "bssh", "bvnc", "qv4l2", "qvidcap"
-        ],
-        hiddenNamePrefixes: ["qt ", "gtk"]
-    })
+    // Lazy view warm flags (secondary modes stay uncompiled until first used, then stay warm)
+    property bool _loadedClip: false
+    property bool _loadedSnippets: false
+    property bool _loadedCalc: false
+    property bool _loadedCmds: false
+    property bool _loadedEmoji: false
+    property bool _loadedWindows: false
+    property bool _deferNextModeRefresh: false
+
+    function _syncLoadedMode(m: string): void {
+        if (m === "clip") root._loadedClip = true;
+        else if (m === "snippets") root._loadedSnippets = true;
+        else if (m === "calc") root._loadedCalc = true;
+        else if (m === "cmds") root._loadedCmds = true;
+        else if (m === "emoji") root._loadedEmoji = true;
+        else if (m === "windows") root._loadedWindows = true;
+    }
 
     signal searchFocusChanged(bool focused)
     signal closeRequested()
@@ -68,6 +79,8 @@ ColumnLayout {
             return "emoji";
         if (trimmed.startsWith(";"))
             return "snippets";
+        if (trimmed.startsWith("@"))
+            return "windows";
         if (trimmed.toLowerCase().startsWith("cb "))
             return "clip";
         if (root.activeMode === "apps" && isQuickCalcOrConvert(trimmed))
@@ -77,7 +90,7 @@ ColumnLayout {
 
     readonly property string cleanQuery: {
         const trimmed = (root.query || "").replace(/^\s+/, "");
-        if (trimmed.startsWith("=") || trimmed.startsWith(">") || trimmed.startsWith(":") || trimmed.startsWith(";"))
+        if (trimmed.startsWith("=") || trimmed.startsWith(">") || trimmed.startsWith(":") || trimmed.startsWith(";") || trimmed.startsWith("@"))
             return trimmed.slice(1).trim();
         if (trimmed.toLowerCase().startsWith("cb "))
             return trimmed.slice(3).trim();
@@ -87,6 +100,8 @@ ColumnLayout {
     function isQuickCalcOrConvert(s: string): bool {
         if (!s || s.length === 0 || s.length > 160)
             return false;
+        if (/^(?:now|epoch|uuid|pass(?:word)?(?:\s+\d+)?|time(?:\s+\S.*)?|b64\s+.+|unb64\s+.+|url\s+.+|unurl\s+.+|\d{10}|\d{13}|\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?)$/i.test(s))
+            return true;
         if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s))
             return true;
         if (/^rgb\s*\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(s))
@@ -110,21 +125,23 @@ ColumnLayout {
     }
 
     function openInMode(modeName: string): void {
-        const valid = (modeName === "clip" || modeName === "snippets" || modeName === "calc" || modeName === "cmds" || modeName === "emoji")
+        const valid = (modeName === "clip" || modeName === "snippets" || modeName === "calc" || modeName === "cmds" || modeName === "emoji" || modeName === "windows")
             ? modeName
             : "apps";
+        root._syncLoadedMode(valid);
+        root._deferNextModeRefresh = true;
         root.activeMode = valid;
+        root._deferNextModeRefresh = false;
         root.composerOpen = false;
         root.editingSnippetId = 0;
         root.contextAppEntry = null;
         root.confirmClearClip = false;
+        root.moveTagWindowId = 0;
         searchInput.text = "";
         root.query = "";
         root.selectedIndex = 0;
-        if (valid === "clip")
-            refreshClipboard();
-        else if (valid === "snippets")
-            refreshSnippets();
+        if (valid === "clip" || valid === "snippets" || valid === "windows")
+            modeLoadDelayTimer.schedule(valid);
         Qt.callLater(ensureActiveModeChipVisible);
         if (root.active)
             focusTimer.restart();
@@ -136,27 +153,59 @@ ColumnLayout {
     }
 
     onEffectiveModeChanged: {
+        root._syncLoadedMode(root.effectiveMode);
         root.selectedIndex = 0;
         if (root.effectiveMode !== "snippets")
             root.composerOpen = false;
+        if (root.effectiveMode !== "windows")
+            root.moveTagWindowId = 0;
+        if (root._deferNextModeRefresh)
+            return;
         if (root.effectiveMode === "clip")
             refreshClipboard();
         else if (root.effectiveMode === "snippets")
             refreshSnippets();
+        else if (root.effectiveMode === "windows")
+            refreshWindows();
     }
 
     onActiveChanged: {
         if (active) {
             openInMode(root.initialMode || "apps");
         } else {
+            modeLoadDelayTimer.stop();
             root.composerOpen = false;
+            root.moveTagWindowId = 0;
             searchInput.focus = false;
         }
     }
 
     Component.onCompleted: {
+        root._syncLoadedMode(root.effectiveMode);
         if (active)
             openInMode(root.initialMode || "apps");
+    }
+
+    // Stagger subprocess spawns slightly on mode entry so the open animation stays locked at full compositor FPS
+    Timer {
+        id: modeLoadDelayTimer
+        property string pendingMode: ""
+        interval: Theme.reducedMotion ? 10 : 120
+        repeat: false
+        function schedule(m: string): void {
+            pendingMode = m;
+            restart();
+        }
+        onTriggered: {
+            if (!root.active)
+                return;
+            if (pendingMode === "clip" && root.effectiveMode === "clip")
+                root.refreshClipboard();
+            else if (pendingMode === "snippets" && root.effectiveMode === "snippets")
+                root.refreshSnippets();
+            else if (pendingMode === "windows" && root.effectiveMode === "windows")
+                root.refreshWindows();
+        }
     }
 
     Timer {
@@ -265,9 +314,9 @@ ColumnLayout {
     }
 
     function saveComposerSnippet(): void {
-        const title = snipTitleInput.text.trim();
-        const tag = snipTagInput.text.trim().length > 0 ? snipTagInput.text.trim() : "general";
-        const body = snipBodyInput.text;
+        const title = root.composerTitle.trim();
+        const tag = root.composerTag.trim().length > 0 ? root.composerTag.trim() : "general";
+        const body = root.composerBody;
         if (title.length === 0) {
             root.snippetsError = "Snippet title is required";
             return;
@@ -302,21 +351,28 @@ ColumnLayout {
     }
 
     function openSnippetComposer(fromClipboard: bool, initialBody: string, editItem: var): void {
+        root._syncLoadedMode("snippets");
         root._composerClipboardMode = fromClipboard;
         root.snippetsError = "";
         if (editItem && Number(editItem.id || 0) > 0) {
             root.editingSnippetId = Number(editItem.id);
-            snipTitleInput.text = String(editItem.title || "");
-            snipTagInput.text = String(editItem.tag || "general");
-            snipBodyInput.text = String(editItem.body || "");
+            root.composerTitle = String(editItem.title || "");
+            root.composerTag = String(editItem.tag || "general");
+            root.composerBody = String(editItem.body || "");
         } else {
             root.editingSnippetId = 0;
-            snipTitleInput.text = "";
-            snipTagInput.text = root.snippetTagFilter.length > 0 ? root.snippetTagFilter : "shell";
-            snipBodyInput.text = initialBody ? String(initialBody) : "";
+            root.composerTitle = "";
+            root.composerTag = root.snippetTagFilter.length > 0 ? root.snippetTagFilter : "shell";
+            root.composerBody = initialBody ? String(initialBody) : "";
         }
+        root.composerSeq += 1;
         root.composerOpen = true;
-        snipTitleInput.forceActiveFocus();
+        if (snippetsLoader.item) {
+            snippetsLoader.item.syncFromRoot();
+            snippetsLoader.item.focusTitle();
+        } else {
+            root._pendingFocusComposer = true;
+        }
     }
 
     Process {
@@ -354,77 +410,125 @@ ColumnLayout {
         }
     }
 
-    FileView {
-        id: hiddenAppsFile
-        path: Quickshell.shellPath("hidden-apps.json")
-        watchChanges: true
-        preload: true
-        onFileChanged: reload()
-        onLoaded: root.parseHiddenConfig(text())
-    }
-
+    // --- Live Window Jump Process & Model ---
     Timer {
-        id: hiddenConfigRetryTimer
-        interval: 60
+        id: winRefreshDelayTimer
+        interval: 90
         repeat: false
-        onTriggered: hiddenAppsFile.reload()
+        onTriggered: root.refreshWindows()
     }
 
-    function parseHiddenConfig(raw: string): void {
-        if (!raw || raw.trim().length === 0)
+    Process {
+        id: windowsProc
+        command: ["mmsg", "get", "all-clients"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.windowsLoading = false;
+                const raw = (text || "").trim();
+                if (raw.length === 0) {
+                    root.windowClients = [];
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.clients) ? parsed.clients : []);
+                    root.windowClients = arr;
+                } catch (err) {
+                    root.windowClients = [];
+                }
+            }
+        }
+        onExited: root.windowsLoading = false
+    }
+
+    function refreshWindows(): void {
+        if (windowsProc.running)
             return;
-        try {
-            const parsed = JSON.parse(raw);
-            const ids = Array.isArray(parsed.hiddenIds) ? parsed.hiddenIds : root.hiddenConfig.hiddenIds;
-            const prefixes = Array.isArray(parsed.hiddenNamePrefixes) ? parsed.hiddenNamePrefixes : root.hiddenConfig.hiddenNamePrefixes;
-            root.hiddenConfig = { hiddenIds: ids, hiddenNamePrefixes: prefixes };
-        } catch (err) {
-            hiddenConfigRetryTimer.restart();
-        }
+        root.windowsLoading = true;
+        windowsProc.running = true;
     }
 
-    function isAppHidden(app: var): bool {
-        if (!app || app.noDisplay)
-            return true;
-
-        const idLower = (app.id || "").replace(/\.desktop$/i, "").toLowerCase();
-        const nameLower = (app.name || "").trim().toLowerCase();
-        const cfg = root.hiddenConfig;
-
-        if (cfg && Array.isArray(cfg.hiddenIds)) {
-            for (let i = 0; i < cfg.hiddenIds.length; i++) {
-                const hid = String(cfg.hiddenIds[i] || "").replace(/\.desktop$/i, "").toLowerCase();
-                if (hid.length > 0 && idLower === hid)
-                    return true;
-            }
+    function focusWindowClient(c: var): void {
+        if (!c)
+            return;
+        const cid = parseInt(c.id, 10);
+        if (isNaN(cid) || cid <= 0)
+            return;
+        const tag = (Array.isArray(c.tags) && c.tags.length > 0) ? parseInt(c.tags[0], 10) : 0;
+        const mon = String(c.monitor || "").trim();
+        const safeMon = /^[A-Za-z0-9_.\-:]+$/.test(mon) ? mon : "";
+        if (!isNaN(tag) && tag > 0) {
+            const monCmd = safeMon.length > 0 ? ("mmsg dispatch focusmon," + safeMon + " >/dev/null 2>&1; ") : "";
+            Quickshell.execDetached([
+                "sh", "-c",
+                monCmd + "mmsg dispatch view," + tag + ",0 >/dev/null 2>&1; mmsg dispatch focusid," + cid + " >/dev/null 2>&1"
+            ]);
+        } else {
+            Quickshell.execDetached(["mmsg", "dispatch", "focusid," + cid]);
         }
+        root.closeRequested();
+    }
 
-        if (cfg && Array.isArray(cfg.hiddenNamePrefixes)) {
-            for (let i = 0; i < cfg.hiddenNamePrefixes.length; i++) {
-                const prefix = String(cfg.hiddenNamePrefixes[i] || "").toLowerCase();
-                if (prefix.length > 0 && (nameLower.startsWith(prefix) || idLower.startsWith(prefix)))
-                    return true;
-            }
+    function toggleWindowFloat(c: var): void {
+        if (!c)
+            return;
+        const cid = parseInt(c.id, 10);
+        if (isNaN(cid) || cid <= 0)
+            return;
+        Quickshell.execDetached(["mmsg", "dispatch", "togglefloating", "client," + cid]);
+        winRefreshDelayTimer.restart();
+    }
+
+    function moveWindowToTag(c: var, tagNum: int): void {
+        if (!c || tagNum < 1 || tagNum > 9)
+            return;
+        const cid = parseInt(c.id, 10);
+        if (isNaN(cid) || cid <= 0)
+            return;
+        Quickshell.execDetached(["mmsg", "dispatch", "tag," + tagNum + ",0", "client," + cid]);
+        root.moveTagWindowId = 0;
+        winRefreshDelayTimer.restart();
+    }
+
+    function closeWindowClient(c: var): void {
+        if (!c)
+            return;
+        const cid = parseInt(c.id, 10);
+        if (isNaN(cid) || cid <= 0)
+            return;
+        Quickshell.execDetached(["mmsg", "dispatch", "killclient", "client," + cid]);
+        winRefreshDelayTimer.restart();
+    }
+
+    readonly property var filteredWindows: {
+        if (root.effectiveMode !== "windows")
+            return [];
+        const base = (root.windowClients || []).slice().sort((a, b) => {
+            if (!!a.is_focused !== !!b.is_focused)
+                return a.is_focused ? -1 : 1;
+            const at = (Array.isArray(a.tags) && a.tags.length > 0) ? Number(a.tags[0]) : 99;
+            const bt = (Array.isArray(b.tags) && b.tags.length > 0) ? Number(b.tags[0]) : 99;
+            if (at !== bt) return at - bt;
+            return String(a.appid || "").localeCompare(String(b.appid || ""));
+        });
+        const q = root.cleanQuery.toLowerCase();
+        if (q.length === 0)
+            return base;
+        const scored = [];
+        for (let i = 0; i < base.length; i++) {
+            const c = base[i];
+            const title = String(c.title || "").toLowerCase();
+            const appid = String(c.appid || "").toLowerCase();
+            const mon = String(c.monitor || "").toLowerCase();
+            const tagsArr = Array.isArray(c.tags) ? c.tags : [];
+            const tagStr = tagsArr.map(t => ("tag " + t + " " + ShellState.workspaceNameFor(Number(t))).toLowerCase()).join(" ");
+            const hay = title + " " + appid + " " + mon + " " + tagStr;
+            const s = Math.max(fuzzyScore(title, q) * 2, fuzzyScore(appid, q) * 2, fuzzyScore(hay, q));
+            if (s > 0)
+                scored.push({ c: c, score: s + (c.is_focused ? 20 : 0) });
         }
-
-        const cats = app.categories;
-        if (cats && cats.length > 0) {
-            let hasQt = false;
-            let hasQtTool = false;
-            for (let k = 0; k < cats.length; k++) {
-                const c = cats[k];
-                if (c === "X-LXDE-Settings")
-                    return true;
-                if (c === "Qt")
-                    hasQt = true;
-                else if (c === "Documentation" || c === "Debugger" || c === "GUIDesigner" || c === "Translation")
-                    hasQtTool = true;
-            }
-            if (hasQt && hasQtTool)
-                return true;
-        }
-
-        return false;
+        scored.sort((a, b) => b.score - a.score);
+        return scored.map(x => x.c);
     }
 
     function fuzzyScore(hay: string, needle: string): int {
@@ -453,34 +557,8 @@ ColumnLayout {
         return (qi === needle.length) ? Math.max(10, 250 - gaps) : 0;
     }
 
-    // --- Apps Model ---
-    readonly property var visibleApps: {
-        const all = DesktopEntries.applications.values;
-        if (!all)
-            return [];
-        const items = [];
-        const seenNames = {};
-        for (let i = 0; i < all.length; i++) {
-            const app = all[i];
-            if (root.isAppHidden(app))
-                continue;
-            const nNorm = (app.name || "").trim().toLowerCase().replace(/\s+/g, " ");
-            if (nNorm.length > 0 && seenNames[nNorm])
-                continue;
-            if (nNorm.length > 0)
-                seenNames[nNorm] = true;
-            const kwText = app.keywords ? app.keywords.join(" ") : "";
-            items.push({
-                entry: app,
-                nameL: (app.name || "").toLowerCase(),
-                genericL: (app.genericName || "").toLowerCase(),
-                commentL: (app.comment || "").toLowerCase(),
-                kwL: kwText.toLowerCase()
-            });
-        }
-        items.sort((a, b) => a.nameL.localeCompare(b.nameL));
-        return items;
-    }
+    // --- Apps Model (Backed by Persistent Warm LauncherIndex Singleton) ---
+    readonly property var visibleApps: LauncherIndex.visibleApps
 
     readonly property var quickLaunchApps: {
         const list = root.visibleApps || [];
@@ -555,19 +633,32 @@ ColumnLayout {
         const cq = root.cleanQuery;
         if (cq.length === 0)
             return null;
+        const mSh = /^\$\s+(.+)$/.exec(cq);
+        if (mSh) {
+            const cmd = mSh[1].trim();
+            return { kind: "shell", query: cmd, title: "Run command: " + cmd, engine: "Enter: terminal · Shift+Enter: background", url: cmd, icon: "󰆍" };
+        }
         if (/^https?:\/\/\S+$/i.test(cq))
             return { kind: "url", query: cq, title: "Open URL: " + cq, engine: "Default Browser", url: cq, icon: "󰖟" };
         if (cq === "~" || /^~\//.test(cq) || /^\/\S*/.test(cq))
             return { kind: "path", query: cq, title: "Open in Aurora Files: " + cq, engine: "Dynamic File Manager", url: cq, icon: "󰉋" };
         const bangs = {
-            "!g":   { engine: "Google",      tmpl: "https://www.google.com/search?q=" },
-            "!gh":  { engine: "GitHub",      tmpl: "https://github.com/search?q=" },
-            "!yt":  { engine: "YouTube",     tmpl: "https://www.youtube.com/results?search_query=" },
-            "!aw":  { engine: "ArchWiki",    tmpl: "https://wiki.archlinux.org/index.php?search=" },
-            "!gw":  { engine: "Gentoo Wiki", tmpl: "https://wiki.gentoo.org/index.php?search=" },
-            "!rs":  { engine: "docs.rs",     tmpl: "https://docs.rs/releases/search?query=" },
-            "!mdn": { engine: "MDN Web Docs",tmpl: "https://developer.mozilla.org/en-US/search?q=" },
-            "!w":   { engine: "Wikipedia",   tmpl: "https://en.wikipedia.org/wiki/Special:Search?search=" }
+            "!g":      { engine: "Google",           tmpl: "https://www.google.com/search?q=" },
+            "!gh":     { engine: "GitHub",           tmpl: "https://github.com/search?q=" },
+            "!yt":     { engine: "YouTube",          tmpl: "https://www.youtube.com/results?search_query=" },
+            "!aw":     { engine: "ArchWiki",         tmpl: "https://wiki.archlinux.org/index.php?search=" },
+            "!aur":    { engine: "AUR",              tmpl: "https://aur.archlinux.org/packages?K=" },
+            "!fed":    { engine: "Fedora Packages",  tmpl: "https://packages.fedoraproject.org/search?query=" },
+            "!gw":     { engine: "Gentoo Wiki",      tmpl: "https://wiki.gentoo.org/index.php?search=" },
+            "!rs":     { engine: "docs.rs",          tmpl: "https://docs.rs/releases/search?query=" },
+            "!crates": { engine: "crates.io",        tmpl: "https://crates.io/search?q=" },
+            "!npm":    { engine: "npm",              tmpl: "https://www.npmjs.com/search?q=" },
+            "!py":     { engine: "PyPI",             tmpl: "https://pypi.org/search/?q=" },
+            "!nix":    { engine: "NixOS Packages",   tmpl: "https://search.nixos.org/packages?query=" },
+            "!mdn":    { engine: "MDN Web Docs",     tmpl: "https://developer.mozilla.org/en-US/search?q=" },
+            "!maps":   { engine: "OpenStreetMap",    tmpl: "https://www.openstreetmap.org/search?query=" },
+            "!tr":     { engine: "Google Translate", tmpl: "https://translate.google.com/?sl=auto&tl=en&text=" },
+            "!w":      { engine: "Wikipedia",        tmpl: "https://en.wikipedia.org/wiki/Special:Search?search=" }
         };
         const bm = /^(!\w+)\s+(.+)$/.exec(cq);
         if (bm && bangs[bm[1].toLowerCase()]) {
@@ -585,10 +676,24 @@ ColumnLayout {
 
     readonly property string webSearchQuery: root.directActionInfo ? root.directActionInfo.query : ""
 
-    function launchDirectAction(info: var): void {
+    function launchDirectAction(info: var, keepOpen: bool): void {
         const act = info || root.directActionInfo;
         if (!act)
             return;
+        if (act.kind === "shell") {
+            if (keepOpen) {
+                Quickshell.execDetached(["sh", "-c", act.url]);
+            } else {
+                Quickshell.execDetached([
+                    Quickshell.shellPath("scripts/launch-app.sh"),
+                    "terminal-exec",
+                    "sh", "-c",
+                    act.url + "; printf '\\nPress Enter to close...'; read _"
+                ]);
+            }
+            root.closeRequested();
+            return;
+        }
         if (act.kind === "path") {
             root.openFilesRequested(act.url);
             root.closeRequested();
@@ -1195,10 +1300,230 @@ ColumnLayout {
         return result;
     }
 
+    // --- Dev Utilities, World Clock, Epoch & Encoding (pure JS, zero eval/subprocesses) ---
+    function b64EncodeUtf8(input: string): string {
+        const enc = encodeURIComponent(input);
+        const bytes = [];
+        for (let i = 0; i < enc.length; i++) {
+            if (enc[i] === "%" && i + 2 < enc.length) {
+                bytes.push(parseInt(enc.slice(i + 1, i + 3), 16));
+                i += 2;
+            } else {
+                bytes.push(enc.charCodeAt(i));
+            }
+        }
+        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let out = "";
+        for (let i = 0; i < bytes.length; i += 3) {
+            const b0 = bytes[i];
+            const has1 = i + 1 < bytes.length;
+            const has2 = i + 2 < bytes.length;
+            const b1 = has1 ? bytes[i + 1] : 0;
+            const b2 = has2 ? bytes[i + 2] : 0;
+            const n = (b0 << 16) | (b1 << 8) | b2;
+            out += chars[(n >> 18) & 63];
+            out += chars[(n >> 12) & 63];
+            out += has1 ? chars[(n >> 6) & 63] : "=";
+            out += has2 ? chars[n & 63] : "=";
+        }
+        return out;
+    }
+
+    function b64DecodeUtf8(input: string): var {
+        const clean = String(input || "").replace(/\s+/g, "");
+        if (clean.length === 0 || clean.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(clean))
+            return null;
+        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const bytes = [];
+        for (let i = 0; i < clean.length; i += 4) {
+            const c0 = chars.indexOf(clean[i]);
+            const c1 = chars.indexOf(clean[i + 1]);
+            const c2 = clean[i + 2] === "=" ? -1 : chars.indexOf(clean[i + 2]);
+            const c3 = clean[i + 3] === "=" ? -1 : chars.indexOf(clean[i + 3]);
+            if (c0 < 0 || c1 < 0) return null;
+            bytes.push((c0 << 2) | (c1 >> 4));
+            if (c2 >= 0) bytes.push(((c1 & 15) << 4) | (c2 >> 2));
+            if (c3 >= 0) bytes.push(((c2 & 3) << 6) | c3);
+        }
+        let pct = "";
+        for (let j = 0; j < bytes.length; j++)
+            pct += "%" + (bytes[j] < 16 ? "0" : "") + bytes[j].toString(16);
+        try {
+            return decodeURIComponent(pct);
+        } catch (err) {
+            let ascii = "";
+            for (let j = 0; j < bytes.length; j++)
+                ascii += String.fromCharCode(bytes[j]);
+            return ascii;
+        }
+    }
+
+    function evalDevToolExpr(s: string): var {
+        const trimmed = s.trim();
+        const low = trimmed.toLowerCase();
+
+        if (low === "now" || low === "epoch") {
+            const ms = Date.now();
+            const sec = Math.floor(ms / 1000);
+            const d = new Date(ms);
+            const iso = d.toISOString();
+            const loc = Qt.formatDateTime(d, "ddd yyyy-MM-dd hh:mm:ss");
+            return [
+                { title: String(sec), sub: "Unix Epoch Seconds · " + loc + " · Enter to copy", copyVal: String(sec), icon: "󰥔" },
+                { title: iso, sub: "UTC ISO 8601 · Enter to copy", copyVal: iso, icon: "󰥔" },
+                { title: String(ms), sub: "Unix Epoch Milliseconds · Enter to copy", copyVal: String(ms), icon: "󰥔" }
+            ];
+        }
+
+        if (/^(?:\d{10}|\d{13})$/.test(trimmed)) {
+            const ms = trimmed.length === 13 ? Number(trimmed) : Number(trimmed) * 1000;
+            const d = new Date(ms);
+            if (!isNaN(d.getTime())) {
+                const iso = d.toISOString();
+                const loc = Qt.formatDateTime(d, "ddd yyyy-MM-dd hh:mm:ss");
+                const diffSec = Math.round((ms - Date.now()) / 1000);
+                const absS = Math.abs(diffSec);
+                const relUnit = absS >= 86400 ? (Math.round(absS / 86400) + "d")
+                    : (absS >= 3600 ? (Math.round(absS / 3600) + "h") : (Math.round(absS / 60) + "m"));
+                const rel = diffSec === 0 ? "now" : (diffSec > 0 ? ("in " + relUnit) : (relUnit + " ago"));
+                return [
+                    { title: loc, sub: "Local Time (" + rel + ") · Enter to copy", copyVal: loc, icon: "󰥔" },
+                    { title: iso, sub: "UTC ISO 8601 · Enter to copy", copyVal: iso, icon: "󰥔" }
+                ];
+            }
+        }
+
+        const mDate = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(trimmed);
+        if (mDate) {
+            const yy = parseInt(mDate[1], 10);
+            const mm = parseInt(mDate[2], 10) - 1;
+            const dd = parseInt(mDate[3], 10);
+            const hh = mDate[4] !== undefined ? parseInt(mDate[4], 10) : 0;
+            const mi = mDate[5] !== undefined ? parseInt(mDate[5], 10) : 0;
+            const ss = mDate[6] !== undefined ? parseInt(mDate[6], 10) : 0;
+            const dLoc = new Date(yy, mm, dd, hh, mi, ss);
+            const dUtc = new Date(Date.UTC(yy, mm, dd, hh, mi, ss));
+            if (!isNaN(dLoc.getTime())) {
+                const secLoc = Math.floor(dLoc.getTime() / 1000);
+                const secUtc = Math.floor(dUtc.getTime() / 1000);
+                return [
+                    { title: String(secLoc), sub: Qt.formatDateTime(dLoc, "ddd yyyy-MM-dd hh:mm:ss") + " Local · Unix Seconds", copyVal: String(secLoc), icon: "󰃭" },
+                    { title: String(secUtc), sub: dUtc.toISOString() + " · UTC Unix Seconds", copyVal: String(secUtc), icon: "󰃭" }
+                ];
+            }
+        }
+
+        const mTime = /^time(?:\s+(.+))?$/i.exec(trimmed);
+        if (mTime) {
+            const filter = (mTime[1] || "").trim().toLowerCase();
+            const zones = [
+                { city: "UTC",              code: "UTC",   offMin: 0,    def: true,  kw: "utc gmt greenwich zulu" },
+                { city: "London",           code: "GMT",   offMin: 0,    def: true,  kw: "london uk england britain gmt" },
+                { city: "Paris / Berlin",   code: "UTC+1", offMin: 60,   def: false, kw: "paris berlin madrid rome cet europe" },
+                { city: "Riyadh / Baghdad", code: "AST",   offMin: 180,  def: true,  kw: "riyadh ksa saudi ast baghdad doha arabia" },
+                { city: "Dubai",            code: "GST",   offMin: 240,  def: false, kw: "dubai uae gst abudhabi" },
+                { city: "Mumbai / Delhi",   code: "IST",   offMin: 330,  def: false, kw: "mumbai delhi india bangalore ist" },
+                { city: "Singapore",        code: "SGT",   offMin: 480,  def: false, kw: "singapore hong kong shanghai beijing sgt" },
+                { city: "Tokyo / Seoul",    code: "JST",   offMin: 540,  def: true,  kw: "tokyo japan seoul korea jst kst" },
+                { city: "Sydney",           code: "AEST",  offMin: 600,  def: false, kw: "sydney melbourne australia aest" },
+                { city: "New York",         code: "EST",   offMin: -300, def: true,  kw: "new york nyc boston miami toronto est" },
+                { city: "Chicago",          code: "CST",   offMin: -360, def: false, kw: "chicago dallas houston mexico cst" },
+                { city: "Los Angeles / SF", code: "PST",   offMin: -480, def: true,  kw: "los angeles la sf san francisco seattle pst" },
+                { city: "Sao Paulo",        code: "BRT",   offMin: -180, def: false, kw: "sao paulo brazil rio brt" }
+            ];
+            const wdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            const nowMs = Date.now();
+            const out = [];
+            for (let zi = 0; zi < zones.length; zi++) {
+                const z = zones[zi];
+                if (filter.length === 0 ? !z.def : (z.city.toLowerCase().indexOf(filter) === -1 && z.kw.indexOf(filter) === -1 && z.code.toLowerCase().indexOf(filter) === -1))
+                    continue;
+                const zd = new Date(nowMs + z.offMin * 60000);
+                const hh = (zd.getUTCHours() < 10 ? "0" : "") + zd.getUTCHours();
+                const mi = (zd.getUTCMinutes() < 10 ? "0" : "") + zd.getUTCMinutes();
+                const wd = wdays[zd.getUTCDay()];
+                const tStr = hh + ":" + mi;
+                out.push({
+                    title: tStr + " · " + z.city,
+                    sub: wd + " · Standard " + z.code + " · Enter to copy",
+                    copyVal: tStr,
+                    icon: "󰥔"
+                });
+            }
+            if (out.length > 0)
+                return out;
+        }
+
+        if (low === "uuid") {
+            const hex = "0123456789abcdef";
+            let u = "";
+            for (let k = 0; k < 36; k++) {
+                if (k === 8 || k === 13 || k === 18 || k === 23) u += "-";
+                else if (k === 14) u += "4";
+                else if (k === 19) u += hex[(Math.floor(Math.random() * 16) & 0x3) | 0x8];
+                else u += hex[Math.floor(Math.random() * 16)];
+            }
+            return [
+                { title: u, sub: "UUID v4 (lowercase) · Enter to copy", copyVal: u, icon: "󰌋" },
+                { title: u.toUpperCase(), sub: "UUID v4 (UPPERCASE) · Enter to copy", copyVal: u.toUpperCase(), icon: "󰌋" }
+            ];
+        }
+
+        const mPass = /^pass(?:word)?(?:\s+(\d+))?$/i.exec(trimmed);
+        if (mPass) {
+            const len = Math.max(8, Math.min(64, mPass[1] ? parseInt(mPass[1], 10) : 20));
+            const symSet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_+=";
+            const alnumSet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+            let p1 = "";
+            let p2 = "";
+            for (let k = 0; k < len; k++) {
+                p1 += symSet[Math.floor(Math.random() * symSet.length)];
+                p2 += alnumSet[Math.floor(Math.random() * alnumSet.length)];
+            }
+            return [
+                { title: p1, sub: len + "-char Strong Password (symbols) · Enter to copy", copyVal: p1, icon: "󰌾" },
+                { title: p2, sub: len + "-char Alphanumeric Password · Enter to copy", copyVal: p2, icon: "󰌾" }
+            ];
+        }
+
+        const mB64 = /^b64\s+(.+)$/i.exec(trimmed);
+        if (mB64) {
+            const enc = root.b64EncodeUtf8(mB64[1]);
+            return [{ title: enc, sub: "Base64 Encoded (UTF-8) · Enter to copy", copyVal: enc, icon: "󰅪" }];
+        }
+
+        const mUnb64 = /^unb64\s+(.+)$/i.exec(trimmed);
+        if (mUnb64) {
+            const dec = root.b64DecodeUtf8(mUnb64[1]);
+            if (dec !== null)
+                return [{ title: dec, sub: "Base64 Decoded · Enter to copy", copyVal: dec, icon: "󰅪" }];
+        }
+
+        const mUrl = /^url\s+(.+)$/i.exec(trimmed);
+        if (mUrl) {
+            const enc = encodeURIComponent(mUrl[1]);
+            return [{ title: enc, sub: "URL Percent-Encoded · Enter to copy", copyVal: enc, icon: "󰖟" }];
+        }
+
+        const mUnurl = /^unurl\s+(.+)$/i.exec(trimmed);
+        if (mUnurl) {
+            try {
+                const dec = decodeURIComponent(mUnurl[1]);
+                return [{ title: dec, sub: "URL Decoded · Enter to copy", copyVal: dec, icon: "󰖟" }];
+            } catch (err) {}
+        }
+
+        return null;
+    }
+
     function evalExpression(rawExpr: string): var {
         const s = (rawExpr || "").trim();
         if (s.length === 0 || s.length > 160)
             return [];
+
+        const devCards = evalDevToolExpr(s);
+        if (devCards !== null)
+            return devCards;
 
         const colorCards = inspectColorExpr(s);
         if (colorCards !== null)
@@ -1321,6 +1646,10 @@ ColumnLayout {
         { id: "notifications",title: "Open Alerts & Agenda",        sub: "Calendar, Pomodoro, Weather & Alerts",icon: "󰂚", kw: "notifications alerts calendar agenda" },
         { id: "hub-cycle",   title: "Cycle Hub Layout Style",       sub: "Switch Cupertino, Stage, Cockpit, Bento", icon: "󰕰", kw: "hub layout cycle cupertino stage cockpit bento" },
         { id: "bar-cycle",   title: "Cycle Top Bar UI Style",       sub: "Switch Island, Split, Sequoia, Modular", icon: "󰘔", kw: "bar style cycle island split menubar" },
+        { id: "anim-speed",  title: "Cycle UI Animation Speed",     sub: "Switch Snappy (0.65×), Balanced, Relaxed", icon: "󰓅", kw: "animation speed snappy balanced relaxed fps performance" },
+        { id: "warm-cache",  title: "Toggle Warm Panel Cache",      sub: "Keep Launcher & Settings cached for 0ms reopen", icon: "󰍛", kw: "warm cache ram performance framerate instant reopen" },
+        { id: "win-jump",    title: "Jump to Open Window (@)",      sub: "Search & switch directly to any live window", icon: "󰖯", kw: "window jump focus switch open windows" },
+        { id: "clear-notifs",title: "Clear Notification History",   sub: "Dismiss all stored desktop notifications", icon: "󰂜", kw: "clear notifications alerts dismiss" },
         { id: "reload-wm",   title: "Reload MangoWC Config",        sub: "mmsg dispatch reload_config",        icon: "󰑐", kw: "reload mango config wm" },
         { id: "restart-qs",  title: "Restart Aurora Shell",         sub: "Reload Quickshell cleanly in place", icon: "󰑐", kw: "restart quickshell shell reload" }
     ]
@@ -1347,11 +1676,15 @@ ColumnLayout {
         if (cmdId === "kb-layout")
             return { has: true, active: false, label: MangoState.kbLayoutShort || "EN" };
         if (cmdId === "dark-light")
-            return { has: true, active: Theme.scheme === "light", label: Theme.scheme === "light" ? "Light" : "Dark" };
+            return { has: true, active: Theme.colorScheme === "light", label: Theme.colorScheme === "light" ? "Light" : "Dark" };
         if (cmdId === "hub-cycle")
             return { has: true, active: false, label: ShellState.hubUiStyle };
         if (cmdId === "bar-cycle")
             return { has: true, active: false, label: ShellState.barUiStyle };
+        if (cmdId === "anim-speed")
+            return { has: true, active: ShellState.uiAnimSpeed === "snappy", label: ShellState.uiAnimSpeed };
+        if (cmdId === "warm-cache")
+            return { has: true, active: ShellState.warmPanelCache, label: ShellState.warmPanelCache ? "ON" : "OFF" };
         return { has: false, active: false, label: "" };
     }
 
@@ -1487,6 +1820,7 @@ ColumnLayout {
         if (root.effectiveMode === "snippets") return root.filteredSnippets.length;
         if (root.effectiveMode === "calc") return root.calcResults.length;
         if (root.effectiveMode === "cmds") return root.filteredCommands.length;
+        if (root.effectiveMode === "windows") return root.filteredWindows.length;
         return root.filteredEmojis.length;
     }
 
@@ -1502,11 +1836,12 @@ ColumnLayout {
         root.selectedIndex = (root.selectedIndex + delta + count) % count;
         if (root.inAppGrid) appGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
         else if (root.effectiveMode === "apps") appList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        else if (root.effectiveMode === "clip") clipList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        else if (root.effectiveMode === "snippets") snipList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        else if (root.effectiveMode === "calc") calcList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        else if (root.effectiveMode === "cmds") cmdsList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        else if (root.effectiveMode === "emoji") emojiGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
+        else if (root.effectiveMode === "clip" && clipLoader.item) clipLoader.item.scrollToIndex(root.selectedIndex);
+        else if (root.effectiveMode === "snippets" && snippetsLoader.item) snippetsLoader.item.scrollToIndex(root.selectedIndex);
+        else if (root.effectiveMode === "calc" && calcLoader.item) calcLoader.item.scrollToIndex(root.selectedIndex);
+        else if (root.effectiveMode === "cmds" && cmdsLoader.item) cmdsLoader.item.scrollToIndex(root.selectedIndex);
+        else if (root.effectiveMode === "emoji" && emojiLoader.item) emojiLoader.item.scrollToIndex(root.selectedIndex);
+        else if (root.effectiveMode === "windows" && windowsLoader.item) windowsLoader.item.scrollToIndex(root.selectedIndex);
     }
 
     function launchEntry(entry: var, forceTerminal: bool): void {
@@ -1522,7 +1857,7 @@ ColumnLayout {
     }
 
     function cycleMode(delta: int): void {
-        const order = ["apps", "clip", "snippets", "calc", "cmds", "emoji"];
+        const order = ["apps", "clip", "snippets", "calc", "cmds", "emoji", "windows"];
         const idx = Math.max(0, order.indexOf(root.effectiveMode));
         const next = order[(idx + delta + order.length) % order.length];
         root.openInMode(next);
@@ -1531,6 +1866,10 @@ ColumnLayout {
     function runQuickCommand(cmdId: string): void {
         if (cmdId === "snippets") {
             root.openInMode("snippets");
+            return;
+        }
+        if (cmdId === "win-jump") {
+            root.openInMode("windows");
             return;
         }
         root.closeRequested();
@@ -1642,6 +1981,12 @@ ColumnLayout {
             ShellState.cycleHubUiStyle();
         } else if (cmdId === "bar-cycle") {
             ShellState.cycleBarUiStyle();
+        } else if (cmdId === "anim-speed") {
+            ShellState.cycleUiAnimSpeed();
+        } else if (cmdId === "warm-cache") {
+            ShellState.setPref("warmPanelCache", !ShellState.warmPanelCache);
+        } else if (cmdId === "clear-notifs") {
+            ShellState.clearHistory();
         } else if (cmdId === "reload-wm") {
             Quickshell.execDetached(["mmsg", "dispatch", "reload_config"]);
         } else if (cmdId === "restart-qs") {
@@ -1651,7 +1996,7 @@ ColumnLayout {
 
     function activateSelected(keepOpen: bool): void {
         if (root.effectiveMode === "apps" && root.directActionInfo !== null) {
-            root.launchDirectAction(root.directActionInfo);
+            root.launchDirectAction(root.directActionInfo, !!keepOpen);
             return;
         }
         if (root.effectiveMode === "apps" && root.filteredApps.length === 0 && root.cleanQuery.length > 0) {
@@ -1678,12 +2023,14 @@ ColumnLayout {
             }
         } else if (root.effectiveMode === "cmds" && idx < root.filteredCommands.length) {
             runQuickCommand(root.filteredCommands[idx].id);
+        } else if (root.effectiveMode === "windows" && idx < root.filteredWindows.length) {
+            root.focusWindowClient(root.filteredWindows[idx]);
         } else if (root.effectiveMode === "emoji" && idx < root.filteredEmojis.length) {
             pickEmoji(root.filteredEmojis[idx].g, !!keepOpen);
         }
     }
 
-    readonly property bool anyInputFocused: searchInput.activeFocus || snipTitleInput.activeFocus || snipTagInput.activeFocus || snipBodyInput.activeFocus
+    readonly property bool anyInputFocused: searchInput.activeFocus || (snippetsLoader.item ? !!snippetsLoader.item.hasInputFocus : false)
     onAnyInputFocusedChanged: root.searchFocusChanged(anyInputFocused)
 
     // --- M3 Expressive Spotlight Search / App Drawer Header (DarkShadowShell LauncherM3) ---
@@ -1713,6 +2060,7 @@ ColumnLayout {
                     if (root.effectiveMode === "calc") return "󰪚";
                     if (root.effectiveMode === "cmds") return "󰘳";
                     if (root.effectiveMode === "emoji") return "󰞅";
+                    if (root.effectiveMode === "windows") return "󰖯";
                     return "󰍉";
                 }
                 font.family: Theme.iconFont
@@ -1732,10 +2080,11 @@ ColumnLayout {
                     text: {
                         if (root.effectiveMode === "clip") return "Search clipboard history...";
                         if (root.effectiveMode === "snippets") return "Search snippets by title, tag, or body...";
-                        if (root.effectiveMode === "calc") return "Math (1920*1080), units (100f to c, 2 gib to mb), or #hex...";
+                        if (root.effectiveMode === "calc") return "Math, units (100f to c), now/epoch, time <city>, uuid, pass, b64, #hex...";
                         if (root.effectiveMode === "cmds") return "Search desktop commands...";
                         if (root.effectiveMode === "emoji") return "Search emojis & Nerd Font icons...";
-                        return "Search apps, ? web, > cmds, ; snippets, = math...";
+                        if (root.effectiveMode === "windows") return "Jump to open window by title, app, or tag...";
+                        return "Search apps, @ windows, $ run, ? web, > cmds, ; snippets, = math...";
                     }
                     elide: Text.ElideRight
                     width: parent.width
@@ -1762,7 +2111,7 @@ ColumnLayout {
 
                     Keys.onPressed: event => {
                         if (event.modifiers & Qt.AltModifier) {
-                            const modes = ["apps", "clip", "snippets", "calc", "cmds", "emoji"];
+                            const modes = ["apps", "clip", "snippets", "calc", "cmds", "emoji", "windows"];
                             let mIdx = -1;
                             if (event.key === Qt.Key_1) mIdx = 0;
                             else if (event.key === Qt.Key_2) mIdx = 1;
@@ -1770,6 +2119,7 @@ ColumnLayout {
                             else if (event.key === Qt.Key_4) mIdx = 3;
                             else if (event.key === Qt.Key_5) mIdx = 4;
                             else if (event.key === Qt.Key_6) mIdx = 5;
+                            else if (event.key === Qt.Key_7) mIdx = 6;
                             if (mIdx >= 0) {
                                 root.openInMode(modes[mIdx]);
                                 event.accepted = true;
@@ -1798,6 +2148,14 @@ ColumnLayout {
                                 return;
                             }
                         }
+                        if (root.effectiveMode === "windows" && (event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F) {
+                            const idx = root.selectedIndex;
+                            if (idx < root.filteredWindows.length) {
+                                root.toggleWindowFloat(root.filteredWindows[idx]);
+                                event.accepted = true;
+                                return;
+                            }
+                        }
                         if (root.effectiveMode === "snippets" && (event.modifiers & Qt.ControlModifier)) {
                             if (event.key === Qt.Key_N) {
                                 root.openSnippetComposer(false, "", null);
@@ -1817,6 +2175,10 @@ ColumnLayout {
                                 return;
                             } else if (root.effectiveMode === "snippets" && idx < root.filteredSnippets.length) {
                                 root.runSnippetAction("delete", root.filteredSnippets[idx].id, false);
+                                event.accepted = true;
+                                return;
+                            } else if (root.effectiveMode === "windows" && idx < root.filteredWindows.length) {
+                                root.closeWindowClient(root.filteredWindows[idx]);
                                 event.accepted = true;
                                 return;
                             }
@@ -1845,11 +2207,13 @@ ColumnLayout {
                         }
                     }
                     Keys.onUpPressed: {
-                        const step = root.inAppGrid ? -appGrid.gridCols : (root.effectiveMode === "emoji" ? -emojiGrid.gridCols : -1);
+                        const emCols = (emojiLoader.item && emojiLoader.item.gridCols) ? emojiLoader.item.gridCols : 6;
+                        const step = root.inAppGrid ? -appGrid.gridCols : (root.effectiveMode === "emoji" ? -emCols : -1);
                         root.moveSelection(step);
                     }
                     Keys.onDownPressed: {
-                        const step = root.inAppGrid ? appGrid.gridCols : (root.effectiveMode === "emoji" ? emojiGrid.gridCols : 1);
+                        const emCols = (emojiLoader.item && emojiLoader.item.gridCols) ? emojiLoader.item.gridCols : 6;
+                        const step = root.inAppGrid ? appGrid.gridCols : (root.effectiveMode === "emoji" ? emCols : 1);
                         root.moveSelection(step);
                     }
                     Keys.onTabPressed: event => {
@@ -1974,7 +2338,8 @@ ColumnLayout {
                         { id: "snippets", label: "Snippets",  icon: "󰅍" },
                         { id: "calc",     label: "Calc",      icon: "󰪚" },
                         { id: "cmds",     label: "Commands",  icon: "󰘳" },
-                        { id: "emoji",    label: "Emoji",     icon: "󰞅" }
+                        { id: "emoji",    label: "Emoji",     icon: "󰞅" },
+                        { id: "windows",  label: "Windows",   icon: "󰖯" }
                     ]
 
                     delegate: Rectangle {
@@ -2251,7 +2616,7 @@ ColumnLayout {
                 implicitWidth: webGoLbl.implicitWidth + 16
                 radius: Theme.r(13)
                 color: Theme.m3Primary
-                Text { id: webGoLbl; anchors.centerIn: parent; text: (root._fallbackAction && root._fallbackAction.kind === "path") ? "Files" : "Open"; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.m3OnPrimary }
+                Text { id: webGoLbl; anchors.centerIn: parent; text: root._fallbackAction ? (root._fallbackAction.kind === "path" ? "Files" : (root._fallbackAction.kind === "shell" ? "Run" : "Open")) : "Open"; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.m3OnPrimary }
             }
         }
 
@@ -2260,7 +2625,7 @@ ColumnLayout {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.launchDirectAction(root._fallbackAction)
+            onClicked: mouse => root.launchDirectAction(root._fallbackAction, !!(mouse.modifiers & Qt.ShiftModifier))
         }
     }
 
@@ -2334,7 +2699,8 @@ ColumnLayout {
                                 id: qIcon
                                 anchors.fill: parent
                                 asynchronous: true
-                                readonly property string resolvedIcon: Quickshell.iconPath(qTile.modelData.icon, true)
+                                sourceSize: Qt.size(44, 44)
+                                readonly property string resolvedIcon: LauncherIndex.resolveIcon(qTile.modelData.icon)
                                 source: resolvedIcon
                                 visible: resolvedIcon.length > 0 && status === Image.Ready
                             }
@@ -2409,9 +2775,10 @@ ColumnLayout {
             anchors.fill: parent
             cellWidth: Math.floor(width / gridCols)
             cellHeight: 88
+            cacheBuffer: 176
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: root.filteredApps
+            model: appGrid.shownMode ? root.filteredApps : []
 
             delegate: Rectangle {
                 id: gridTile
@@ -2445,7 +2812,8 @@ ColumnLayout {
                             id: gridIcon
                             anchors.fill: parent
                             asynchronous: true
-                            readonly property string resolvedIcon: Quickshell.iconPath(gridTile.modelData.icon, true)
+                            sourceSize: Qt.size(44, 44)
+                            readonly property string resolvedIcon: LauncherIndex.resolveIcon(gridTile.modelData.icon)
                             source: resolvedIcon
                             visible: resolvedIcon.length > 0 && status === Image.Ready
                         }
@@ -2505,9 +2873,10 @@ ColumnLayout {
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             anchors.fill: parent
             spacing: 4
+            cacheBuffer: 180
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: root.filteredApps
+            model: appList.shownMode ? root.filteredApps : []
 
             delegate: Rectangle {
                 id: appRow
@@ -2543,7 +2912,8 @@ ColumnLayout {
                             id: appIcon
                             anchors.fill: parent
                             asynchronous: true
-                            readonly property string resolvedIcon: Quickshell.iconPath(appRow.modelData.icon, true)
+                            sourceSize: Qt.size(38, 38)
+                            readonly property string resolvedIcon: LauncherIndex.resolveIcon(appRow.modelData.icon)
                             source: resolvedIcon
                             visible: resolvedIcon.length > 0 && status === Image.Ready
                         }
@@ -2762,15 +3132,27 @@ ColumnLayout {
             }
         }
 
-        // 2. Clipboard History List + Filters + Inline Preview
-        ColumnLayout {
-            id: clipWrap
+        // 2. Clipboard History List + Filters + Inline Preview (Lazy Loaded)
+        Loader {
+            id: clipLoader
+            anchors.fill: parent
             readonly property bool shownMode: root.effectiveMode === "clip"
             opacity: shownMode ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-            anchors.fill: parent
-            spacing: 6
+            active: root._loadedClip
+            sourceComponent: clipViewComp
+        }
+
+        Component {
+            id: clipViewComp
+
+            ColumnLayout {
+                id: clipWrap
+                spacing: 6
+                function scrollToIndex(idx: int): void {
+                    clipList.positionViewAtIndex(idx, ListView.Contain);
+                }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -2834,9 +3216,10 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 4
+                cacheBuffer: 160
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                model: root.filteredClipboard
+                model: clipLoader.shownMode ? root.filteredClipboard : []
 
                 remove: Transition {
                     enabled: !Theme.reducedMotion
@@ -3112,20 +3495,37 @@ ColumnLayout {
                     }
                 }
             }
+            }
         }
 
-        // 3. Calculator Results & History
-        ListView {
-            id: calcList
+        // 3. Calculator, Dev Tools & History (Lazy Loaded)
+        Loader {
+            id: calcLoader
+            anchors.fill: parent
             readonly property bool shownMode: root.effectiveMode === "calc"
             opacity: shownMode ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-            anchors.fill: parent
-            spacing: 4
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.calcResults
+            active: root._loadedCalc
+            sourceComponent: calcViewComp
+        }
+
+        Component {
+            id: calcViewComp
+
+            Item {
+                function scrollToIndex(idx: int): void {
+                    calcList.positionViewAtIndex(idx, ListView.Contain);
+                }
+
+                ListView {
+                    id: calcList
+                    anchors.fill: parent
+                    spacing: 4
+                    cacheBuffer: 180
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: calcLoader.shownMode ? root.calcResults : []
 
             remove: Transition {
                 enabled: !Theme.reducedMotion
@@ -3275,20 +3675,38 @@ ColumnLayout {
                     }
                 }
             }
+            }
+            }
         }
 
-        // 4. Quick Desktop Commands
-        ListView {
-            id: cmdsList
+        // 4. Quick Desktop Commands (Lazy Loaded)
+        Loader {
+            id: cmdsLoader
+            anchors.fill: parent
             readonly property bool shownMode: root.effectiveMode === "cmds"
             opacity: shownMode ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-            anchors.fill: parent
-            spacing: 4
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.filteredCommands
+            active: root._loadedCmds
+            sourceComponent: cmdsViewComp
+        }
+
+        Component {
+            id: cmdsViewComp
+
+            Item {
+                function scrollToIndex(idx: int): void {
+                    cmdsList.positionViewAtIndex(idx, ListView.Contain);
+                }
+
+                ListView {
+                    id: cmdsList
+                    anchors.fill: parent
+                    spacing: 4
+                    cacheBuffer: 180
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: cmdsLoader.shownMode ? root.filteredCommands : []
 
             delegate: Rectangle {
                 id: cmdRow
@@ -3400,17 +3818,32 @@ ColumnLayout {
                     onClicked: root.runQuickCommand(cmdRow.modelData.id)
                 }
             }
+            }
+            }
         }
 
-        // 5. Emoji & Nerd Font Picker (with Categories, Recents & Name Bar)
-        ColumnLayout {
-            id: emojiWrap
+        // 5. Emoji & Nerd Font Picker (Lazy Loaded)
+        Loader {
+            id: emojiLoader
+            anchors.fill: parent
             readonly property bool shownMode: root.effectiveMode === "emoji"
             opacity: shownMode ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-            anchors.fill: parent
-            spacing: 6
+            active: root._loadedEmoji
+            sourceComponent: emojiViewComp
+        }
+
+        Component {
+            id: emojiViewComp
+
+            ColumnLayout {
+                id: emojiWrap
+                property alias gridCols: emojiGrid.gridCols
+                spacing: 6
+                function scrollToIndex(idx: int): void {
+                    emojiGrid.positionViewAtIndex(idx, GridView.Contain);
+                }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -3526,9 +3959,10 @@ ColumnLayout {
                 Layout.fillHeight: true
                 cellWidth: Math.floor(width / gridCols)
                 cellHeight: 56
+                cacheBuffer: 168
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                model: root.filteredEmojis
+                model: emojiLoader.shownMode ? root.filteredEmojis : []
 
                 delegate: Rectangle {
                     id: emojiCell
@@ -3570,18 +4004,56 @@ ColumnLayout {
                     }
                 }
             }
+            }
         }
 
-        // 6. Snippets Vault List + Animated Inline Composer
-        ColumnLayout {
-            id: snippetsWrap
+        // 6. Snippets Vault List + Animated Inline Composer (Lazy Loaded)
+        Loader {
+            id: snippetsLoader
+            anchors.fill: parent
+            anchors.margins: 10
             readonly property bool shownMode: root.effectiveMode === "snippets"
             opacity: shownMode ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 8
+            active: root._loadedSnippets
+            sourceComponent: snippetsViewComp
+            onLoaded: {
+                if (item) {
+                    item.syncFromRoot();
+                    if (root._pendingFocusComposer) {
+                        root._pendingFocusComposer = false;
+                        item.focusTitle();
+                    }
+                }
+            }
+        }
+
+        Component {
+            id: snippetsViewComp
+
+            ColumnLayout {
+                id: snippetsWrap
+                spacing: 8
+                readonly property bool hasInputFocus: snipTitleInput.activeFocus || snipTagInput.activeFocus || snipBodyInput.activeFocus
+                function syncFromRoot(): void {
+                    snipTitleInput.text = root.composerTitle;
+                    snipTagInput.text = root.composerTag;
+                    snipBodyInput.text = root.composerBody;
+                }
+                function focusTitle(): void {
+                    snipTitleInput.forceActiveFocus();
+                }
+                function scrollToIndex(idx: int): void {
+                    snipList.positionViewAtIndex(idx, ListView.Contain);
+                }
+                Connections {
+                    target: root
+                    function onComposerSeqChanged() {
+                        snippetsWrap.syncFromRoot();
+                    }
+                }
+                Component.onCompleted: syncFromRoot()
 
             // Tag Filter Chips
             Flickable {
@@ -3708,6 +4180,10 @@ ColumnLayout {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 clip: true
+                                onTextChanged: {
+                                    if (text !== root.composerTitle)
+                                        root.composerTitle = text;
+                                }
                                 Keys.onTabPressed: snipTagInput.forceActiveFocus()
                                 Keys.onEscapePressed: {
                                     root.composerOpen = false;
@@ -3754,6 +4230,10 @@ ColumnLayout {
                                 font.family: Theme.monoFont
                                 font.pixelSize: 10
                                 clip: true
+                                onTextChanged: {
+                                    if (text !== root.composerTag)
+                                        root.composerTag = text;
+                                }
                                 Keys.onTabPressed: {
                                     if (root._composerClipboardMode)
                                         snipTitleInput.forceActiveFocus();
@@ -3815,6 +4295,10 @@ ColumnLayout {
                                 font.family: Theme.monoFont
                                 font.pixelSize: 11
                                 wrapMode: TextEdit.Wrap
+                                onTextChanged: {
+                                    if (text !== root.composerBody)
+                                        root.composerBody = text;
+                                }
                                 onCursorRectangleChanged: {
                                     const cr = cursorRectangle;
                                     if (cr.y < snipBodyFlick.contentY)
@@ -3941,9 +4425,10 @@ ColumnLayout {
                 Layout.fillHeight: true
                 visible: !root.snippetsLoading && root.filteredSnippets.length > 0
                 spacing: 4
+                cacheBuffer: 160
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                model: root.filteredSnippets
+                model: snippetsLoader.shownMode ? root.filteredSnippets : []
 
                 remove: Transition {
                     enabled: !Theme.reducedMotion
@@ -4135,6 +4620,317 @@ ColumnLayout {
                     }
                 }
             }
+            }
+        }
+
+        // 7. Live Window Jump (Lazy Loaded)
+        Loader {
+            id: windowsLoader
+            anchors.fill: parent
+            readonly property bool shownMode: root.effectiveMode === "windows"
+            opacity: shownMode ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            active: root._loadedWindows
+            sourceComponent: windowsViewComp
+        }
+
+        Component {
+            id: windowsViewComp
+
+            Item {
+                function scrollToIndex(idx: int): void {
+                    winList.positionViewAtIndex(idx, ListView.Contain);
+                }
+
+                ListView {
+                    id: winList
+                    anchors.fill: parent
+                    spacing: 4
+                    cacheBuffer: 180
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: windowsLoader.shownMode ? root.filteredWindows : []
+
+                    delegate: Rectangle {
+                        id: winRow
+                        required property var modelData
+                        required property int index
+
+                        readonly property bool isSelected: winRow.index === root.selectedIndex
+                        readonly property int winId: parseInt(winRow.modelData.id, 10) || 0
+                        readonly property string appId: String(winRow.modelData.appid || "")
+                        readonly property int primaryTag: (Array.isArray(winRow.modelData.tags) && winRow.modelData.tags.length > 0) ? Number(winRow.modelData.tags[0]) : 0
+                        readonly property bool pickingTag: root.moveTagWindowId > 0 && root.moveTagWindowId === winRow.winId
+
+                        width: winList.width
+                        height: winRow.pickingTag ? 92 : 58
+                        radius: Theme.r(winMouse.pressed ? 16 : 22)
+                        scale: winMouse.pressed ? 0.985 : 1.0
+                        color: winRow.isSelected
+                            ? Theme.m3PrimaryContainer
+                            : (winMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
+
+                        Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        MouseArea {
+                            id: winMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.selectedIndex = winRow.index
+                            onClicked: root.focusWindowClient(winRow.modelData)
+                        }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            anchors.topMargin: 8
+                            anchors.bottomMargin: 8
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Rectangle {
+                                    implicitWidth: 34
+                                    implicitHeight: 34
+                                    radius: Theme.r(11)
+                                    color: winIc.visible ? "transparent" : (winRow.isSelected ? Theme.m3Primary : Theme.m3SurfaceHigh)
+
+                                    IconImage {
+                                        id: winIc
+                                        anchors.fill: parent
+                                        asynchronous: true
+                                        sourceSize: Qt.size(34, 34)
+                                        readonly property string resolvedIcon: LauncherIndex.resolveClientIcon(winRow.appId)
+                                        source: resolvedIcon
+                                        visible: resolvedIcon.length > 0 && status === Image.Ready
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !winIc.visible
+                                        text: "󰖯"
+                                        font.family: Theme.iconFont
+                                        font.pixelSize: 16
+                                        color: winRow.isSelected ? Theme.m3OnPrimary : Theme.m3Primary
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Rectangle {
+                                            visible: !!winRow.modelData.is_focused
+                                            implicitWidth: 7
+                                            implicitHeight: 7
+                                            radius: 3.5
+                                            color: Theme.m3Primary
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: String(winRow.modelData.title || winRow.appId || "Window")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 12
+                                            font.weight: winRow.isSelected ? Font.Bold : Font.DemiBold
+                                            color: winRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3Ink
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Text {
+                                            elide: Text.ElideRight
+                                            text: (winRow.appId.length > 0 ? winRow.appId : "window")
+                                                + (winRow.modelData.monitor ? (" · " + winRow.modelData.monitor) : "")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 10
+                                            color: winRow.isSelected ? Theme.m3OnPrimaryContainer : Theme.m3InkDim
+                                        }
+
+                                        Rectangle {
+                                            visible: winRow.primaryTag > 0
+                                            implicitHeight: 18
+                                            implicitWidth: wTagLbl.implicitWidth + 10
+                                            radius: Theme.r(9)
+                                            color: winRow.pickingTag ? Theme.m3Primary : Theme.m3SecondaryContainer
+
+                                            Text {
+                                                id: wTagLbl
+                                                anchors.centerIn: parent
+                                                text: "Tag " + winRow.primaryTag
+                                                font.family: Theme.monoFont
+                                                font.pixelSize: 8
+                                                font.weight: Font.Bold
+                                                color: winRow.pickingTag ? Theme.m3OnPrimary : Theme.m3OnSecondaryContainer
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    root.moveTagWindowId = (root.moveTagWindowId === winRow.winId) ? 0 : winRow.winId;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: !!winRow.modelData.is_floating
+                                            implicitHeight: 18
+                                            implicitWidth: fltLbl.implicitWidth + 10
+                                            radius: Theme.r(9)
+                                            color: Theme.m3SurfaceC
+
+                                            Text {
+                                                id: fltLbl
+                                                anchors.centerIn: parent
+                                                text: "Float"
+                                                font.family: Theme.monoFont
+                                                font.pixelSize: 8
+                                                font.weight: Font.Bold
+                                                color: Theme.m3Primary
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 26
+                                    implicitHeight: 26
+                                    radius: Theme.r(13)
+                                    scale: wFltMouse.pressed ? 0.90 : 1.0
+                                    color: !!winRow.modelData.is_floating
+                                        ? Theme.m3Primary
+                                        : (wFltMouse.containsMouse ? Theme.m3SurfaceHighest : "transparent")
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰒄"
+                                        font.family: Theme.iconFont
+                                        font.pixelSize: 12
+                                        color: !!winRow.modelData.is_floating ? Theme.m3OnPrimary : Theme.m3InkDim
+                                    }
+
+                                    MouseArea {
+                                        id: wFltMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.toggleWindowFloat(winRow.modelData)
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 26
+                                    implicitHeight: 26
+                                    radius: Theme.r(13)
+                                    scale: wClsMouse.pressed ? 0.90 : 1.0
+                                    color: wClsMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰅖"
+                                        font.family: Theme.iconFont
+                                        font.pixelSize: 11
+                                        color: wClsMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim
+                                    }
+
+                                    MouseArea {
+                                        id: wClsMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.closeWindowClient(winRow.modelData)
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: winRow.isSelected
+                                    implicitHeight: 24
+                                    implicitWidth: jmpLbl.implicitWidth + 14
+                                    radius: Theme.r(12)
+                                    color: Theme.m3Primary
+
+                                    Text {
+                                        id: jmpLbl
+                                        anchors.centerIn: parent
+                                        text: "Jump"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 9
+                                        font.weight: Font.Bold
+                                        color: Theme.m3OnPrimary
+                                    }
+                                }
+                            }
+
+                            // Inline 1..9 Move-to-Tag Picker
+                            RowLayout {
+                                visible: winRow.pickingTag
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                Text {
+                                    text: "Move to Tag:"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 9
+                                    color: Theme.m3InkDim
+                                }
+
+                                Repeater {
+                                    model: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+                                    delegate: Rectangle {
+                                        id: tagMvBtn
+                                        required property int modelData
+                                        readonly property bool onTag: winRow.primaryTag === tagMvBtn.modelData
+                                        implicitWidth: 24
+                                        implicitHeight: 22
+                                        radius: Theme.r(7)
+                                        color: tagMvBtn.onTag ? Theme.m3Primary : (tagMvMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceC)
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: String(tagMvBtn.modelData)
+                                            font.family: Theme.monoFont
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                            color: tagMvBtn.onTag ? Theme.m3OnPrimary : Theme.m3Ink
+                                        }
+
+                                        MouseArea {
+                                            id: tagMvMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.moveWindowToTag(winRow.modelData, tagMvBtn.modelData)
+                                        }
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Empty / Loading / Error State Text
@@ -4166,6 +4962,7 @@ ColumnLayout {
                         if (root.effectiveMode === "calc") return "󰪚";
                         if (root.effectiveMode === "cmds") return "󰘳";
                         if (root.effectiveMode === "emoji") return "󰞅";
+                        if (root.effectiveMode === "windows") return "󰖯";
                         return "󰍉";
                     }
                     font.family: Theme.iconFont
@@ -4187,11 +4984,13 @@ ColumnLayout {
                             : "No saved snippets yet. Click + New or + Clipboard above.";
                     }
                     if (root.effectiveMode === "calc")
-                        return "Enter math, hex (0xff), units (100f to c), #hex, or use ans";
+                        return "Enter math, units, now/epoch, time <city>, uuid, pass, b64 <txt>, or #hex";
                     if (root.effectiveMode === "cmds")
                         return "No matching commands";
                     if (root.effectiveMode === "emoji")
                         return "No matching emojis or glyphs";
+                    if (root.effectiveMode === "windows")
+                        return root.windowsLoading ? "Scanning open windows..." : "No matching open windows";
                     return "No matching applications";
                 }
                 font.family: Theme.fontFamily
@@ -4230,16 +5029,18 @@ ColumnLayout {
                     if (root.effectiveMode === "clip")
                         return [{ k: "Space", l: "Preview" }, { k: "Ctrl+P", l: "Pin" }, { k: "Shift+Enter", l: "Copy Only" }, { k: "Shift+Del", l: "Delete" }];
                     if (root.effectiveMode === "snippets")
-                        return [{ k: "Ctrl+N", l: "New" }, { k: "Ctrl+P", l: "Pin" }, { k: "Shift+Enter", l: "Raw Copy" }, { k: "Alt+1..6", l: "Modes" }];
+                        return [{ k: "Ctrl+N", l: "New" }, { k: "Ctrl+P", l: "Pin" }, { k: "Shift+Enter", l: "Raw Copy" }, { k: "Alt+1..7", l: "Modes" }];
                     if (root.effectiveMode === "calc")
-                        return [{ k: "Enter", l: "Copy" }, { k: "Shift+Enter", l: "Chain" }, { k: "Esc", l: "Clear" }, { k: "Alt+1..6", l: "Modes" }];
+                        return [{ k: "Enter", l: "Copy" }, { k: "Shift+Enter", l: "Chain" }, { k: "Esc", l: "Clear" }, { k: "Alt+1..7", l: "Modes" }];
                     if (root.effectiveMode === "emoji")
-                        return [{ k: "Arrows", l: "Navigate" }, { k: "Enter", l: "Copy" }, { k: "Shift+Enter", l: "Multi-Pick" }, { k: "Alt+1..6", l: "Modes" }];
+                        return [{ k: "Arrows", l: "Navigate" }, { k: "Enter", l: "Copy" }, { k: "Shift+Enter", l: "Multi-Pick" }, { k: "Alt+1..7", l: "Modes" }];
+                    if (root.effectiveMode === "windows")
+                        return [{ k: "Enter", l: "Jump" }, { k: "Ctrl+F", l: "Float" }, { k: "Shift+Del", l: "Close" }, { k: "Alt+1..7", l: "Modes" }];
                     return [
                         { k: "Ctrl+P", l: "Pin" },
                         { k: "Right-Click", l: "Menu" },
-                        { k: "Alt+1..6", l: "Modes" },
-                        { k: "? !g > = ; :", l: "Bangs" }
+                        { k: "Alt+1..7", l: "Modes" },
+                        { k: "@ $ ? > = ; :", l: "Prefixes" }
                     ];
                 }
                 delegate: RowLayout {

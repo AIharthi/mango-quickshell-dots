@@ -91,7 +91,21 @@ ColumnLayout {
         Quickshell.execDetached([Quickshell.shellPath("scripts/apply-local-setting.sh"), "set", key, outVal]);
     }
 
-    Component.onCompleted: loadCursorSettings()
+    Component.onCompleted: {
+        if (ShellState.cachedSansFonts.length > 0 && ShellState.cachedMonospaceFonts.length > 0 && ShellState.cachedAllFonts.length > 0) {
+            root.sansFonts = ShellState.cachedSansFonts;
+            root.monospaceFonts = ShellState.cachedMonospaceFonts;
+            root.allFonts = ShellState.cachedAllFonts;
+        }
+    }
+
+    Timer {
+        id: initProbeTimer
+        interval: Theme.reducedMotion ? 10 : 180
+        running: true
+        repeat: false
+        onTriggered: root.loadCursorSettings()
+    }
 
     Process {
         id: cursorReadProc

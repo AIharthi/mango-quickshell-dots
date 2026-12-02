@@ -31,6 +31,10 @@ Canvas {
     onLineWidthChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
+    onVisibleChanged: {
+        if (visible)
+            requestPaint();
+    }
 
     transform: Rotation {
         origin.x: b.width / 2
@@ -39,7 +43,7 @@ Canvas {
     }
 
     onPaint: {
-        if (width <= 1 || height <= 1)
+        if (!visible || width <= 1 || height <= 1)
             return;
         const c = getContext("2d");
         c.reset();
@@ -127,7 +131,7 @@ Canvas {
         }
         const k = kind;
         if (radial(k, 0) !== null) {
-            const steps = 160;
+            const steps = Math.max(48, Math.min(144, Math.round(R * 3.5)));
             for (let i = 0; i <= steps; i++) {
                 const a = i * 2 * Math.PI / steps;
                 const r = R * radial(k, a);

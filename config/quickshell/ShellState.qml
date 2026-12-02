@@ -48,6 +48,8 @@ Singleton {
     property bool simpleBarShowLayout: true
     property bool simpleBarShowDate: true
     property bool reducedMotion: false
+    property string uiAnimSpeed: "balanced"      // "snappy" | "balanced" | "relaxed"
+    property bool warmPanelCache: true
     property bool highContrast: false
     property bool audioOverAmp: false
 
@@ -330,6 +332,12 @@ Singleton {
             if (d.simpleBarShowLayout !== undefined) root.simpleBarShowLayout = !!d.simpleBarShowLayout;
             if (d.simpleBarShowDate !== undefined) root.simpleBarShowDate = !!d.simpleBarShowDate;
             if (d.reducedMotion !== undefined) root.reducedMotion = !!d.reducedMotion;
+            if (d.uiAnimSpeed !== undefined) {
+                const sp = String(d.uiAnimSpeed).trim().toLowerCase();
+                if (sp === "snappy" || sp === "balanced" || sp === "relaxed")
+                    root.uiAnimSpeed = sp;
+            }
+            if (d.warmPanelCache !== undefined) root.warmPanelCache = !!d.warmPanelCache;
             if (d.highContrast !== undefined) root.highContrast = !!d.highContrast;
             if (d.audioOverAmp !== undefined) root.audioOverAmp = !!d.audioOverAmp;
             if (d.screenshotDir !== undefined && String(d.screenshotDir).length > 0) root.screenshotDir = String(d.screenshotDir);
@@ -547,6 +555,11 @@ Singleton {
         else if (key === "simpleBarShowLayout") root.simpleBarShowLayout = !!value;
         else if (key === "simpleBarShowDate") root.simpleBarShowDate = !!value;
         else if (key === "reducedMotion") root.reducedMotion = !!value;
+        else if (key === "uiAnimSpeed") {
+            const sp = String(value).trim().toLowerCase();
+            root.uiAnimSpeed = (sp === "snappy" || sp === "relaxed") ? sp : "balanced";
+        }
+        else if (key === "warmPanelCache") root.warmPanelCache = !!value;
         else if (key === "highContrast") root.highContrast = !!value;
         else if (key === "audioOverAmp") root.audioOverAmp = !!value;
         else if (key === "screenshotDir") root.screenshotDir = String(value);
@@ -801,6 +814,13 @@ Singleton {
 
     function resetSplit(): void {
         _runResetCmd("reset-split");
+    }
+
+    function cycleUiAnimSpeed(): void {
+        const next = root.uiAnimSpeed === "balanced"
+            ? "snappy"
+            : (root.uiAnimSpeed === "snappy" ? "relaxed" : "balanced");
+        root.setPref("uiAnimSpeed", next);
     }
 
     function menuGlyphFor(iconId: string): string {
