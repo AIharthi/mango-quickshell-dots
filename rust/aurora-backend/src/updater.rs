@@ -4,7 +4,7 @@ use std::process::Command;
 
 use crate::json::{self, JsonOut};
 use crate::util::{
-    atomic_write, config_dir, data_dir, expand_user_path, home_dir, now_unix_secs, run_stdout,
+    atomic_write, config_dir, data_dir, expand_user_path, home_dir, now_unix_secs,
     unix_secs_to_iso, which,
 };
 
@@ -106,12 +106,17 @@ fn discover_repo(meta: &RepoMeta) -> Option<PathBuf> {
 }
 
 fn run_git(repo: &Path, args: &[&str]) -> Option<String> {
-    let mut full = Vec::with_capacity(args.len() + 2);
-    full.push("-C");
-    let repo_str = repo.to_string_lossy();
-    full.push(repo_str.as_ref());
-    full.extend_from_slice(args);
-    run_stdout("git", &full)
+    let out = Command::new("git")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 pub fn parse_ahead_behind(raw: &str) -> (u64, u64) {
@@ -378,10 +383,12 @@ fn fetch_origin(repo: &Path) -> Result<(), String> {
     let repo_str = repo.to_string_lossy().into_owned();
     let out = if which("timeout").is_some() {
         Command::new("timeout")
+            .env("GIT_TERMINAL_PROMPT", "0")
             .args(["15", "git", "-C", &repo_str, "fetch", "--prune", "origin"])
             .output()
     } else {
         Command::new("git")
+            .env("GIT_TERMINAL_PROMPT", "0")
             .args(["-C", &repo_str, "fetch", "--prune", "origin"])
             .output()
     }
@@ -473,6 +480,7 @@ fn cmd_clone(args: &[String]) -> Result<(), String> {
 
     let target_str = target.to_string_lossy().into_owned();
     let out = Command::new("git")
+        .env("GIT_TERMINAL_PROMPT", "0")
         .args(["clone", "--", &url, &target_str])
         .output()
         .map_err(|e| format!("Failed executing git clone: {e}"))?;
@@ -535,9 +543,24 @@ fn cmd_apply(args: &[String]) -> Result<(), String> {
                     .to_string(),
             );
         }
+        if run_git(&repo, &["symbolic-ref", "-q", "HEAD"]).is_none() {
+            return Err(
+                "Repository is on a detached HEAD; checkout a branch before pulling updates"
+                    .to_string(),
+            );
+        }
         let repo_str = repo.to_string_lossy().into_owned();
+        let has_upstream = run_git(&repo, &["rev-parse", "--abbrev-ref", "@{u}"])
+            .filter(|s| !s.is_empty())
+            .is_some();
+        let pull_args: Vec<&str> = if has_upstream {
+            vec!["-C", &repo_str, "pull", "--ff-only"]
+        } else {
+            vec!["-C", &repo_str, "pull", "--ff-only", "origin", &pre.branch]
+        };
         let out = Command::new("git")
-            .args(["-C", &repo_str, "pull", "--ff-only", "origin", &pre.branch])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .args(&pull_args)
             .output()
             .map_err(|e| format!("Failed executing git pull: {e}"))?;
         if !out.status.success() {
@@ -564,7 +587,7 @@ fn cmd_apply(args: &[String]) -> Result<(), String> {
     }
 
     let install_str = install_sh.to_string_lossy().into_owned();
-    let mut install_args = vec![install_str.as_str(), "--no-system"];
+    let mut install_args = vec![install_str.as_str(), "--no-system", "--skip-deps"];
     if skip_build {
         install_args.push("--skip-build");
     }

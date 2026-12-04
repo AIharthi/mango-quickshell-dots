@@ -1423,7 +1423,7 @@ PanelWindow {
                 Text {
                     anchors.centerIn: parent
                     visible: widgetTaskList.count === 0
-                    text: "No tasks yet — add one below"
+                    text: "No tasks yet, add one below"
                     font.family: Theme.fontFamily
                     font.pixelSize: 10
                     color: Theme.m3InkDim

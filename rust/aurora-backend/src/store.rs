@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::distro::parse_os_release;
@@ -599,7 +599,7 @@ const CATALOG: &[CatalogItem] = &[
         icon: "󰑊",
         arch_source: "aur",
         arch_pkg: "gpu-screen-recorder",
-        fedora_source: "official",
+        fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "media-video/gpu-screen-recorder",
         nix_pkg: "gpu-screen-recorder",
@@ -784,9 +784,22 @@ fn parse_pacman_local_dir(dirname: &str) -> Option<(String, String)> {
 
 /// Strip `-<version>` suffix from a `/var/db/pkg/<category>/<name>-<ver>` directory name.
 fn parse_gentoo_pkg_dir(cat: &str, dirname: &str) -> Option<(String, String)> {
-    let bytes = dirname.as_bytes();
-    for (idx, w) in bytes.windows(2).enumerate() {
-        if w[0] == b'-' && w[1].is_ascii_digit() {
+    if dirname.is_empty() || dirname.starts_with("-MERGING-") || dirname.starts_with('-') {
+        return None;
+    }
+    let base = dirname
+        .rsplit_once("-r")
+        .and_then(|(b, rev)| {
+            if !rev.is_empty() && rev.bytes().all(|c| c.is_ascii_digit()) {
+                Some(b)
+            } else {
+                None
+            }
+        })
+        .unwrap_or(dirname);
+    let bytes = base.as_bytes();
+    for idx in (0..bytes.len().saturating_sub(1)).rev() {
+        if bytes[idx] == b'-' && bytes[idx + 1].is_ascii_digit() {
             let pkg = &dirname[..idx];
             let ver = &dirname[idx + 1..];
             if !pkg.is_empty() && !ver.is_empty() {
@@ -867,6 +880,9 @@ pub(crate) fn collect_installed_native_fast(family: &str) -> BTreeMap<String, St
                                 continue;
                             }
                             let dname = pkg_ent.file_name().to_string_lossy().into_owned();
+                            if dname.starts_with('.') || dname.starts_with("-MERGING-") {
+                                continue;
+                            }
                             if let Some((atom, ver)) = parse_gentoo_pkg_dir(&cat, &dname) {
                                 map.insert(atom, ver);
                             }
@@ -890,28 +906,42 @@ pub(crate) fn collect_installed_native_fast(family: &str) -> BTreeMap<String, St
                     map.insert(name, ver);
                 }
             }
-            for bin_dir in [
+            let mut bin_dirs = vec![
                 Path::new("/run/current-system/sw/bin").to_path_buf(),
                 home_dir().join(".nix-profile/bin"),
-            ] {
-                if let Ok(rd) = fs::read_dir(&bin_dir) {
+            ];
+            if let Ok(user) = std::env::var("USER") {
+                if !user.is_empty() && !user.contains('/') {
+                    bin_dirs.push(PathBuf::from(format!("/etc/profiles/per-user/{user}/bin")));
+                }
+            }
+            for bin_dir in &bin_dirs {
+                if let Ok(rd) = fs::read_dir(bin_dir) {
                     for ent in rd.flatten() {
                         let bname = ent.file_name().to_string_lossy().into_owned();
                         map.entry(bname).or_insert_with(|| "nix".to_string());
                     }
                 }
             }
-            if which("zeditor").is_some() {
-                map.entry("zed-editor".to_string())
-                    .or_insert_with(|| "nix".to_string());
-            }
-            if which("kdenlive").is_some() {
-                map.entry("kdePackages.kdenlive".to_string())
-                    .or_insert_with(|| "nix".to_string());
-            }
-            if which("bitwarden").is_some() || which("bitwarden-desktop").is_some() {
-                map.entry("bitwarden-desktop".to_string())
-                    .or_insert_with(|| "nix".to_string());
+            for (pkg, bins) in [
+                ("zed-editor", &["zeditor"][..]),
+                ("kdePackages.kdenlive", &["kdenlive"][..]),
+                ("bitwarden-desktop", &["bitwarden", "bitwarden-desktop"][..]),
+                ("neovim", &["nvim"][..]),
+                ("helix", &["hx"][..]),
+                ("vscode", &["code"][..]),
+                ("obs-studio", &["obs"][..]),
+                ("localsend", &["localsend_app", "localsend"][..]),
+                ("ripgrep", &["rg"][..]),
+                ("fd", &["fd"][..]),
+            ] {
+                if bins
+                    .iter()
+                    .any(|b| map.contains_key(*b) || which(b).is_some())
+                {
+                    map.entry(pkg.to_string())
+                        .or_insert_with(|| "nix".to_string());
+                }
             }
         }
         _ => {}
@@ -940,6 +970,9 @@ fn sanitize_search_query(raw: &str) -> Result<String, String> {
     let t = raw.trim();
     if t.len() < 2 || t.len() > 64 {
         return Err("Search query must be 2 to 64 characters".to_string());
+    }
+    if t.starts_with('-') {
+        return Err("Search query cannot start with '-'".to_string());
     }
     if !t
         .bytes()
@@ -1149,6 +1182,10 @@ fn parse_aur_rpc_json(
     hits
 }
 
+fn is_rpm_arch(arch: &str) -> bool {
+    matches!(arch, "x86_64" | "aarch64" | "noarch" | "i686" | "src")
+}
+
 fn parse_dnf_search(
     output: &str,
     installed_map: &BTreeMap<String, String>,
@@ -1165,22 +1202,37 @@ fn parse_dnf_search(
             || trimmed.starts_with('=')
             || trimmed.starts_with("Updating")
             || trimmed.starts_with("Matched")
+            || trimmed.starts_with("No matches")
+            || trimmed.starts_with("Last metadata")
+            || trimmed.starts_with("Name ")
         {
             continue;
         }
-        let Some((lhs, rhs)) = trimmed.split_once(" : ") else {
+        let (pkg_token, rhs) = if let Some((lhs, rhs)) = trimmed.split_once(" : ") {
+            (lhs.trim(), rhs.trim())
+        } else if let Some((tok, rest)) = trimmed.split_once(char::is_whitespace) {
+            let rhs = rest.trim();
+            let has_arch = tok
+                .rsplit_once('.')
+                .is_some_and(|(_, arch)| is_rpm_arch(arch));
+            if !has_arch || rhs.is_empty() {
+                continue;
+            }
+            (tok, rhs)
+        } else {
             continue;
         };
-        let pkg_token = lhs.trim();
         let pkg = pkg_token
             .rsplit_once('.')
-            .map(|(base, arch)| {
-                if matches!(arch, "x86_64" | "aarch64" | "noarch" | "i686") {
-                    base
-                } else {
-                    pkg_token
-                }
-            })
+            .map(
+                |(base, arch)| {
+                    if is_rpm_arch(arch) {
+                        base
+                    } else {
+                        pkg_token
+                    }
+                },
+            )
             .unwrap_or(pkg_token);
         if pkg.is_empty() || !seen.insert(pkg.to_string()) {
             continue;
@@ -1190,7 +1242,7 @@ fn parse_dnf_search(
             pkg: pkg.to_string(),
             source: "official".to_string(),
             version: installed_map.get(pkg).cloned().unwrap_or_default(),
-            summary: rhs.trim().to_string(),
+            summary: rhs.to_string(),
             installed: installed_map.contains_key(pkg),
         });
     }
@@ -1241,6 +1293,7 @@ fn gentoo_search_repos(
     limit: usize,
 ) -> Vec<SearchHit> {
     let mut hits = Vec::new();
+    let mut seen = BTreeSet::new();
     let Ok(repos) = fs::read_dir("/var/db/repos") else {
         return hits;
     };
@@ -1277,9 +1330,15 @@ fn gentoo_search_repos(
                 if hits.len() >= limit {
                     break;
                 }
+                if !pkg_ent.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                    continue;
+                }
                 let pkg = pkg_ent.file_name().to_string_lossy().into_owned();
+                if pkg.starts_with('.') || pkg == "metadata" {
+                    continue;
+                }
                 let atom = format!("{cat}/{pkg}");
-                if !atom.to_ascii_lowercase().contains(query_lc) {
+                if !atom.to_ascii_lowercase().contains(query_lc) || !seen.insert(atom.clone()) {
                     continue;
                 }
                 let desc = read_gentoo_description(&pkg_ent.path()).unwrap_or_default();
@@ -1403,7 +1462,10 @@ fn parse_nix_search_json(
         if attr.is_empty() {
             continue;
         }
-        let pname = meta.get_str("pname").filter(|s| !s.is_empty()).unwrap_or(attr);
+        let pname = meta
+            .get_str("pname")
+            .filter(|s| !s.is_empty())
+            .unwrap_or(attr);
         let ver = meta.get_str("version").unwrap_or("").to_string();
         let desc = meta.get_str("description").unwrap_or("").to_string();
         let inst = installed_map.contains_key(attr) || installed_map.contains_key(pname);
@@ -1446,7 +1508,7 @@ fn cmd_search(args: &[String]) -> Result<(), String> {
                 }
             }
             "fedora" => {
-                if let Some(out) = run_stdout(env.native_manager, &["search", "-q", &query]) {
+                if let Some(out) = run_stdout(env.native_manager, &["search", "-q", "--", &query]) {
                     hits.extend(parse_dnf_search(&out, &native_installed, 36));
                 }
             }
@@ -1466,6 +1528,7 @@ fn cmd_search(args: &[String]) -> Result<(), String> {
                         "search",
                         "--json",
                         "nixpkgs",
+                        "--",
                         &query,
                     ],
                 ) {
@@ -1500,6 +1563,7 @@ fn cmd_search(args: &[String]) -> Result<(), String> {
             &[
                 "search",
                 "--columns=application,name,description,version,remotes",
+                "--",
                 &query,
             ],
         ) {
@@ -1611,8 +1675,18 @@ fn cmd_installed(args: &[String]) -> Result<(), String> {
             let installed = collect_installed_native_fast("gentoo");
             let world_txt = fs::read_to_string("/var/lib/portage/world").unwrap_or_default();
             for line in world_txt.lines() {
-                let atom = line.trim();
-                if atom.is_empty() || atom.starts_with('#') {
+                let raw_atom = line.trim();
+                if raw_atom.is_empty() || raw_atom.starts_with('#') {
+                    continue;
+                }
+                let atom = raw_atom
+                    .split("::")
+                    .next()
+                    .unwrap_or(raw_atom)
+                    .split(':')
+                    .next()
+                    .unwrap_or(raw_atom);
+                if atom.is_empty() {
                     continue;
                 }
                 let name = atom.rsplit_once('/').map(|(_, n)| n).unwrap_or(atom);
@@ -1743,8 +1817,17 @@ fn cmd_updates() -> Result<(), String> {
                         items.extend(parse_pacman_updates(&txt, "official"));
                     }
                 }
-            } else if let Some(txt) = run_stdout("pacman", &["-Qu"]) {
-                items.extend(parse_pacman_updates(&txt, "official"));
+            } else if let Ok(out) = Command::new("pacman").args(["-Qu"]).output() {
+                match out.status.code() {
+                    Some(0) => {
+                        let txt = String::from_utf8_lossy(&out.stdout);
+                        items.extend(parse_pacman_updates(&txt, "official"));
+                    }
+                    Some(1) if out.stderr.is_empty() => {}
+                    _ => {
+                        warnings.push("Install pacman-contrib (checkupdates) for safe non-root official update checks".to_string());
+                    }
+                }
             } else {
                 warnings.push("Install pacman-contrib (checkupdates) for safe non-root official update checks".to_string());
             }
@@ -2068,9 +2151,16 @@ fn build_plan_for_env(
                 "arch" => format!("sudo pacman -Rns {joined}"),
                 "fedora" => format!("sudo {native_manager} remove {joined}"),
                 "gentoo" => format!("sudo emerge -av --depclean {joined}"),
-                "nixos" => format!(
-                    "nix --extra-experimental-features \"nix-command flakes\" profile remove {joined}"
-                ),
+                "nixos" => {
+                    let elem_names = pkgs
+                        .iter()
+                        .map(|p| p.rsplit('.').next().unwrap_or(p.as_str()))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    format!(
+                        "nix --extra-experimental-features \"nix-command flakes\" profile remove {elem_names}"
+                    )
+                }
                 _ => return Err("Unsupported native package manager".to_string()),
             };
             Ok((
@@ -2089,9 +2179,16 @@ fn build_plan_for_env(
                 "arch" => format!("sudo pacman -S {joined}"),
                 "fedora" => format!("sudo {native_manager} upgrade {joined}"),
                 "gentoo" => format!("sudo emerge -avu1 {GENTOO_AUTOUNMASK_FLAGS} {joined}"),
-                "nixos" => format!(
-                    "nix --extra-experimental-features \"nix-command flakes\" profile upgrade {joined}"
-                ),
+                "nixos" => {
+                    let elem_names = pkgs
+                        .iter()
+                        .map(|p| p.rsplit('.').next().unwrap_or(p.as_str()))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    format!(
+                        "nix --extra-experimental-features \"nix-command flakes\" profile upgrade {elem_names}"
+                    )
+                }
                 _ => return Err("Unsupported native package manager".to_string()),
             };
             Ok((
@@ -2180,8 +2277,10 @@ mod tests {
         assert!(sanitize_pkg_token("../etc/passwd").is_err());
         assert!(sanitize_pkg_token("").is_err());
 
-        assert_eq!(sanitize_search_query("obs studio").unwrap(), "obs studio");
+        assert!(sanitize_search_query("obs studio").unwrap() == "obs studio");
         assert!(sanitize_search_query("a").is_err());
+        assert!(sanitize_search_query("-rf").is_err());
+        assert!(sanitize_search_query("--help").is_err());
         assert!(sanitize_search_query("vim;whoami").is_err());
     }
 
@@ -2198,6 +2297,24 @@ mod tests {
         assert_eq!(
             parse_gentoo_pkg_dir("gui-apps", "quickshell-0.3.2"),
             Some(("gui-apps/quickshell".to_string(), "0.3.2".to_string()))
+        );
+        assert_eq!(
+            parse_gentoo_pkg_dir("media-fonts", "font-adobe-100dpi-1.0.4"),
+            Some((
+                "media-fonts/font-adobe-100dpi".to_string(),
+                "1.0.4".to_string()
+            ))
+        );
+        assert_eq!(
+            parse_gentoo_pkg_dir("media-fonts", "font-adobe-100dpi-1.0.4-r1"),
+            Some((
+                "media-fonts/font-adobe-100dpi".to_string(),
+                "1.0.4-r1".to_string()
+            ))
+        );
+        assert_eq!(
+            parse_gentoo_pkg_dir("www-client", "-MERGING-firefox-133.0"),
+            None
         );
     }
 
@@ -2226,6 +2343,22 @@ mod tests {
         assert_eq!(dnf_hits.len(), 2);
         assert!(dnf_hits[0].installed);
         assert!(!dnf_hits[1].installed);
+
+        let dnf5_out = "\
+Updating and loading repositories:
+Matched fields: name (exact)
+ firefox.x86_64           Mozilla Firefox Web browser
+Matched fields: name, summary
+ fastfetch.noarch         Like neofetch, but much faster
+";
+        let dnf5_hits = parse_dnf_search(dnf5_out, &dnf_inst, 10);
+        assert_eq!(dnf5_hits.len(), 2);
+        assert_eq!(dnf5_hits[0].pkg, "firefox");
+        assert!(dnf5_hits[0].installed);
+        assert_eq!(dnf5_hits[0].summary, "Mozilla Firefox Web browser");
+        assert_eq!(dnf5_hits[1].pkg, "fastfetch");
+        assert!(!dnf5_hits[1].installed);
+        assert_eq!(dnf5_hits[1].summary, "Like neofetch, but much faster");
 
         let fp_out = "org.mozilla.firefox\tFirefox\tFast browser\t133.0\tflathub\n";
         let fp_hits = parse_flatpak_search(fp_out, &inst, 10);
@@ -2286,7 +2419,11 @@ mod tests {
         let (_, _, n_rm, n_rm_root, _) =
             build_plan_for_env("nixos", "nix", "", false, "remove", "official", &nix_pkgs).unwrap();
         assert!(!n_rm_root);
-        assert!(n_rm.contains("profile remove firefox kdePackages.kdenlive"));
+        assert!(n_rm.contains("profile remove firefox kdenlive"));
+
+        let (_, _, n_upd, _, _) =
+            build_plan_for_env("nixos", "nix", "", false, "update", "official", &nix_pkgs).unwrap();
+        assert!(n_upd.contains("profile upgrade firefox kdenlive"));
 
         let (_, _, n_upd_all, n_upd_root, _) =
             build_plan_for_env("nixos", "nix", "", false, "update-all", "official", &[]).unwrap();

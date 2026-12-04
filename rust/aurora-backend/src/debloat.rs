@@ -8,7 +8,7 @@ use crate::json::{self, JsonOut, JsonVal};
 use crate::store::{collect_installed_native_fast, detect_rpmfusion};
 use crate::util::{
     atomic_write, cache_dir, data_dir, human_size, now_unix_secs, run_stdout, unix_secs_to_iso,
-    which,
+    which, FileLock,
 };
 
 #[derive(Clone, Copy)]
@@ -1044,6 +1044,81 @@ const FEDORA_TWEAKS: &[TweakItem] = &[
     },
 ];
 
+const NIXOS_CATALOG: &[BloatPkg] = &[];
+const GENTOO_CATALOG: &[BloatPkg] = &[];
+const NIXOS_SERVICES: &[BloatService] = &[];
+const GENTOO_SERVICES: &[BloatService] = &[];
+
+const NIXOS_TWEAKS: &[TweakItem] = &[
+    TweakItem {
+        id: "nix-gc",
+        title: "Run Nix Garbage Collector",
+        summary: "Delete unreachable generations and old store paths via nix-collect-garbage -d",
+        detail: "Frees disk space from old NixOS and Home Manager generations cleanly.",
+        risk: "safe",
+        requires_root: false,
+    },
+    TweakItem {
+        id: "nix-optimise",
+        title: "Optimise Nix Store Hardlinks",
+        summary: "Deduplicate identical store files via nix store optimise",
+        detail: "Replaces duplicate files across /nix/store derivations with hardlinks.",
+        risk: "safe",
+        requires_root: false,
+    },
+    TweakItem {
+        id: "journal-vacuum",
+        title: "Vacuum Systemd Journal Logs (>100 MB)",
+        summary: "Shrink /var/log/journal down to the most recent 100 MB",
+        detail: "Keeps recent diagnostics intact while freeing bloated historical logs.",
+        risk: "safe",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "flatpak-unused",
+        title: "Remove Unused Flatpak Runtimes",
+        summary: "Prune orphaned Flatpak runtimes and extensions",
+        detail: "Runs flatpak uninstall --unused without needing root permissions.",
+        risk: "safe",
+        requires_root: false,
+    },
+];
+
+const GENTOO_TWEAKS: &[TweakItem] = &[
+    TweakItem {
+        id: "gentoo-depclean",
+        title: "Prune Unused Portage Dependencies",
+        summary: "Remove unreferenced packages via emerge -av --depclean",
+        detail: "Clears orphaned build and runtime dependencies outside @world.",
+        risk: "caution",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "gentoo-eclean",
+        title: "Clean Distfiles & Binary Packages",
+        summary: "Reclaim obsolete source tarballs and binpkgs with eclean-dist & eclean-pkg",
+        detail: "Removes unused files from /var/cache/distfiles and /var/cache/binpkgs.",
+        risk: "safe",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "journal-vacuum",
+        title: "Vacuum Systemd Journal Logs (>100 MB)",
+        summary: "Shrink /var/log/journal down to the most recent 100 MB",
+        detail: "Keeps recent diagnostics intact while freeing bloated historical logs.",
+        risk: "safe",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "flatpak-unused",
+        title: "Remove Unused Flatpak Runtimes",
+        summary: "Prune orphaned Flatpak runtimes and extensions",
+        detail: "Runs flatpak uninstall --unused without needing root permissions.",
+        risk: "safe",
+        requires_root: false,
+    },
+];
+
 fn detect_host_target() -> (&'static str, &'static str, String) {
     let os_txt = fs::read_to_string("/etc/os-release").unwrap_or_default();
     let (family, pretty) = parse_os_release(&os_txt);
@@ -1059,6 +1134,10 @@ fn detect_host_target() -> (&'static str, &'static str, String) {
         "arch"
     } else if family == "fedora" {
         "fedora"
+    } else if family == "gentoo" {
+        "gentoo"
+    } else if family == "nixos" || Path::new("/etc/NIXOS").exists() {
+        "nixos"
     } else {
         "other"
     };
@@ -1074,13 +1153,14 @@ fn normalize_profile(raw: Option<&str>, host_target: &str) -> &'static str {
     {
         "cachyos" | "arch" => "cachyos",
         "fedora" => "fedora",
-        _ => {
-            if host_target == "fedora" {
-                "fedora"
-            } else {
-                "cachyos"
-            }
-        }
+        "gentoo" => "gentoo",
+        "nixos" | "nix" => "nixos",
+        _ => match host_target {
+            "fedora" => "fedora",
+            "gentoo" => "gentoo",
+            "nixos" => "nixos",
+            _ => "cachyos",
+        },
     }
 }
 
@@ -1252,10 +1332,13 @@ fn sanitize_service_unit(raw: &str, action: &str) -> Result<String, String> {
 
 fn build_remove_command(profile: &str, dnf_bin: &str, priv_bin: &str, pkgs: &[String]) -> String {
     let joined = pkgs.join(" ");
-    if profile == "fedora" {
-        format!("{priv_bin} {dnf_bin} remove -- {joined}")
-    } else {
-        format!("{priv_bin} pacman -Rns -- {joined}")
+    match profile {
+        "fedora" => format!("{priv_bin} {dnf_bin} remove -- {joined}"),
+        "gentoo" => format!("{priv_bin} emerge -av --depclean {joined}"),
+        "nixos" => format!(
+            "nix --extra-experimental-features \"nix-command flakes\" profile remove {joined}"
+        ),
+        _ => format!("{priv_bin} pacman -Rns -- {joined}"),
     }
 }
 
@@ -1266,10 +1349,20 @@ fn build_reinstall_command(
     pkgs: &[String],
 ) -> String {
     let joined = pkgs.join(" ");
-    if profile == "fedora" {
-        format!("{priv_bin} {dnf_bin} install -- {joined}")
-    } else {
-        format!("{priv_bin} pacman -S --needed -- {joined}")
+    match profile {
+        "fedora" => format!("{priv_bin} {dnf_bin} install -- {joined}"),
+        "gentoo" => format!("{priv_bin} emerge -av {joined}"),
+        "nixos" => {
+            let refs = pkgs
+                .iter()
+                .map(|p| format!("nixpkgs#{p}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!(
+                "nix --extra-experimental-features \"nix-command flakes\" profile install {refs}"
+            )
+        }
+        _ => format!("{priv_bin} pacman -S --needed -- {joined}"),
     }
 }
 
@@ -1323,7 +1416,7 @@ fn build_tweak_command(
                 return Err("arch-parallel applies to CachyOS / Arch systems".to_string());
             }
             let cmd = format!(
-                "{priv_bin} python3 -c \"from pathlib import Path; p=Path('/etc/pacman.conf'); t=p.read_text(); t=t.replace('#Color','Color').replace('#ParallelDownloads = 5','ParallelDownloads = 10'); t=t.replace('ParallelDownloads = 5','ParallelDownloads = 10'); p.write_text(t); print('Updated /etc/pacman.conf')\""
+                "{priv_bin} python3 -c \"from pathlib import Path; p=Path('/etc/pacman.conf'); lines=p.read_text().splitlines(); out=[]; in_opt=False; has_opt=False; set_pd=False;\nfor l in lines:\n    s=l.strip()\n    if s.startswith('[') and s.endswith(']'):\n        if in_opt and not set_pd: out.append('ParallelDownloads = 10'); set_pd=True\n        in_opt=(s.lower()=='[options]'); has_opt=has_opt or in_opt; out.append(l); continue\n    if in_opt:\n        tok=s[1:].strip() if s.startswith('#') else s\n        if tok=='Color' or tok.startswith('Color ') or tok.startswith('Color\\t'): out.append('Color'); continue\n        if tok.split('=',1)[0].strip()=='ParallelDownloads': out.append('ParallelDownloads = 10'); set_pd=True; continue\n    out.append(l)\nif in_opt and not set_pd: out.append('ParallelDownloads = 10'); set_pd=True\nif not set_pd and not has_opt: out.extend(['[options]', 'Color', 'ParallelDownloads = 10'])\np.write_text('\\n'.join(out)+'\\n'); print('Updated /etc/pacman.conf')\""
             );
             Ok((
                 "Optimize /etc/pacman.conf".to_string(),
@@ -1352,7 +1445,7 @@ fn build_tweak_command(
                 return Err("fedora-dnf-fast applies to Fedora systems".to_string());
             }
             let cmd = format!(
-                "{priv_bin} python3 -c \"from pathlib import Path; p=Path('/etc/dnf/dnf.conf'); txt=p.read_text() if p.exists() else '[main]\\n'; u={{'max_parallel_downloads':'10','fastestmirror':'True','defaultyes':'True'}}; rows=[l.split('=',1) for l in txt.splitlines()]; out=[f'{{r[0].strip().lower()}}={{u[r[0].strip().lower()]}}' if len(r)==2 and not r[0].lstrip().startswith('#') and r[0].strip().lower() in u else (r[0] if len(r)==1 else r[0]+'='+r[1]) for r in rows]; present={{l.split('=',1)[0].strip().lower() for l in out if '=' in l and not l.lstrip().startswith('#')}}; out.extend(f'{{k}}={{v}}' for k,v in u.items() if k not in present); p.write_text('\\n'.join(out)+'\\n'); print('Updated /etc/dnf/dnf.conf')\""
+                "{priv_bin} python3 -c \"from pathlib import Path; p=Path('/etc/dnf/dnf.conf'); lines=(p.read_text() if p.exists() else '[main]\\n').splitlines(); u={{'max_parallel_downloads':'10','fastestmirror':'True','defaultyes':'True'}}; out=[]; in_main=False; has_main=False; seen=set();\nfor l in lines:\n    s=l.strip()\n    if s.startswith('[') and s.endswith(']'):\n        if in_main:\n            for k,v in u.items():\n                if k not in seen: out.append(f'{{k}}={{v}}')\n        in_main=(s.lower()=='[main]'); has_main=has_main or in_main; out.append(l); continue\n    if in_main and '=' in s and not s.startswith('#'):\n        k=l.split('=',1)[0].strip().lower()\n        if k in u: out.append(f'{{k}}={{u[k]}}'); seen.add(k); continue\n    out.append(l)\nif in_main:\n    for k,v in u.items():\n        if k not in seen: out.append(f'{{k}}={{v}}')\nelif not has_main:\n    out.append('[main]'); out.extend(f'{{k}}={{v}}' for k,v in u.items())\np.parent.mkdir(parents=True, exist_ok=True); p.write_text('\\n'.join(out)+'\\n'); print('Updated /etc/dnf/dnf.conf')\""
             );
             Ok((
                 "Optimize DNF5 (/etc/dnf/dnf.conf)".to_string(),
@@ -1392,12 +1485,58 @@ fn build_tweak_command(
                 return Err("fedora-codecs applies to Fedora systems".to_string());
             }
             let cmd = format!(
-                "{priv_bin} {dnf_bin} swap -y ffmpeg-free ffmpeg --allowerasing || true; {priv_bin} {dnf_bin} install -y @multimedia --setopt=install_weak_deps=False --exclude=PackageKit-gstreamer-plugin || true"
+                "if rpm -q ffmpeg-free >/dev/null 2>&1; then {priv_bin} {dnf_bin} swap -y ffmpeg-free ffmpeg --allowerasing; else {priv_bin} {dnf_bin} install -y ffmpeg; fi && {priv_bin} {dnf_bin} install -y @multimedia --setopt=install_weak_deps=False --exclude=PackageKit-gstreamer-plugin"
             );
             Ok((
                 "Install Full Fedora Codecs".to_string(),
                 "Switches ffmpeg-free to full RPM Fusion ffmpeg and multimedia codecs.".to_string(),
                 cmd,
+                true,
+            ))
+        }
+        "nix-gc" => {
+            if profile != "nixos" {
+                return Err("nix-gc applies to NixOS / Nix systems".to_string());
+            }
+            Ok((
+                "Run Nix Garbage Collector".to_string(),
+                "Deletes unreachable generations and old store paths via nix-collect-garbage -d."
+                    .to_string(),
+                "nix-collect-garbage -d".to_string(),
+                false,
+            ))
+        }
+        "nix-optimise" => {
+            if profile != "nixos" {
+                return Err("nix-optimise applies to NixOS / Nix systems".to_string());
+            }
+            Ok((
+                "Optimise Nix Store Hardlinks".to_string(),
+                "Deduplicates identical files in /nix/store with nix store optimise.".to_string(),
+                "nix store optimise".to_string(),
+                false,
+            ))
+        }
+        "gentoo-depclean" => {
+            if profile != "gentoo" {
+                return Err("gentoo-depclean applies to Gentoo systems".to_string());
+            }
+            Ok((
+                "Prune Unused Portage Dependencies".to_string(),
+                "Removes unreferenced packages via emerge -av --depclean.".to_string(),
+                format!("{priv_bin} emerge -av --depclean"),
+                true,
+            ))
+        }
+        "gentoo-eclean" => {
+            if profile != "gentoo" {
+                return Err("gentoo-eclean applies to Gentoo systems".to_string());
+            }
+            Ok((
+                "Clean Distfiles & Binary Packages".to_string(),
+                "Reclaims obsolete source tarballs and binpkgs with eclean-dist & eclean-pkg."
+                    .to_string(),
+                format!("{priv_bin} eclean-dist -d && {priv_bin} eclean-pkg -d"),
                 true,
             ))
         }
@@ -1491,22 +1630,27 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
     let (family, host_target, pretty_name) = detect_host_target();
     let profile = normalize_profile(args.first().map(String::as_str), host_target);
     let matches_host = (profile == "cachyos" && matches!(host_target, "cachyos" | "arch"))
-        || (profile == "fedora" && host_target == "fedora");
+        || (profile == "fedora" && host_target == "fedora")
+        || (profile == "gentoo" && host_target == "gentoo")
+        || (profile == "nixos" && host_target == "nixos");
 
-    let catalog = if profile == "fedora" {
-        FEDORA_CATALOG
-    } else {
-        CACHYOS_CATALOG
+    let catalog = match profile {
+        "fedora" => FEDORA_CATALOG,
+        "gentoo" => GENTOO_CATALOG,
+        "nixos" => NIXOS_CATALOG,
+        _ => CACHYOS_CATALOG,
     };
-    let services = if profile == "fedora" {
-        FEDORA_SERVICES
-    } else {
-        CACHYOS_SERVICES
+    let services = match profile {
+        "fedora" => FEDORA_SERVICES,
+        "gentoo" => GENTOO_SERVICES,
+        "nixos" => NIXOS_SERVICES,
+        _ => CACHYOS_SERVICES,
     };
-    let tweaks = if profile == "fedora" {
-        FEDORA_TWEAKS
-    } else {
-        CACHYOS_TWEAKS
+    let tweaks = match profile {
+        "fedora" => FEDORA_TWEAKS,
+        "gentoo" => GENTOO_TWEAKS,
+        "nixos" => NIXOS_TWEAKS,
+        _ => CACHYOS_TWEAKS,
     };
 
     let installed_map = if matches_host {
@@ -1533,12 +1677,16 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
 
     let mut pkg_budget = 8_000usize;
     let pkg_cache_bytes = if matches_host {
-        if profile == "fedora" {
-            bounded_dir_bytes(Path::new("/var/cache/libdnf5"), 0, &mut pkg_budget).saturating_add(
-                bounded_dir_bytes(Path::new("/var/cache/dnf"), 0, &mut pkg_budget),
-            )
-        } else {
-            bounded_dir_bytes(Path::new("/var/cache/pacman/pkg"), 0, &mut pkg_budget)
+        match profile {
+            "fedora" => bounded_dir_bytes(Path::new("/var/cache/libdnf5"), 0, &mut pkg_budget)
+                .saturating_add(bounded_dir_bytes(
+                    Path::new("/var/cache/dnf"),
+                    0,
+                    &mut pkg_budget,
+                )),
+            "gentoo" => bounded_dir_bytes(Path::new("/var/cache/distfiles"), 0, &mut pkg_budget),
+            "nixos" => 0,
+            _ => bounded_dir_bytes(Path::new("/var/cache/pacman/pkg"), 0, &mut pkg_budget),
         }
     } else {
         0
@@ -1575,10 +1723,11 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
     o.kv_bool("matchesHost", matches_host);
     o.kv_str(
         "packageManager",
-        if profile == "fedora" {
-            dnf_bin
-        } else {
-            "pacman"
+        match profile {
+            "fedora" => dnf_bin,
+            "gentoo" => "emerge",
+            "nixos" => "nix",
+            _ => "pacman",
         },
     );
     o.kv_str("aurHelper", &aur_helper);
@@ -1646,7 +1795,11 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
             "arch-parallel" => pacman_optimized,
             "fedora-dnf-fast" => dnf_optimized,
             "arch-orphans" => matches_host && orphan_count == 0,
-            "fedora-codecs" => has_rpmfusion,
+            "fedora-codecs" => {
+                matches_host
+                    && (installed_lower.contains("ffmpeg")
+                        || (has_rpmfusion && !installed_lower.contains("ffmpeg-free")))
+            }
             _ => false,
         };
         o.obj_start();
@@ -1673,7 +1826,13 @@ fn cmd_plan_remove(args: &[String]) -> Result<(), String> {
     let profile = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
-        _ => return Err("Usage: debloat plan-remove <cachyos|fedora> <pkg...>".to_string()),
+        Some("gentoo") => "gentoo",
+        Some("nixos" | "nix") => "nixos",
+        _ => {
+            return Err(
+                "Usage: debloat plan-remove <cachyos|fedora|gentoo|nixos> <pkg...>".to_string(),
+            );
+        }
     };
     let raw_pkgs = args.get(1..).unwrap_or(&[]);
     if raw_pkgs.is_empty() {
@@ -1698,7 +1857,7 @@ fn cmd_plan_remove(args: &[String]) -> Result<(), String> {
         "Review dependency output carefully inside your terminal before typing 'y' to confirm removal.",
     );
     o.kv_str("command", &command);
-    o.kv_bool("requiresRoot", true);
+    o.kv_bool("requiresRoot", profile != "nixos");
     o.key("packages");
     o.arr_start();
     for p in &pkgs {
@@ -1714,7 +1873,13 @@ fn cmd_plan_reinstall(args: &[String]) -> Result<(), String> {
     let profile = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
-        _ => return Err("Usage: debloat plan-reinstall <cachyos|fedora> <pkg...>".to_string()),
+        Some("gentoo") => "gentoo",
+        Some("nixos" | "nix") => "nixos",
+        _ => {
+            return Err(
+                "Usage: debloat plan-reinstall <cachyos|fedora|gentoo|nixos> <pkg...>".to_string(),
+            );
+        }
     };
     let raw_pkgs = args.get(1..).unwrap_or(&[]);
     if raw_pkgs.is_empty() {
@@ -1739,7 +1904,7 @@ fn cmd_plan_reinstall(args: &[String]) -> Result<(), String> {
         "Restores previously removed package(s) from configured repositories.",
     );
     o.kv_str("command", &command);
-    o.kv_bool("requiresRoot", true);
+    o.kv_bool("requiresRoot", profile != "nixos");
     o.key("packages");
     o.arr_start();
     for p in &pkgs {
@@ -1806,7 +1971,13 @@ fn cmd_plan_tweak(args: &[String]) -> Result<(), String> {
     let profile = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
-        _ => return Err("Usage: debloat plan-tweak <cachyos|fedora> <tweak_id>".to_string()),
+        Some("gentoo") => "gentoo",
+        Some("nixos" | "nix") => "nixos",
+        _ => {
+            return Err(
+                "Usage: debloat plan-tweak <cachyos|fedora|gentoo|nixos> <tweak_id>".to_string(),
+            );
+        }
     };
     let tweak_id = args
         .get(1)
@@ -1944,6 +2115,14 @@ fn cmd_snapshot() -> Result<(), String> {
                 }
             }
         }
+        "nixos" => {
+            lines.push("# Installed Nix Profile & System Packages".to_string());
+            let map = collect_installed_native_fast("nixos");
+            for k in map.keys() {
+                lines.push(k.clone());
+                count += 1;
+            }
+        }
         _ => {}
     }
 
@@ -2009,7 +2188,11 @@ fn cmd_record(args: &[String]) -> Result<(), String> {
     let target = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
-        _ => return Err("Usage: debloat record <cachyos|fedora> <pkg...>".to_string()),
+        Some("gentoo") => "gentoo",
+        Some("nixos" | "nix") => "nixos",
+        _ => {
+            return Err("Usage: debloat record <cachyos|fedora|gentoo|nixos> <pkg...>".to_string())
+        }
     };
     let raw_pkgs = args.get(1..).unwrap_or(&[]);
     if raw_pkgs.is_empty() {
@@ -2023,6 +2206,7 @@ fn cmd_record(args: &[String]) -> Result<(), String> {
         }
     }
     let ts = now_unix_secs();
+    let _lock = FileLock::acquire(&history_file_path())?;
     let mut entries = load_history();
     entries.insert(
         0,
@@ -2158,5 +2342,33 @@ mod tests {
         ));
         assert!(detect_dnf_optimized("[main]\nmax_parallel_downloads=10\n"));
         assert!(!detect_dnf_optimized("[main]\n#max_parallel_downloads=5\n"));
+    }
+
+    #[test]
+    fn supports_nixos_and_gentoo_profiles_and_tweaks() {
+        assert_eq!(normalize_profile(None, "nixos"), "nixos");
+        assert_eq!(normalize_profile(None, "gentoo"), "gentoo");
+        assert_eq!(normalize_profile(Some("nix"), "cachyos"), "nixos");
+        assert_eq!(normalize_profile(Some("gentoo"), "fedora"), "gentoo");
+
+        let (_, _, nix_gc, nix_root) =
+            build_tweak_command("nixos", "nix-gc", "nix", "sudo").expect("nix-gc");
+        assert_eq!(nix_gc, "nix-collect-garbage -d");
+        assert!(!nix_root);
+
+        let (_, _, nix_opt, _) =
+            build_tweak_command("nixos", "nix-optimise", "nix", "sudo").expect("nix-optimise");
+        assert_eq!(nix_opt, "nix store optimise");
+
+        let (_, _, g_dep, g_root) =
+            build_tweak_command("gentoo", "gentoo-depclean", "emerge", "sudo")
+                .expect("gentoo-depclean");
+        assert_eq!(g_dep, "sudo emerge -av --depclean");
+        assert!(g_root);
+
+        let (_, _, g_ec, _) = build_tweak_command("gentoo", "gentoo-eclean", "emerge", "sudo")
+            .expect("gentoo-eclean");
+        assert!(g_ec.contains("eclean-dist -d"));
+        assert!(build_tweak_command("fedora", "nix-gc", "dnf5", "sudo").is_err());
     }
 }

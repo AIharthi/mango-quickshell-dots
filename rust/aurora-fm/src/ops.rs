@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::json::JsonOut;
-use crate::util::{expand_path, is_same_or_subpath, percent_encode_path};
+use crate::util::{expand_path, is_same_or_subpath, percent_encode_path, same_filesystem_entry};
 
 static BATCH_RENAME_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -66,7 +66,6 @@ pub fn copy_recursive_raw(src: &Path, dst: &Path) -> Result<u64, String> {
     }
     if lmeta.is_dir() {
         fs::create_dir_all(dst).map_err(|e| format!("Create dir '{}': {e}", dst.display()))?;
-        let _ = fs::set_permissions(dst, lmeta.permissions());
         let mut bytes = 0u64;
         let rd = fs::read_dir(src).map_err(|e| format!("Read dir '{}': {e}", src.display()))?;
         for entry in rd {
@@ -75,8 +74,9 @@ pub fn copy_recursive_raw(src: &Path, dst: &Path) -> Result<u64, String> {
             let child_dst = dst.join(entry.file_name());
             bytes = bytes.saturating_add(copy_recursive_raw(&child_src, &child_dst)?);
         }
+        let _ = fs::set_permissions(dst, lmeta.permissions());
         Ok(bytes)
-    } else {
+    } else if lmeta.is_file() {
         if let Some(p) = dst.parent() {
             fs::create_dir_all(p).map_err(|e| format!("Create parent dir: {e}"))?;
         }
@@ -84,6 +84,11 @@ pub fn copy_recursive_raw(src: &Path, dst: &Path) -> Result<u64, String> {
             .map_err(|e| format!("Copy '{}' -> '{}': {e}", src.display(), dst.display()))?;
         let _ = fs::set_permissions(dst, lmeta.permissions());
         Ok(copied)
+    } else {
+        Err(format!(
+            "Cannot copy special file (FIFO/socket/device): {}",
+            src.display()
+        ))
     }
 }
 
@@ -251,9 +256,14 @@ pub fn batch_rename(items: &[(String, String)]) -> Result<String, String> {
     for i in 0..temps.len() {
         let (ref src, ref tmp, ref dst) = temps[i];
         if let Err(e) = fs::rename(tmp, dst) {
-            // Roll back remaining temp files best-effort
-            for (orig_src, orig_tmp, _) in temps.iter().skip(i) {
-                let _ = fs::rename(orig_tmp, orig_src);
+            for j in (0..i).rev() {
+                let (_, ref prev_tmp, ref prev_dst) = temps[j];
+                let _ = fs::rename(prev_dst, prev_tmp);
+            }
+            for (orig_src, orig_tmp, _) in temps.iter().rev() {
+                if fs::symlink_metadata(orig_src).is_err() {
+                    let _ = fs::rename(orig_tmp, orig_src);
+                }
             }
             return Err(format!(
                 "Batch rename final move failed '{}': {e}",
@@ -384,7 +394,9 @@ where
         ));
     }
     let total = raw_sources.len();
-    let mut last_emit = Instant::now() - Duration::from_secs(1);
+    let mut last_emit = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .unwrap_or_else(Instant::now);
     let mut done = 0usize;
     let mut created_paths = Vec::with_capacity(total);
 
@@ -409,13 +421,18 @@ where
             last_emit = Instant::now();
         }
         let mut target = dest_dir.join(fname);
-        if is_move && target == src {
+        let same_entry = target == src || same_filesystem_entry(&target, &src);
+        if is_move && same_entry {
             done += 1;
             continue;
         }
         if fs::symlink_metadata(&target).is_ok() {
-            if overwrite && target != src {
+            if overwrite && !same_entry {
                 remove_any(&target)?;
+            } else if overwrite && same_entry {
+                created_paths.push(target.to_string_lossy().into_owned());
+                done += 1;
+                continue;
             } else {
                 target = unique_dest_path(&target);
             }
@@ -507,6 +524,101 @@ pub fn check_relative_within_root(member_path: &str, target: &str) -> Result<(),
     Ok(())
 }
 
+fn normalize_archive_rel(raw: &str) -> String {
+    let mut s = raw.replace('\\', "/");
+    while let Some(rest) = s.strip_prefix("./") {
+        s = rest.to_string();
+    }
+    s.trim_end_matches('/').to_string()
+}
+
+fn check_archive_path_against_symlinks(
+    member: &str,
+    symlinks: &HashSet<String>,
+) -> Result<(), String> {
+    let norm = normalize_archive_rel(member);
+    if norm.is_empty() {
+        return Ok(());
+    }
+    let mut cur = String::new();
+    let parts: Vec<&str> = norm.split('/').collect();
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
+        if part.is_empty() || *part == "." {
+            continue;
+        }
+        if !cur.is_empty() {
+            cur.push('/');
+        }
+        cur.push_str(part);
+        if symlinks.contains(&cur) {
+            return Err(format!(
+                "Refusing archive entry traversing through symlink '{cur}': {member}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn extract_tar_tvf_payload(line: &str) -> Option<&str> {
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i + 16 < bytes.len() {
+        if bytes[i].is_ascii_digit()
+            && bytes[i + 4] == b'-'
+            && bytes[i + 7] == b'-'
+            && bytes[i + 10] == b' '
+        {
+            let rest = &line[i + 11..];
+            if let Some(sp) = rest.find(' ') {
+                let time_tok = &rest[..sp];
+                if time_tok.contains(':') && (time_tok.len() == 5 || time_tok.len() == 8) {
+                    return Some(&rest[sp + 1..]);
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn validate_tar_tvf_text(tvf_text: &str) -> Result<(), String> {
+    let mut symlinks: HashSet<String> = HashSet::new();
+    for line in tvf_text.lines() {
+        let trimmed = line.trim_end_matches('\r');
+        if trimmed.is_empty() {
+            continue;
+        }
+        let kind = trimmed.as_bytes().first().copied().unwrap_or(b'-');
+        let Some(payload) = extract_tar_tvf_payload(trimmed) else {
+            return Err("Unrecognized tar listing format during validation".to_string());
+        };
+        if kind == b'l' {
+            let Some((member, target)) = payload.rsplit_once(" -> ") else {
+                return Err("Malformed symlink entry in tar archive".to_string());
+            };
+            validate_archive_member(member)?;
+            check_archive_path_against_symlinks(member, &symlinks)?;
+            check_relative_within_root(member, target)?;
+            symlinks.insert(normalize_archive_rel(member));
+        } else if kind == b'h' {
+            let Some((member, target)) = payload.rsplit_once(" link to ") else {
+                return Err("Malformed hardlink entry in tar archive".to_string());
+            };
+            validate_archive_member(member)?;
+            validate_archive_member(target)?;
+            check_archive_path_against_symlinks(member, &symlinks)?;
+            check_archive_path_against_symlinks(target, &symlinks)?;
+            if symlinks.contains(&normalize_archive_rel(target)) {
+                return Err(format!("Refusing hardlink to archive symlink: {target}"));
+            }
+        } else {
+            validate_archive_member(payload)?;
+            check_archive_path_against_symlinks(payload, &symlinks)?;
+        }
+    }
+    Ok(())
+}
+
 fn validate_archive_before_extract(archive: &Path, is_zip: bool) -> Result<(), String> {
     if is_zip {
         let list_out = Command::new("unzip")
@@ -529,23 +641,29 @@ fn validate_archive_before_extract(archive: &Path, is_zip: bool) -> Result<(), S
             let m = line.trim_end_matches('\r');
             validate_archive_member(m)?;
         }
-        // Reject symlinks inside untrusted zip archives if zipinfo shows symlink mode.
-        if let Ok(detail_out) = Command::new("unzip")
+        let detail_out = Command::new("unzip")
             .args(["-Z", "--"])
             .arg(archive)
             .stdin(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .output()
-        {
-            if detail_out.status.success() {
-                let dtxt = String::from_utf8_lossy(&detail_out.stdout);
-                for line in dtxt.lines() {
-                    let trimmed = line.trim_start();
-                    if let Some(first_tok) = trimmed.split_whitespace().next() {
-                        if first_tok.len() == 10 && first_tok.starts_with('l') {
-                            return Err("Refusing to extract symlink from zip archive".to_string());
-                        }
-                    }
+            .map_err(|e| format!("Failed to inspect zip archive attributes: {e}"))?;
+        if !detail_out.status.success() {
+            let msg = String::from_utf8_lossy(&detail_out.stderr)
+                .trim()
+                .to_string();
+            return Err(if msg.is_empty() {
+                "Failed to verify zip archive attributes".to_string()
+            } else {
+                msg
+            });
+        }
+        let dtxt = String::from_utf8_lossy(&detail_out.stdout);
+        for line in dtxt.lines() {
+            let trimmed = line.trim_start();
+            if let Some(first_tok) = trimmed.split_whitespace().next() {
+                if first_tok.len() == 10 && first_tok.starts_with('l') {
+                    return Err("Refusing to extract symlink from zip archive".to_string());
                 }
             }
         }
@@ -568,8 +686,7 @@ fn validate_archive_before_extract(archive: &Path, is_zip: bool) -> Result<(), S
         });
     }
     let tf_text = String::from_utf8_lossy(&tf_out.stdout);
-    let tf_lines: Vec<&str> = tf_text.lines().collect();
-    for m in &tf_lines {
+    for m in tf_text.lines() {
         validate_archive_member(m)?;
     }
 
@@ -577,36 +694,19 @@ fn validate_archive_before_extract(archive: &Path, is_zip: bool) -> Result<(), S
         .arg("-tvf")
         .arg(archive)
         .stdin(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .output()
         .map_err(|e| format!("Failed to verify tar archive links: {e}"))?;
-    if tvf_out.status.success() {
-        let tvf_text = String::from_utf8_lossy(&tvf_out.stdout);
-        let tvf_lines: Vec<&str> = tvf_text.lines().collect();
-        for (idx, line) in tvf_lines.iter().enumerate() {
-            if line.starts_with('l') {
-                let member_opt = tf_lines.get(idx).copied();
-                let target_opt = member_opt
-                    .and_then(|m| {
-                        let pat = format!(" {m} -> ");
-                        line.find(&pat).map(|pos| &line[pos + pat.len()..])
-                    })
-                    .or_else(|| line.rsplit_once(" -> ").map(|(_, t)| t));
-                if let Some(target) = target_opt {
-                    if let Some(m) = member_opt {
-                        check_relative_within_root(m, target)?;
-                    } else {
-                        validate_archive_member(target)?;
-                    }
-                }
-            } else if line.starts_with('h') {
-                if let Some((_, target)) = line.rsplit_once(" link to ") {
-                    validate_archive_member(target)?;
-                }
-            }
-        }
+    if !tvf_out.status.success() {
+        let msg = String::from_utf8_lossy(&tvf_out.stderr).trim().to_string();
+        return Err(if msg.is_empty() {
+            "Failed to inspect tar archive details".to_string()
+        } else {
+            msg
+        });
     }
-    Ok(())
+    let tvf_text = String::from_utf8_lossy(&tvf_out.stdout);
+    validate_tar_tvf_text(&tvf_text)
 }
 
 pub fn compress_paths(
@@ -873,15 +973,24 @@ pub fn copy_text(text: &str) -> Result<String, String> {
     Ok("{\"copied\":true}".to_string())
 }
 
+fn reap_detached_child(mut child: std::process::Child) {
+    let _ = std::thread::Builder::new()
+        .name("aurora-fm-reap".to_string())
+        .spawn(move || {
+            let _ = child.wait();
+        });
+}
+
 pub fn open_path(raw_path: &str) -> Result<String, String> {
     let target = expand_path(raw_path);
-    Command::new("xdg-open")
+    let child = Command::new("xdg-open")
         .arg(&target)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("xdg-open failed: {e}"))?;
+    reap_detached_child(child);
     Ok("{\"launched\":true}".to_string())
 }
 
@@ -894,7 +1003,7 @@ pub fn open_with(raw_path: &str, program: &str) -> Result<String, String> {
     if exe.starts_with('-') {
         return Err("Invalid application executable".to_string());
     }
-    Command::new(exe)
+    let child = Command::new(exe)
         .args(args)
         .arg(&target)
         .stdin(Stdio::null())
@@ -902,6 +1011,7 @@ pub fn open_with(raw_path: &str, program: &str) -> Result<String, String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Launch '{exe}' failed: {e}"))?;
+    reap_detached_child(child);
     Ok("{\"launched\":true}".to_string())
 }
 
@@ -954,7 +1064,14 @@ pub fn git_status(raw_dir: &str) -> Result<String, String> {
     let Ok(st_out) = Command::new("git")
         .arg("-C")
         .arg(&dir)
-        .args(["status", "--porcelain=v1", "-b", "--untracked-files=normal"])
+        .args([
+            "-c",
+            "core.quotePath=false",
+            "status",
+            "--porcelain=v1",
+            "-b",
+            "--untracked-files=normal",
+        ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -1019,8 +1136,10 @@ pub fn git_status(raw_dir: &str) -> Result<String, String> {
         };
 
         let mut raw_rel = line[3..].trim();
-        if let Some((_, after)) = raw_rel.rsplit_once(" -> ") {
-            raw_rel = after.trim();
+        if matches!(x, 'R' | 'C') || matches!(y, 'R' | 'C') {
+            if let Some((_, after)) = raw_rel.rsplit_once(" -> ") {
+                raw_rel = after.trim();
+            }
         }
         let unquoted = raw_rel.trim_matches('"');
         let scoped = if rel_prefix.is_empty() {
@@ -1112,14 +1231,18 @@ pub fn open_terminal(raw_dir: &str, preferred: Option<&str>) -> Result<String, S
                 c
             }
         };
-        if cmd
+        if let Ok(child) = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .is_ok()
         {
-            return Ok(format!("{{\"launched\":\"{term}\"}}"));
+            reap_detached_child(child);
+            let mut out = JsonOut::new();
+            out.obj_start();
+            out.kv_str("launched", term);
+            out.obj_end();
+            return Ok(out.finish());
         }
     }
     Err("No terminal emulator found".to_string())
@@ -1254,5 +1377,80 @@ mod tests {
         assert_eq!(archive_extract_stem("notes.txt"), "extracted");
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn symlinked_dest_overwrite_and_recursion_and_readonly_dir() {
+        let base = make_temp_dir("symlink_safe");
+        let dir = base.join("dir");
+        let sub = dir.join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        let src_file = dir.join("file.txt");
+        fs::write(&src_file, b"important").unwrap();
+
+        let link_to_dir = base.join("link_dir");
+        std::os::unix::fs::symlink(&dir, &link_to_dir).unwrap();
+        let link_to_sub = base.join("link_sub");
+        std::os::unix::fs::symlink(&sub, &link_to_sub).unwrap();
+
+        // Overwrite copy via symlinked parent must NOT delete source file
+        copy_or_move(
+            &[src_file.to_string_lossy().into_owned()],
+            &link_to_dir.to_string_lossy(),
+            false,
+            true,
+            |_, _, _| {},
+        )
+        .expect("copy onto symlinked self is safe no-op");
+        assert_eq!(fs::read(&src_file).unwrap(), b"important");
+
+        // Copying dir into symlink pointing inside itself must be rejected
+        assert!(copy_or_move(
+            &[dir.to_string_lossy().into_owned()],
+            &link_to_sub.to_string_lossy(),
+            false,
+            false,
+            |_, _, _| {},
+        )
+        .is_err());
+
+        // Copying a 0o555 read-only directory succeeds cleanly
+        let ro_src = base.join("ro_src");
+        fs::create_dir_all(&ro_src).unwrap();
+        fs::write(ro_src.join("child.txt"), b"ok").unwrap();
+        fs::set_permissions(&ro_src, fs::Permissions::from_mode(0o555)).unwrap();
+        let ro_dest_parent = base.join("ro_dest");
+        fs::create_dir_all(&ro_dest_parent).unwrap();
+        copy_or_move(
+            &[ro_src.to_string_lossy().into_owned()],
+            &ro_dest_parent.to_string_lossy(),
+            false,
+            false,
+            |_, _, _| {},
+        )
+        .expect("read-only dir copy succeeds");
+        assert_eq!(
+            fs::read(ro_dest_parent.join("ro_src/child.txt")).unwrap(),
+            b"ok"
+        );
+        let _ = fs::set_permissions(&ro_src, fs::Permissions::from_mode(0o755));
+        let _ = fs::set_permissions(
+            ro_dest_parent.join("ro_src"),
+            fs::Permissions::from_mode(0o755),
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn tar_tvf_symlink_chain_and_hardlink_checks() {
+        let safe_listing = "drwxr-xr-x u/g 0 2026-01-01 00:00 app/\n-rw-r--r-- u/g 12 2026-01-01 00:00 app/readme.txt\nlrwxrwxrwx u/g 0 2026-01-01 00:00 app/cur -> readme.txt\n";
+        assert!(validate_tar_tvf_text(safe_listing).is_ok());
+
+        let chain_escape = "lrwxrwxrwx u/g 0 2026-01-01 00:00 a/b/link1 -> ../..\nlrwxrwxrwx u/g 0 2026-01-01 00:00 a/b/link1/link2 -> ../../../etc\n";
+        assert!(validate_tar_tvf_text(chain_escape).is_err());
+
+        let hardlink_to_sym = "lrwxrwxrwx u/g 0 2026-01-01 00:00 sym -> safe\nhrwxr-xr-x u/g 0 2026-01-01 00:00 hl link to sym\n";
+        assert!(validate_tar_tvf_text(hardlink_to_sym).is_err());
     }
 }

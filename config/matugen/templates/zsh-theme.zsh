@@ -43,6 +43,15 @@ _aurora_apply_theme_vars() {
     ZSH_HIGHLIGHT_STYLES[redirection]="fg=${AURORA_C_TERTIARY}"
     ZSH_HIGHLIGHT_STYLES[comment]="fg=${AURORA_C_OUTLINE},italic"
 
+    typeset -gA FAST_HIGHLIGHT_STYLES
+    local _k
+    for _k in "${(@k)ZSH_HIGHLIGHT_STYLES}"; do
+        FAST_HIGHLIGHT_STYLES[$_k]="${ZSH_HIGHLIGHT_STYLES[$_k]}"
+    done
+    FAST_HIGHLIGHT_STYLES[variable]="fg=${AURORA_C_INFO}"
+    FAST_HIGHLIGHT_STYLES[assign]="fg=${AURORA_C_PRIMARY}"
+    FAST_HIGHLIGHT_STYLES[subcommand]="fg=${AURORA_C_SECONDARY}"
+
     export FZF_DEFAULT_OPTS="--height=45% --layout=reverse --border=rounded --margin=1 --padding=1 --info=inline-right --prompt='❯ ' --pointer='▸' --marker='✓' --color=bg+:${AURORA_C_SURFACE_HIGH},bg:-1,spinner:${AURORA_C_TERTIARY},hl:${AURORA_C_PRIMARY},fg:${AURORA_C_FG},header:${AURORA_C_INFO},info:${AURORA_C_SECONDARY},pointer:${AURORA_C_PRIMARY},marker:${AURORA_C_SUCCESS},fg+:${AURORA_C_FG},prompt:${AURORA_C_PRIMARY},hl+:${AURORA_C_SECONDARY},border:${AURORA_C_OUTLINE},label:${AURORA_C_PRIMARY}"
 }
 

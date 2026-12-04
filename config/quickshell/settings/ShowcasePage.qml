@@ -152,7 +152,7 @@ ColumnLayout {
                     Text {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: "Simple flat mode is currently active — Floating Dock, Desktop Widgets, and live spectrum animations pause automatically while Simple mode is enabled."
+                        text: "Simple flat mode is currently active - Floating Dock, Desktop Widgets, and live spectrum animations pause automatically while Simple mode is enabled."
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(10)
                         color: Theme.m3Ink

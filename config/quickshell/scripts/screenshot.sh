@@ -25,19 +25,23 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --geom)
-            GEOM="${2:-}"
+            if [[ $# -lt 2 ]]; then echo "Missing value for --geom" >&2; exit 1; fi
+            GEOM="${2}"
             shift 2
             ;;
         --output)
-            OUTPUT_NAME="${2:-}"
+            if [[ $# -lt 2 ]]; then echo "Missing value for --output" >&2; exit 1; fi
+            OUTPUT_NAME="${2}"
             shift 2
             ;;
         --freeze-file)
-            FREEZE_FILE="${2:-}"
+            if [[ $# -lt 2 ]]; then echo "Missing value for --freeze-file" >&2; exit 1; fi
+            FREEZE_FILE="${2}"
             shift 2
             ;;
         --freeze-norm)
-            FREEZE_NORM="${2:-}"
+            if [[ $# -lt 2 ]]; then echo "Missing value for --freeze-norm" >&2; exit 1; fi
+            FREEZE_NORM="${2}"
             shift 2
             ;;
         --cleanup-freeze)
@@ -49,7 +53,8 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --delay)
-            DELAY_OVERRIDE="${2:-0}"
+            if [[ $# -lt 2 ]]; then echo "Missing value for --delay" >&2; exit 1; fi
+            DELAY_OVERRIDE="${2}"
             shift 2
             ;;
         --raw-slurp)
@@ -70,6 +75,9 @@ SEND_NOTIFY=1
 DELAY_SEC=0
 QUICKSHELL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell"
 BACKEND_BIN="${QUICKSHELL_DIR}/bin/aurora-backend"
+if [[ ! -x "$BACKEND_BIN" ]]; then
+    BACKEND_BIN=$(command -v aurora-backend 2>/dev/null || true)
+fi
 COLORS_JSON="${QUICKSHELL_DIR}/colors.json"
 PREFS_JSON="${QUICKSHELL_DIR}/shell-prefs.json"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -105,21 +113,28 @@ notify_msg() {
 
 # Delegate interactive area screenshot to Quickshell SnipOverlay when available
 if [[ "$MODE" == "--area" && "$RAW_SLURP" -eq 0 && "$EDIT_AFTER" -eq 0 && -z "$GEOM" && -z "$FREEZE_FILE" && -z "$OUTPUT_NAME" ]]; then
-    if command -v qs >/dev/null 2>&1 && (pgrep -x qs >/dev/null 2>&1 || pgrep -x quickshell >/dev/null 2>&1); then
+    UID_CUR=$(id -u)
+    if command -v qs >/dev/null 2>&1 && (pgrep -u "$UID_CUR" -x qs >/dev/null 2>&1 || pgrep -u "$UID_CUR" -x quickshell >/dev/null 2>&1); then
         if qs ipc call aurora openSnip photo area >/dev/null 2>&1; then
             exit 0
         fi
     fi
 fi
 
-if [[ -x "$BACKEND_BIN" ]]; then
-    IFS=$'\t' read -r SCREENSHOT_DIR COPY_CLIP SEND_NOTIFY DELAY_SEC SEL_BORDER SEL_FILL _ < <(
-        "$BACKEND_BIN" captures prefs --tsv 2>/dev/null || printf '%s\t1\t1\t0\t#cba6f7ff\t#cba6f724\t\n' "$HOME/Pictures/Screenshots"
+if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
+    mapfile -t _cap_prefs < <(
+        "$BACKEND_BIN" captures prefs --tsv 2>/dev/null | tr '\t' '\n' || printf '%s\n1\n1\n0\n#cba6f7ff\n#cba6f724\n\n' "$HOME/Pictures/Screenshots"
     )
+    [[ -n "${_cap_prefs[0]:-}" ]] && SCREENSHOT_DIR="${_cap_prefs[0]}"
+    [[ -n "${_cap_prefs[1]:-}" ]] && COPY_CLIP="${_cap_prefs[1]}"
+    [[ -n "${_cap_prefs[2]:-}" ]] && SEND_NOTIFY="${_cap_prefs[2]}"
+    [[ -n "${_cap_prefs[3]:-}" ]] && DELAY_SEC="${_cap_prefs[3]}"
+    [[ -n "${_cap_prefs[4]:-}" ]] && SEL_BORDER="${_cap_prefs[4]}"
+    [[ -n "${_cap_prefs[5]:-}" ]] && SEL_FILL="${_cap_prefs[5]}"
 else
     if [[ -f "$PREFS_JSON" ]] && command -v python3 >/dev/null 2>&1; then
-        IFS=$'\t' read -r SCREENSHOT_DIR COPY_CLIP SEND_NOTIFY DELAY_SEC < <(
-            python3 - "$PREFS_JSON" <<'PY' 2>/dev/null || printf '%s\t1\t1\t0\n' "$HOME/Pictures/Screenshots"
+        mapfile -t _cap_prefs < <(
+            python3 - "$PREFS_JSON" <<'PY' 2>/dev/null || printf '%s\n1\n1\n0\n' "$HOME/Pictures/Screenshots"
 import json, os, sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as f:
@@ -128,33 +143,39 @@ try:
     clip = 1 if d.get("screenshotCopyClipboard", True) else 0
     notf = 1 if d.get("screenshotNotify", True) else 0
     dly = max(0, min(10, int(d.get("screenshotDelay", 0))))
-    print(f"{sdir}\t{clip}\t{notf}\t{dly}")
+    print(f"{sdir}\n{clip}\n{notf}\n{dly}")
 except Exception:
-    print(f"{os.path.expanduser('~/Pictures/Screenshots')}\t1\t1\t0")
+    print(f"{os.path.expanduser('~/Pictures/Screenshots')}\n1\n1\n0")
 PY
         )
+        [[ -n "${_cap_prefs[0]:-}" ]] && SCREENSHOT_DIR="${_cap_prefs[0]}"
+        [[ -n "${_cap_prefs[1]:-}" ]] && COPY_CLIP="${_cap_prefs[1]}"
+        [[ -n "${_cap_prefs[2]:-}" ]] && SEND_NOTIFY="${_cap_prefs[2]}"
+        [[ -n "${_cap_prefs[3]:-}" ]] && DELAY_SEC="${_cap_prefs[3]}"
     fi
 
     if [[ -f "$COLORS_JSON" ]] && command -v python3 >/dev/null 2>&1; then
-        IFS=$'\t' read -r SEL_BORDER SEL_FILL < <(
-            python3 - "$COLORS_JSON" <<'PY' 2>/dev/null || printf '#cba6f7ff\t#cba6f722\n'
+        mapfile -t _cap_cols < <(
+            python3 - "$COLORS_JSON" <<'PY' 2>/dev/null || printf '#cba6f7ff\n#cba6f722\n'
 import json, re, sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as f:
         p = str(json.load(f).get("primary", "#cba6f7")).strip().lstrip("#")
     if re.fullmatch(r"[0-9a-fA-F]{6}", p):
-        print(f"#{p}ff\t#{p}24")
+        print(f"#{p}ff\n#{p}24")
     else:
-        print("#cba6f7ff\t#cba6f722")
+        print("#cba6f7ff\n#cba6f722")
 except Exception:
-    print("#cba6f7ff\t#cba6f722")
+    print("#cba6f7ff\n#cba6f722")
 PY
         )
+        [[ -n "${_cap_cols[0]:-}" ]] && SEL_BORDER="${_cap_cols[0]}"
+        [[ -n "${_cap_cols[1]:-}" ]] && SEL_FILL="${_cap_cols[1]}"
     fi
 fi
 
 if [[ -n "$DELAY_OVERRIDE" && "$DELAY_OVERRIDE" =~ ^[0-9]+$ ]]; then
-    DELAY_SEC=$(( DELAY_OVERRIDE > 10 ? 10 : DELAY_OVERRIDE ))
+    DELAY_SEC=$(( 10#$DELAY_OVERRIDE > 10 ? 10 : 10#$DELAY_OVERRIDE ))
 fi
 
 # Eyedropper Color Picker mode
@@ -165,7 +186,7 @@ if [[ "$MODE" == "--color" ]]; then
     elif command -v grim >/dev/null 2>&1 && command -v slurp >/dev/null 2>&1; then
         PT=$(slurp -p -b "#00000044" -c "$SEL_BORDER" 2>/dev/null) || exit 0
         [[ -n "$PT" ]] || exit 0
-        if [[ -x "$BACKEND_BIN" ]]; then
+        if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
             PICKED=$(grim -g "$PT" -t ppm - 2>/dev/null | "$BACKEND_BIN" captures ppm-hex --raw 2>/dev/null || true)
         else
             PICKED=$(grim -g "$PT" -t ppm - 2>/dev/null | python3 -c '
@@ -239,7 +260,9 @@ crop_freeze_image() {
 
     local sx sy sw sh pw ph
     IFS=':' read -r sx sy sw sh pw ph <<< "$norm"
-    [[ -n "$sx" && -n "$sy" && -n "$sw" && -n "$sh" && -n "$pw" && -n "$ph" ]] || return 1
+    local num_re='^-?[0-9]+([.][0-9]+)?$'
+    local pos_re='^[0-9]+([.][0-9]+)?$'
+    [[ "$sx" =~ $num_re && "$sy" =~ $num_re && "$sw" =~ $pos_re && "$sh" =~ $pos_re && "$pw" =~ $pos_re && "$ph" =~ $pos_re ]] || return 1
 
     if command -v python3 >/dev/null 2>&1; then
         if python3 - "$src" "$dst" "$sx" "$sy" "$sw" "$sh" "$pw" "$ph" <<'PY' 2>/dev/null
@@ -282,13 +305,14 @@ select_area_and_capture() {
     fi
 
     local win_boxes=""
-    if [[ -x "$BACKEND_BIN" ]]; then
+    if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
         win_boxes=$("$BACKEND_BIN" captures windows 2>/dev/null | python3 -c '
 import json, sys
 try:
     d = json.load(sys.stdin)
     for w in d.get("windows", []):
-        print(f"{int(w[\"x\"])},{int(w[\"y\"])} {int(w[\"width\"])}x{int(w[\"height\"])}")
+        x, y, wi, h = int(w.get("x", 0)), int(w.get("y", 0)), int(w.get("width", 0)), int(w.get("height", 0))
+        print(f"{x},{y} {wi}x{h}")
 except Exception:
     pass
 ' 2>/dev/null || true)

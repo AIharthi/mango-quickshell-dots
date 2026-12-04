@@ -21,7 +21,10 @@ case "$CMD" in
 esac
 
 BACKEND_BIN="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend"
-if [[ -x "$BACKEND_BIN" ]]; then
+if [[ ! -x "$BACKEND_BIN" ]]; then
+    BACKEND_BIN=$(command -v aurora-backend 2>/dev/null || true)
+fi
+if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
     exec "$BACKEND_BIN" clipboard "$CMD" "$@"
 fi
 

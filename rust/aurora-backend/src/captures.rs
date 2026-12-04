@@ -1,7 +1,7 @@
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -152,9 +152,6 @@ fn scan_capture_dir(
             continue;
         }
         let path = ent.path();
-        if !seen.insert(path.clone()) {
-            continue;
-        }
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
@@ -168,6 +165,9 @@ fn scan_capture_dir(
             _ => false,
         };
         if !matches {
+            continue;
+        }
+        if !seen.insert(path.clone()) {
             continue;
         }
         let (width, height) = if ext == "png" {
@@ -641,7 +641,9 @@ pub fn parse_windows_json(raw: &str) -> Vec<WindowInfo> {
         b.is_floating
             .cmp(&a.is_floating)
             .then_with(|| b.is_focused.cmp(&a.is_focused))
-            .then_with(|| (a.width * a.height).cmp(&(b.width * b.height)))
+            .then_with(|| {
+                (a.width.saturating_mul(a.height)).cmp(&(b.width.saturating_mul(b.height)))
+            })
     });
     out
 }
@@ -842,15 +844,7 @@ fn cmd_rec_state(args: &[String]) -> Result<(), String> {
             payload.push('\n');
 
             let _lock = FileLock::acquire(&state_path)?;
-            let mut f = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&state_path)
-                .map_err(|e| format!("Failed opening rec state: {e}"))?;
-            f.write_all(payload.as_bytes())
-                .map_err(|e| format!("Failed writing rec state: {e}"))?;
+            crate::util::atomic_write(&state_path, payload.as_bytes(), 0o600)?;
             println!("{}", payload.trim());
             Ok(())
         }

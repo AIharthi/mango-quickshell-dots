@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::json::{self, JsonOut};
-use crate::util::{atomic_write, config_dir, data_dir, run_stdout, sanitize_id, which, FileLock};
+use crate::util::{
+    atomic_write, config_dir, data_dir, home_dir, run_stdout, sanitize_id, which, FileLock,
+};
 
 const MAX_SESSIONS: usize = 20;
 const MAX_APPS_PER_SESSION: usize = 24;
@@ -34,14 +36,39 @@ fn sessions_path() -> PathBuf {
 }
 
 fn desktop_search_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut seen = HashSet::new();
+    let mut push_dir = |p: PathBuf| {
+        if !p.as_os_str().is_empty() && seen.insert(p.clone()) {
+            dirs.push(p);
+        }
+    };
+
     let data = data_dir();
-    vec![
-        data.join("applications"),
-        PathBuf::from("/usr/local/share/applications"),
-        PathBuf::from("/usr/share/applications"),
-        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
-        data.join("flatpak/exports/share/applications"),
-    ]
+    push_dir(data.join("applications"));
+
+    if let Some(xdg_dirs) = std::env::var_os("XDG_DATA_DIRS") {
+        for base in std::env::split_paths(&xdg_dirs) {
+            if !base.as_os_str().is_empty() {
+                push_dir(base.join("applications"));
+            }
+        }
+    }
+
+    push_dir(PathBuf::from("/run/current-system/sw/share/applications"));
+    push_dir(home_dir().join(".nix-profile/share/applications"));
+    if let Ok(user) = std::env::var("USER") {
+        if !user.is_empty() && !user.contains('/') {
+            push_dir(PathBuf::from(format!(
+                "/etc/profiles/per-user/{user}/share/applications"
+            )));
+        }
+    }
+    push_dir(PathBuf::from("/usr/local/share/applications"));
+    push_dir(PathBuf::from("/usr/share/applications"));
+    push_dir(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
+    push_dir(data.join("flatpak/exports/share/applications"));
+    dirs
 }
 
 fn find_desktop_file(desktop_id: &str) -> Option<PathBuf> {
@@ -484,15 +511,23 @@ pub fn cmd_workspaces(args: &[String]) -> Result<(), String> {
             } else {
                 HashSet::new()
             };
-            let mut launched = 0u64;
+            let mut to_launch = Vec::new();
             let mut skipped = 0u64;
             for app in &target.apps {
                 if skip_running && is_app_running(app, &running) {
                     skipped += 1;
-                    continue;
+                } else {
+                    to_launch.push(app);
                 }
+            }
+            let total_launch = to_launch.len();
+            let mut launched = 0u64;
+            for (idx, app) in to_launch.into_iter().enumerate() {
                 if launch_saved_app(app) {
                     launched += 1;
+                    if idx + 1 < total_launch {
+                        std::thread::sleep(std::time::Duration::from_millis(180));
+                    }
                 }
             }
             let mut o = JsonOut::new();

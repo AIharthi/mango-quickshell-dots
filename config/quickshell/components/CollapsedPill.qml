@@ -131,7 +131,7 @@ Item {
 
     component SpacesChipStrip : M3WsStrip {
         id: scWrap
-        barHeight: Math.max(32, ShellState.pillHeight)
+        barHeight: Math.max(24, ShellState.pillHeight)
         compact: ShellState.pillHeight < 30
         onSwitchRequested: wid => Quickshell.execDetached(["mmsg", "dispatch", "view," + wid + ",0"])
         onRelativeSwitchRequested: delta => root.switchTagRelative(delta)

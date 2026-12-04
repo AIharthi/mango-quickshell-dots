@@ -4,7 +4,8 @@ set -euo pipefail
 # MangoWC Session Autostart (NixOS / Fedora / Arch / Gentoo - systemd & OpenRC + elogind)
 
 CONFIG_BASE="${XDG_CONFIG_HOME:-$HOME/.config}"
-RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+UID_CUR="$(id -u)"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_CUR}}"
 if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" || "${DBUS_SESSION_BUS_ADDRESS:-}" == "disabled:" ]]; then
     if [[ ! -S "${RUNTIME_DIR}/bus" ]] && command -v dbus-daemon >/dev/null 2>&1; then
         dbus-daemon --session --address="unix:path=${RUNTIME_DIR}/bus" --fork >/dev/null 2>&1 || true
@@ -21,15 +22,15 @@ if command -v dbus-update-activation-environment >/dev/null 2>&1; then
 fi
 
 # Audio (PipeWire + WirePlumber fallback for OpenRC / non-systemd)
-if ! pgrep -x pipewire >/dev/null 2>&1; then
+if ! pgrep -u "$UID_CUR" -x pipewire >/dev/null 2>&1; then
     if command -v gentoo-pipewire-launcher >/dev/null 2>&1; then
         gentoo-pipewire-launcher restart >/dev/null 2>&1 &
     elif [[ ! -d /run/systemd/system ]] && command -v pipewire >/dev/null 2>&1; then
         pipewire </dev/null >/dev/null 2>&1 &
-        if command -v pipewire-pulse >/dev/null 2>&1 && ! pgrep -x pipewire-pulse >/dev/null 2>&1; then
+        if command -v pipewire-pulse >/dev/null 2>&1 && ! pgrep -u "$UID_CUR" -x pipewire-pulse >/dev/null 2>&1; then
             pipewire-pulse </dev/null >/dev/null 2>&1 &
         fi
-        if command -v wireplumber >/dev/null 2>&1 && ! pgrep -x wireplumber >/dev/null 2>&1; then
+        if command -v wireplumber >/dev/null 2>&1 && ! pgrep -u "$UID_CUR" -x wireplumber >/dev/null 2>&1; then
             wireplumber </dev/null >/dev/null 2>&1 &
         fi
     fi
@@ -37,7 +38,7 @@ fi
 
 # Polkit authentication agent fallback (used when Quickshell is not installed)
 if ! command -v qs >/dev/null 2>&1; then
-    if ! pgrep -f 'polkit-gnome-authentication-agent-1|polkit-kde-authentication-agent-1|lxqt-policykit-agent|mate-polkit|xfce-polkit' >/dev/null 2>&1; then
+    if ! pgrep -u "$UID_CUR" -f 'polkit-gnome-authentication-agent-1|polkit-kde-authentication-agent-1|lxqt-policykit-agent|mate-polkit|xfce-polkit' >/dev/null 2>&1; then
         for agent in \
             /run/current-system/sw/libexec/polkit-gnome-authentication-agent-1 \
             "${HOME}/.nix-profile/libexec/polkit-gnome-authentication-agent-1" \
@@ -61,20 +62,20 @@ fi
 
 # Secret Service / Keyring daemon (NetworkManager Wi-Fi credentials & app secrets)
 if command -v gnome-keyring-daemon >/dev/null 2>&1; then
-    if ! pgrep -x gnome-keyring-daemon >/dev/null 2>&1; then
+    if ! pgrep -u "$UID_CUR" -x gnome-keyring-daemon >/dev/null 2>&1; then
         gnome-keyring-daemon --start --components=secrets </dev/null >/dev/null 2>&1 || true
     fi
 fi
 
 # Wayland Clipboard History Watcher
 if [[ -x "${CONFIG_BASE}/quickshell/scripts/manage-clipboard.sh" ]]; then
-    if ! pgrep -f 'manage-clipboard\.sh watch|aurora-backend clipboard watch' >/dev/null 2>&1; then
+    if ! pgrep -u "$UID_CUR" -f 'manage-clipboard\.sh watch|aurora-backend clipboard watch' >/dev/null 2>&1; then
         "${CONFIG_BASE}/quickshell/scripts/manage-clipboard.sh" watch </dev/null >/dev/null 2>&1 &
     fi
 fi
 
 # Wallpaper daemon (prefer already-running daemon, else awww -> swww)
-if ! pgrep -x awww-daemon >/dev/null 2>&1 && ! pgrep -x swww-daemon >/dev/null 2>&1; then
+if ! pgrep -u "$UID_CUR" -x awww-daemon >/dev/null 2>&1 && ! pgrep -u "$UID_CUR" -x swww-daemon >/dev/null 2>&1; then
     if command -v awww-daemon >/dev/null 2>&1; then
         awww-daemon </dev/null >/dev/null 2>&1 &
     elif command -v swww-daemon >/dev/null 2>&1; then
@@ -94,7 +95,7 @@ fi
 
 # Launch Quickshell Dynamic Island / Sequoia Shell
 if command -v qs >/dev/null 2>&1; then
-    if ! pgrep -x qs >/dev/null 2>&1 && ! pgrep -x quickshell >/dev/null 2>&1; then
+    if ! pgrep -u "$UID_CUR" -x qs >/dev/null 2>&1 && ! pgrep -u "$UID_CUR" -x quickshell >/dev/null 2>&1; then
         QT_QUICK_CONTROLS_STYLE=Basic qs -d </dev/null >/dev/null 2>&1 &
     fi
 fi

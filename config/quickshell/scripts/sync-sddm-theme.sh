@@ -15,6 +15,10 @@ if [[ ! -d "$SDDM_DIR" && -d "/usr/share/sddm/themes/mango-island" ]]; then
     SDDM_THEME_NAME="mango-island"
     SDDM_DIR="/usr/share/sddm/themes/mango-island"
     SDDM_DROPIN="/etc/sddm.conf.d/99-mango-island.conf"
+elif [[ ! -d "$SDDM_DIR" && -d "/run/current-system/sw/share/sddm/themes/aurora-island" ]]; then
+    SDDM_THEME_NAME="aurora-island"
+    SDDM_DIR="/run/current-system/sw/share/sddm/themes/aurora-island"
+    SDDM_DROPIN="/etc/sddm.conf.d/99-aurora-shell.conf"
 fi
 SDDM_CONF="${SDDM_DIR}/theme.conf"
 
@@ -23,7 +27,9 @@ if [[ "$MODE" == "--status" ]]; then
 import json, os, sys
 sddm_dir, sddm_conf, dropin, theme_name = sys.argv[1:5]
 installed = os.path.isdir(sddm_dir) and os.path.isfile(os.path.join(sddm_dir, "Main.qml"))
-writable = installed and (os.access(sddm_dir, os.W_OK) or (os.path.exists(sddm_conf) and os.access(sddm_conf, os.W_OK)))
+real_dir = os.path.realpath(sddm_dir) if os.path.exists(sddm_dir) else sddm_dir
+nix_store = sddm_dir.startswith("/run/current-system/") or real_dir.startswith("/nix/store/")
+writable = installed and (not nix_store) and (os.access(sddm_dir, os.W_OK) or (os.path.exists(sddm_conf) and os.access(sddm_conf, os.W_OK)))
 active = False
 for p in (dropin, "/etc/sddm.conf.d/99-aurora-shell.conf", "/etc/sddm.conf.d/99-mango-island.conf", "/etc/sddm.conf.d/mango.conf", "/etc/sddm.conf"):
     if os.path.isfile(p):
@@ -34,12 +40,22 @@ for p in (dropin, "/etc/sddm.conf.d/99-aurora-shell.conf", "/etc/sddm.conf.d/99-
                 break
         except Exception:
             pass
-print(json.dumps({"installed": installed, "writable": writable, "active": active, "theme": theme_name}))
+print(json.dumps({
+    "installed": installed,
+    "writable": writable,
+    "active": active,
+    "theme": theme_name,
+    "nixStore": nix_store,
+}))
 PY
     exit 0
 fi
 
 [[ -d "$SDDM_DIR" ]] || exit 0
+if [[ "$SDDM_DIR" == /run/current-system/* ]] || [[ "$(readlink -f "$SDDM_DIR" 2>/dev/null || echo "$SDDM_DIR")" == /nix/store/* ]]; then
+    echo "SDDM theme in $SDDM_DIR is read-only (Nix store); skipping runtime sync." >&2
+    exit 0
+fi
 if [[ ! -w "$SDDM_DIR" ]] && [[ ! -w "$SDDM_CONF" ]]; then
     exit 0
 fi
@@ -140,7 +156,8 @@ mono_font = str(prefs.get("monoFontFamily", "IBM Plex Mono")).strip() or "IBM Pl
 clock24h = "true" if prefs.get("clock24h", True) else "false"
 reduced = "true" if prefs.get("reducedMotion", False) else "false"
 is_dark = "true" if colors.get("isDark", True) else "false"
-radius_scale = float(prefs.get("uiRadiusScale", 1.0) or 1.0)
+raw_radius_scale = prefs.get("uiRadiusScale")
+radius_scale = 1.0 if raw_radius_scale is None else float(raw_radius_scale)
 radius = max(0, min(36, int(round(28 * radius_scale))))
 
 conf_text = "\n".join([

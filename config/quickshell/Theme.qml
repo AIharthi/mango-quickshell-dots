@@ -173,6 +173,8 @@ Singleton {
     readonly property real m3Sat: m3Mono ? 0.0 : Math.max(0.35, Math.min(0.85, primary.hslSaturation))
 
     readonly property color m3Primary: isDark ? m3Lift(primary, 0.62) : Qt.hsla(m3Hue, m3Sat, 0.36, 1.0)
+    readonly property color m3Secondary: isDark ? m3Mix(secondary, "#ffffff", 0.35) : m3Mix(secondary, "#000000", 0.35)
+    readonly property color m3OnSecondary: isDark ? m3Mix(secondary, "#000000", 0.85) : "#ffffff"
     readonly property color m3OnPrimary: isDark ? m3Mix(primary, "#000000", 0.82) : "#ffffff"
     readonly property color m3PrimaryContainer: isDark ? m3Mix(m3Primary, "#151718", 0.68) : Qt.hsla(m3Hue, m3Sat * 0.5, 0.86, 1.0)
     readonly property color m3OnPrimaryContainer: isDark ? m3Mix(m3Primary, "#ffffff", 0.55) : Qt.hsla(m3Hue, m3Sat, 0.20, 1.0)

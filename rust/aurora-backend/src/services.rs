@@ -54,11 +54,14 @@ pub fn parse_systemd_units_output(
 ) -> Vec<ServiceEntry> {
     let mut svcs = Vec::new();
     for line in out.lines() {
-        let parts: Vec<&str> = line.split_whitespace().collect();
+        let mut parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.first().is_some_and(|p| *p == "*" || *p == "●") {
+            parts.remove(0);
+        }
         if parts.len() < 4 {
             continue;
         }
-        let raw_unit = parts[0].trim_start_matches('●').trim();
+        let raw_unit = parts[0].trim_start_matches(['●', '*']).trim();
         let name = raw_unit.strip_suffix(".service").unwrap_or(raw_unit);
         if name.is_empty() {
             continue;
@@ -139,6 +142,7 @@ fn gather_services() -> (&'static str, Vec<ServiceEntry>) {
                 "--all",
                 "--no-pager",
                 "--no-legend",
+                "--plain",
             ],
         ) {
             for s in parse_systemd_units_output(&user_out, "user", None) {
@@ -168,6 +172,7 @@ fn gather_services() -> (&'static str, Vec<ServiceEntry>) {
                 "--all",
                 "--no-pager",
                 "--no-legend",
+                "--plain",
             ],
         ) {
             for s in parse_systemd_units_output(&sys_out, "system", Some(KEY_SYS)) {
@@ -202,6 +207,31 @@ pub fn cmd_services() {
     println!("{}", o.finish());
 }
 
+fn run_checked_service_cmd(bin: &str, args: &[&str]) -> Result<(), String> {
+    let out = Command::new(bin)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| format!("Failed executing {bin}: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let msg = String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        Err(if msg.is_empty() {
+            format!("{bin} failed")
+        } else {
+            msg
+        })
+    }
+}
+
 pub fn cmd_service_action(args: &[String]) -> Result<(), String> {
     let raw_name = args
         .first()
@@ -228,25 +258,12 @@ pub fn cmd_service_action(args: &[String]) -> Result<(), String> {
                 .unwrap_or(false),
         };
         if is_user {
-            let _ = Command::new("systemctl")
-                .args(["--user", &act, "--", &name])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        } else {
-            let ok = Command::new("systemctl")
-                .args([&act, "--", &name])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            if !ok && which("pkexec").is_some() {
-                let _ = Command::new("pkexec")
-                    .args(["systemctl", &act, &name])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
+            run_checked_service_cmd("systemctl", &["--user", &act, "--", &name])?;
+        } else if run_checked_service_cmd("systemctl", &[&act, "--", &name]).is_err() {
+            if which("pkexec").is_some() {
+                run_checked_service_cmd("pkexec", &["systemctl", &act, &name])?;
+            } else {
+                return Err(format!("Failed to {act} system service '{name}'"));
             }
         }
     } else if which("rc-service").is_some() {
@@ -262,28 +279,18 @@ pub fn cmd_service_action(args: &[String]) -> Result<(), String> {
                 .unwrap_or(false),
         };
         if is_user {
-            let _ = Command::new("rc-service")
-                .args(["--user", &name, &act])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            run_checked_service_cmd("rc-service", &["--user", &name, &act])?;
         } else {
             let mut ran = false;
             if which("sudo").is_some() {
-                ran = Command::new("sudo")
-                    .args(["-n", "rc-service", &name, &act])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .map(|s| s.success())
-                    .unwrap_or(false);
+                ran = run_checked_service_cmd("sudo", &["-n", "rc-service", &name, &act]).is_ok();
             }
-            if !ran && which("pkexec").is_some() {
-                let _ = Command::new("pkexec")
-                    .args(["rc-service", &name, &act])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
+            if !ran {
+                if which("pkexec").is_some() {
+                    run_checked_service_cmd("pkexec", &["rc-service", &name, &act])?;
+                } else {
+                    return Err(format!("Failed to {act} OpenRC service '{name}'"));
+                }
             }
         }
     } else {
@@ -470,12 +477,15 @@ mod tests {
         assert_eq!(svcs[1].status, "started");
         assert_eq!(svcs[3].scope, "sysinit");
 
-        let sd = "  pipewire.service loaded active running PipeWire Multimedia Service\n  NetworkManager.service loaded active running Network Manager\n  bluetooth.service loaded inactive dead Bluetooth service\n";
-        let allowed = &["NetworkManager", "bluetooth"];
+        let sd = "  pipewire.service loaded active running PipeWire Multimedia Service\n* aurora-powerd.service loaded failed failed Aurora Power\n● sddm.service loaded failed failed Simple Desktop Display Manager\n  NetworkManager.service loaded active running Network Manager\n  bluetooth.service loaded inactive dead Bluetooth service\n";
+        let allowed = &["NetworkManager", "bluetooth", "aurora-powerd", "sddm"];
         let sd_svcs = parse_systemd_units_output(sd, "system", Some(allowed));
-        assert_eq!(sd_svcs.len(), 2);
-        assert_eq!(sd_svcs[0].name, "NetworkManager");
-        assert_eq!(sd_svcs[1].status, "dead");
+        assert_eq!(sd_svcs.len(), 4);
+        assert_eq!(sd_svcs[0].name, "aurora-powerd");
+        assert_eq!(sd_svcs[0].status, "failed");
+        assert_eq!(sd_svcs[1].name, "sddm");
+        assert_eq!(sd_svcs[2].name, "NetworkManager");
+        assert_eq!(sd_svcs[3].status, "dead");
         assert!(is_protected_comm("mango"));
         assert!(!is_protected_comm("firefox"));
     }

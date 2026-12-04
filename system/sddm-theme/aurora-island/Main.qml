@@ -61,7 +61,7 @@ Rectangle {
     readonly property bool isDark: cfgBool("isDark", true)
     readonly property bool clock24h: cfgBool("clock24h", true)
     readonly property bool reducedMotion: cfgBool("reducedMotion", false)
-    readonly property int cardRadius: Math.max(8, Math.min(36, parseInt(cfgStr("radius", "28"), 10) || 28))
+    readonly property int cardRadius: (function() { var r = parseInt(cfgStr("radius", "28"), 10); return isNaN(r) ? 28 : Math.max(0, Math.min(36, r)); })()
     readonly property string bgSource: cfgStr("background", "")
 
     readonly property color colPrimary: cfgStr("primary", "#cba6f7")

@@ -88,12 +88,21 @@ fn check_bins(qs_dir: &Path) -> CheckItem {
 }
 
 fn check_power_daemon() -> CheckItem {
-    if Path::new("/run/aurora-powerd.sock").exists() {
+    let sock_path = Path::new("/run/aurora-powerd.sock");
+    if sock_path.exists() {
+        if std::os::unix::net::UnixStream::connect(sock_path).is_ok() {
+            return CheckItem {
+                id: "power-daemon",
+                label: "Power Daemon",
+                status: "ok",
+                detail: "aurora-powerd daemon socket active".to_string(),
+            };
+        }
         return CheckItem {
             id: "power-daemon",
             label: "Power Daemon",
-            status: "ok",
-            detail: "aurora-powerd daemon socket active".to_string(),
+            status: "warn",
+            detail: "aurora-powerd socket exists but daemon is unreachable".to_string(),
         };
     }
     if which("powerprofilesctl").is_some() && run_stdout("powerprofilesctl", &["get"]).is_some() {
@@ -277,7 +286,7 @@ fn check_distro_pkg() -> CheckItem {
             }
         }
         "fedora" => {
-            let ok = which("dnf").is_some();
+            let ok = which("dnf5").is_some() || which("dnf").is_some();
             CheckItem {
                 id: "distro-pkg",
                 label: "Distro Profile",
@@ -322,6 +331,8 @@ fn check_capture_tools() -> CheckItem {
     if missing.is_empty() {
         let rec = if which("wf-recorder").is_some() {
             " + wf-recorder"
+        } else if which("wl-screenrec").is_some() {
+            " + wl-screenrec"
         } else if which("gpu-screen-recorder").is_some() {
             " + gpu-screen-recorder"
         } else {
@@ -345,6 +356,8 @@ fn check_capture_tools() -> CheckItem {
 
 fn check_portal(cfg_dir: &Path) -> CheckItem {
     let has_bin = which("xdg-desktop-portal").is_some()
+        || Path::new("/run/current-system/sw/libexec/xdg-desktop-portal").exists()
+        || Path::new("/run/current-system/sw/libexec/xdg-desktop-portal-wlr").exists()
         || Path::new("/usr/libexec/xdg-desktop-portal-wlr").exists()
         || Path::new("/usr/lib/xdg-desktop-portal-wlr").exists()
         || Path::new("/usr/lib64/xdg-desktop-portal-wlr").exists();
@@ -389,6 +402,10 @@ fn check_pam(qs_dir: &Path) -> CheckItem {
 fn check_sddm() -> CheckItem {
     for (name, path) in [
         ("aurora-island", "/usr/share/sddm/themes/aurora-island"),
+        (
+            "aurora-island",
+            "/run/current-system/sw/share/sddm/themes/aurora-island",
+        ),
         ("mango-island", "/usr/share/sddm/themes/mango-island"),
     ] {
         let p = Path::new(path);
@@ -397,7 +414,7 @@ fn check_sddm() -> CheckItem {
                 id: "sddm",
                 label: "SDDM Login Theme",
                 status: "ok",
-                detail: format!("{name} installed in /usr/share/sddm/themes"),
+                detail: format!("{name} installed ({path})"),
             };
         }
     }

@@ -344,7 +344,7 @@ def update_ini_font(path, font_spec):
 
 
 def update_foot_font(family, size):
-    cfg_dir = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+    cfg_dir = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
     path = os.path.join(cfg_dir, "foot", "foot.ini")
     if not os.path.exists(path):
         return
@@ -367,7 +367,7 @@ def update_foot_font(family, size):
 
 
 def update_kitty_font(family, size):
-    cfg_dir = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+    cfg_dir = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
     path = os.path.join(cfg_dir, "kitty", "kitty.conf")
     if not os.path.exists(path):
         return
@@ -391,7 +391,7 @@ def update_kitty_font(family, size):
         if not rep_sz:
             out.insert(1, f"font_size {size}\n")
         atomic_write_text(path, "".join(out))
-        subprocess.run(["pkill", "-x", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
     except Exception:
         pass
 
@@ -720,7 +720,7 @@ def reset_appearance_impl(prefs):
 
     ui_font_spec = "IBM Plex Sans 10"
     mono_font_spec = "IBM Plex Mono 10"
-    cfg_dir = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+    cfg_dir = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
     update_ini_font(os.path.join(cfg_dir, "gtk-3.0", "settings.ini"), ui_font_spec)
     update_ini_font(os.path.join(cfg_dir, "gtk-4.0", "settings.ini"), ui_font_spec)
     update_foot_font("IBM Plex Mono", 10)
@@ -917,7 +917,7 @@ def cmd_set_font():
     save_prefs(prefs)
 
     font_spec = f"{family} {size}"
-    cfg_dir = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+    cfg_dir = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
     update_ini_font(os.path.join(cfg_dir, "gtk-3.0", "settings.ini"), font_spec)
     update_ini_font(os.path.join(cfg_dir, "gtk-4.0", "settings.ini"), font_spec)
     if shutil.which("gsettings"):
@@ -993,12 +993,17 @@ def cmd_list_fonts():
 
 
 def scan_desktop_apps():
-    data_dir = os.path.expanduser(os.environ.get("XDG_DATA_HOME", "~/.local/share"))
+    data_dir = os.path.expanduser((os.environ.get("XDG_DATA_HOME") or "~/.local/share"))
     dirs = [
         os.path.join(data_dir, "applications"),
         "/usr/local/share/applications",
         "/usr/share/applications",
+        "/run/current-system/sw/share/applications",
+        os.path.expanduser("~/.nix-profile/share/applications"),
     ]
+    for _xd in (os.environ.get("XDG_DATA_DIRS") or "").split(":"):
+        if _xd:
+            dirs.append(os.path.join(_xd, "applications"))
     seen = {}
     for d in dirs:
         if not os.path.isdir(d):
@@ -1013,7 +1018,7 @@ def scan_desktop_apps():
             full = os.path.join(d, fname)
             if not os.path.isfile(full):
                 continue
-            cp = configparser.ConfigParser(interpolation=None)
+            cp = configparser.ConfigParser(interpolation=None, strict=False)
             try:
                 cp.read(full, encoding="utf-8")
             except Exception:
@@ -1348,7 +1353,7 @@ def read_distro():
 
 
 def read_power_profiles():
-    cfg_base = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+    cfg_base = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
     powerd_candidates = [
         os.path.join(cfg_base, "quickshell", "bin", "aurora-powerd"),
         "/usr/local/bin/aurora-powerd",
@@ -1460,7 +1465,7 @@ def cmd_night_light():
     save_prefs(prefs)
 
     for tool in ("wlsunset", "hyprsunset", "gammastep"):
-        subprocess.run(["pkill", "-x", tool], stderr=subprocess.DEVNULL)
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-x", tool], stderr=subprocess.DEVNULL)
 
     if state:
         if shutil.which("hyprsunset"):

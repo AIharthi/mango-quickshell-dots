@@ -906,7 +906,7 @@ cmd_stop_host() {
         run_privileged_self
         local prev_eth=""
         if [[ -f "$STATE_FILE" ]]; then
-            prev_eth="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('ethIface',''))" 2>/dev/null || true)"
+            prev_eth="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('ethIface',''))" "$STATE_FILE" 2>/dev/null || true)"
         fi
         cleanup_standalone_host
         if [[ -n "$prev_eth" ]] && command -v dhcpcd >/dev/null 2>&1 && pgrep -x dhcpcd >/dev/null 2>&1; then

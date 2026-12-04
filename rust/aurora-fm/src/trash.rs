@@ -287,7 +287,12 @@ pub fn trash_empty() -> Result<String, String> {
     }
     if let Ok(rd) = fs::read_dir(&info_dir) {
         for e in rd.flatten() {
-            let _ = fs::remove_file(e.path());
+            let p = e.path();
+            if let Some(stem) = p.file_stem() {
+                if fs::symlink_metadata(files_dir.join(stem)).is_err() {
+                    let _ = fs::remove_file(&p);
+                }
+            }
         }
     }
     let mut out = JsonOut::new();

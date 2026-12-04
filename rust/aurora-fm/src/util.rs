@@ -314,6 +314,10 @@ pub fn unix_secs_to_iso(secs: i64) -> String {
 }
 
 pub fn image_dimensions(path: &Path) -> Option<(u32, u32)> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
     let mut f = File::open(path).ok()?;
     let mut buf = vec![0u8; 65536];
     let n = f.read(&mut buf).ok()?;
@@ -397,10 +401,55 @@ pub fn mtime_secs(meta: &std::fs::Metadata) -> i64 {
     meta.mtime()
 }
 
+pub fn canonicalize_with_tail(path: &Path) -> PathBuf {
+    let norm = normalize_lexical(path);
+    if let Ok(canon) = std::fs::canonicalize(&norm) {
+        return canon;
+    }
+    let mut cur = norm.as_path();
+    let mut tail: Vec<&std::ffi::OsStr> = Vec::new();
+    while let Some(name) = cur.file_name() {
+        tail.push(name);
+        let Some(parent) = cur.parent() else {
+            break;
+        };
+        if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+            let mut out = canon_parent;
+            for seg in tail.into_iter().rev() {
+                out.push(seg);
+            }
+            return normalize_lexical(&out);
+        }
+        cur = parent;
+    }
+    norm
+}
+
+pub fn same_filesystem_entry(a: &Path, b: &Path) -> bool {
+    let Ok(ma) = std::fs::symlink_metadata(a) else {
+        return false;
+    };
+    let Ok(mb) = std::fs::symlink_metadata(b) else {
+        return false;
+    };
+    ma.dev() == mb.dev() && ma.ino() == mb.ino()
+}
+
 pub fn is_same_or_subpath(candidate_dest: &Path, src: &Path) -> bool {
     let d = normalize_lexical(candidate_dest);
     let s = normalize_lexical(src);
-    d == s || d.starts_with(&s)
+    if d == s || d.starts_with(&s) {
+        return true;
+    }
+    let src_is_symlink = std::fs::symlink_metadata(src)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    if src_is_symlink {
+        return false;
+    }
+    let cd = canonicalize_with_tail(&d);
+    let cs = canonicalize_with_tail(&s);
+    cd == cs || cd.starts_with(&cs)
 }
 
 #[cfg(test)]

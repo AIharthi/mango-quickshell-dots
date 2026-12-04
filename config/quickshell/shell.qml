@@ -1228,6 +1228,8 @@ ShellRoot {
     IpcHandler {
         target: "island"
 
+        function reload(): void { Quickshell.reload(true); }
+
         function lockSession(): void {
             root._closeOtherModals("");
             lockScreen.lock();
@@ -1314,6 +1316,8 @@ ShellRoot {
 
     IpcHandler {
         target: "aurora"
+
+        function reload(): void { Quickshell.reload(true); }
 
         function lockSession(): void {
             root._closeOtherModals("");

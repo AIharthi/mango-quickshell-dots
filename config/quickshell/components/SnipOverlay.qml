@@ -2130,7 +2130,7 @@ Scope {
                         target: root
                         function onCountdownLeftChanged() {
                             if (root.countingDown && !Theme.reducedMotion)
-                                cntPopAnim.restart();
+                                if (!Theme.reducedMotion) cntPopAnim.restart();
                         }
                     }
                 }

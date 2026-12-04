@@ -1,14 +1,14 @@
 use std::env;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use crate::json::{self, JsonOut};
-use crate::util::{atomic_write, cache_dir, run_stdout, which};
+use crate::util::{atomic_write, cache_dir, run_stdout, runtime_dir, which, FileLock};
 
 const MAX_ENTRIES: usize = 60;
 const MAX_BYTES: usize = 65_536;
@@ -27,54 +27,6 @@ struct ClipItem {
     height: u32,
     time: String,
     pinned: bool,
-}
-
-struct ClipLock(PathBuf);
-
-impl ClipLock {
-    fn acquire(history_path: &Path) -> Self {
-        let mut lock_os = history_path.as_os_str().to_os_string();
-        lock_os.push(".lock");
-        let lock_path = PathBuf::from(lock_os);
-        if let Some(parent) = lock_path.parent() {
-            let _ = fs::create_dir_all(parent);
-            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
-        }
-
-        for attempt in 0..40 {
-            if OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&lock_path)
-                .is_ok()
-            {
-                return Self(lock_path);
-            }
-            if attempt == 25 {
-                // Clear orphaned lock older than 8 seconds
-                if let Ok(meta) = fs::metadata(&lock_path) {
-                    if let Ok(modified) = meta.modified() {
-                        if SystemTime::now()
-                            .duration_since(modified)
-                            .unwrap_or_default()
-                            > Duration::from_secs(8)
-                        {
-                            let _ = fs::remove_file(&lock_path);
-                            continue;
-                        }
-                    }
-                }
-            }
-            thread::sleep(Duration::from_millis(25));
-        }
-        Self(lock_path)
-    }
-}
-
-impl Drop for ClipLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
 }
 
 fn history_path() -> PathBuf {
@@ -254,14 +206,21 @@ fn save_items_to(path: &Path, items: &[ClipItem]) -> Result<(), String> {
     atomic_write(path, payload.as_bytes(), 0o600)
 }
 
-fn cleanup_removed_images(before: &[ClipItem], after: &[ClipItem]) {
+fn cleanup_removed_images(history_path: &Path, before: &[ClipItem], after: &[ClipItem]) {
+    let img_dir = images_dir_for(history_path);
+    let canon_dir = fs::canonicalize(&img_dir).unwrap_or(img_dir);
     for old in before {
         if old.image_path.is_empty() {
             continue;
         }
         let still_used = after.iter().any(|cur| cur.image_path == old.image_path);
         if !still_used {
-            let _ = fs::remove_file(&old.image_path);
+            let candidate = Path::new(&old.image_path);
+            if let Ok(canon_file) = fs::canonicalize(candidate) {
+                if canon_file.starts_with(&canon_dir) {
+                    let _ = fs::remove_file(canon_file);
+                }
+            }
         }
     }
 }
@@ -294,7 +253,7 @@ fn add_item(path: &Path, raw: &str) -> Result<(), String> {
     if raw.trim().is_empty() || raw.len() > MAX_BYTES {
         return Ok(());
     }
-    let _lock = ClipLock::acquire(path);
+    let _lock = FileLock::acquire(path)?;
     let items = load_items_from(path);
     if items
         .first()
@@ -333,7 +292,7 @@ fn add_item(path: &Path, raw: &str) -> Result<(), String> {
 
     let pruned = prune_items(new_items);
     save_items_to(path, &pruned)?;
-    cleanup_removed_images(&before, &pruned);
+    cleanup_removed_images(path, &before, &pruned);
     Ok(())
 }
 
@@ -346,7 +305,7 @@ fn add_image_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     };
     let hash_tag = fnv1a_hash_tag(bytes);
 
-    let _lock = ClipLock::acquire(path);
+    let _lock = FileLock::acquire(path)?;
     let items = load_items_from(path);
     if items
         .first()
@@ -373,15 +332,15 @@ fn add_image_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     }
 
     let new_id = max_id + 1;
-    let img_path = if let Some(reuse) = existing_file {
-        reuse
+    let (img_path, created_new) = if let Some(reuse) = existing_file {
+        (reuse, false)
     } else {
         let dir = images_dir_for(path);
         fs::create_dir_all(&dir).map_err(|e| format!("Failed creating image dir: {e}"))?;
         let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
         let dst = dir.join(format!("clip-{new_id}.png"));
         atomic_write(&dst, bytes, 0o600)?;
-        dst.to_string_lossy().into_owned()
+        (dst.to_string_lossy().into_owned(), true)
     };
 
     let preview = format!("Image {width}x{height} · {}", format_bytes(bytes.len()));
@@ -391,7 +350,7 @@ fn add_image_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
         kind: "image".to_string(),
         text: String::new(),
         preview,
-        image_path: img_path,
+        image_path: img_path.clone(),
         image_hash: hash_tag,
         width,
         height,
@@ -402,7 +361,10 @@ fn add_image_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
     let pruned = prune_items(new_items);
     save_items_to(path, &pruned)?;
-    cleanup_removed_images(&before, &pruned);
+    cleanup_removed_images(path, &before, &pruned);
+    if created_new && !pruned.iter().any(|it| it.image_path == img_path) {
+        let _ = fs::remove_file(&img_path);
+    }
     Ok(())
 }
 
@@ -452,12 +414,32 @@ fn read_stdin_image_capped() -> Vec<u8> {
     buf
 }
 
+fn wayland_socket_alive() -> bool {
+    let Ok(wd) = env::var("WAYLAND_DISPLAY") else {
+        return true;
+    };
+    if wd.is_empty() {
+        return false;
+    }
+    if wd.starts_with('/') {
+        Path::new(&wd).exists()
+    } else {
+        runtime_dir().join(&wd).exists()
+    }
+}
+
 fn run_watch_loop(mime: &str, exe_s: &str, ingest_subcmd: &str) {
     let mut backoff_ms = 500u64;
     loop {
+        if !wayland_socket_alive() {
+            return;
+        }
         let status = Command::new("wl-paste")
             .args(["--type", mime, "--watch", exe_s, "clipboard", ingest_subcmd])
             .status();
+        if !wayland_socket_alive() {
+            return;
+        }
         match status {
             Ok(st) if st.success() => backoff_ms = 500,
             _ => backoff_ms = (backoff_ms * 2).min(10_000),
@@ -536,7 +518,6 @@ pub fn cmd_clipboard(args: &[String]) -> Result<(), String> {
                     let _ = child.wait();
                 } else {
                     let mut child = Command::new("wl-copy")
-                        .args(["--type", "text/plain"])
                         .stdin(Stdio::piped())
                         .spawn()
                         .map_err(|e| format!("wl-copy spawn failed: {e}"))?;
@@ -553,11 +534,11 @@ pub fn cmd_clipboard(args: &[String]) -> Result<(), String> {
                 .first()
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(|| "Missing clipboard item id".to_string())?;
-            let _lock = ClipLock::acquire(&path);
+            let _lock = FileLock::acquire(&path)?;
             let before = load_items_from(&path);
             let items: Vec<ClipItem> = before.iter().filter(|it| it.id != id).cloned().collect();
             save_items_to(&path, &items)?;
-            cleanup_removed_images(&before, &items);
+            cleanup_removed_images(&path, &before, &items);
             println!("{}", items_to_json(&sorted_items(&items)));
             Ok(())
         }
@@ -566,7 +547,7 @@ pub fn cmd_clipboard(args: &[String]) -> Result<(), String> {
                 .first()
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(|| "Missing clipboard item id".to_string())?;
-            let _lock = ClipLock::acquire(&path);
+            let _lock = FileLock::acquire(&path)?;
             let mut items = load_items_from(&path);
             for it in &mut items {
                 if it.id == id {
@@ -585,11 +566,11 @@ pub fn cmd_clipboard(args: &[String]) -> Result<(), String> {
                     .args(["--primary", "--clear"])
                     .status();
             }
-            let _lock = ClipLock::acquire(&path);
+            let _lock = FileLock::acquire(&path)?;
             let before = load_items_from(&path);
             let items: Vec<ClipItem> = before.iter().filter(|it| it.pinned).cloned().collect();
             save_items_to(&path, &items)?;
-            cleanup_removed_images(&before, &items);
+            cleanup_removed_images(&path, &before, &items);
             println!("{}", items_to_json(&sorted_items(&items)));
             Ok(())
         }
@@ -624,7 +605,7 @@ mod tests {
 
     #[test]
     fn clipboard_add_dedup_pin_clear_roundtrip() {
-        let ts = SystemTime::now()
+        let ts = std::time::SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
@@ -649,7 +630,7 @@ mod tests {
 
     #[test]
     fn clipboard_image_add_dedup_and_cleanup() {
-        let ts = SystemTime::now()
+        let ts = std::time::SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
@@ -678,7 +659,7 @@ mod tests {
             .cloned()
             .collect();
         save_items_to(&p, &kept).expect("save filtered");
-        cleanup_removed_images(&items, &kept);
+        cleanup_removed_images(&p, &items, &kept);
         assert!(!Path::new(&saved_img_path).exists());
 
         if let Some(parent) = p.parent() {

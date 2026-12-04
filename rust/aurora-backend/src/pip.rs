@@ -365,7 +365,7 @@ fn find_active_pip_clients() -> Vec<ClientInfo> {
     }
     clients
         .into_iter()
-        .filter(|c| c.is_floating && c.is_overlay)
+        .filter(|c| c.is_floating && (c.is_overlay || c.is_global))
         .collect()
 }
 
@@ -419,7 +419,11 @@ fn cmd_watch() -> Result<(), String> {
                 let Ok(val) = json::parse(trimmed) else {
                     continue;
                 };
-                let Some(arr) = val.get("clients").and_then(|v| v.as_arr()) else {
+                let Some(arr) = val
+                    .get("clients")
+                    .and_then(|v| v.as_arr())
+                    .or_else(|| val.as_arr())
+                else {
                     continue;
                 };
                 backoff_ms = 500;
@@ -462,7 +466,7 @@ fn cmd_toggle() {
     let Some(c) = get_focused_client() else {
         return;
     };
-    if c.is_floating && c.is_overlay {
+    if c.is_floating && (c.is_overlay || c.is_global || is_pip_client(&c.title, &c.appid)) {
         if c.is_overlay {
             dispatch(c.id, &["toggleoverlay"]);
         }

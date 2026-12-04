@@ -11,7 +11,7 @@ Singleton {
     property int hubConsumers: 0
 
     readonly property bool needTags: Theme.isSimple
-        || ShellState.barUiStyle === "split"
+        || (ShellState.barUiStyle === "split" && (ShellState.splitShowWorkspaces || ShellState.splitShowLayout))
         || (ShellState.barUiStyle === "menubar" && (ShellState.sequoiaShowWorkspaces || ShellState.sequoiaShowLayout))
         || ((ShellState.barUiStyle === "apple" || ShellState.barUiStyle === "classic")
             && (ShellState.barShowWorkspaces || ShellState.barShowLayout || !ShellState.pillShowMedia))
@@ -19,13 +19,15 @@ Singleton {
 
     readonly property bool needWindow: (Theme.isSimple && ShellState.barShowWindow)
         || (ShellState.barUiStyle === "menubar" && ShellState.sequoiaShowAppTitle)
-        || (ShellState.barUiStyle !== "menubar" && ShellState.barShowWindow)
+        || (ShellState.barUiStyle === "split" && ShellState.splitShowAppTitle)
+        || (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split" && ShellState.barShowWindow)
 
-    readonly property bool needKb: ShellState.barShowKbLayout
+    readonly property bool needKb: ShellState.barUiStyle === "split" ? ShellState.splitShowKbLayout : ShellState.barShowKbLayout
 
     readonly property bool needVolume: (Theme.isSimple && ShellState.barShowVolume)
         || (ShellState.barUiStyle === "menubar" && ShellState.sequoiaShowVolume)
-        || (ShellState.barUiStyle !== "menubar" && ShellState.barShowVolume)
+        || (ShellState.barUiStyle === "split" && ShellState.splitShowVolume)
+        || (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split" && ShellState.barShowVolume)
         || root.hubConsumers > 0
 
     // --- Tag & Layout State (per monitor) ---

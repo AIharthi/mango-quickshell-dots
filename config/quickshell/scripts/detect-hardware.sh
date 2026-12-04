@@ -8,7 +8,10 @@ set -euo pipefail
 
 MODE="${1:-}"
 BACKEND_BIN="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend"
-if [[ -x "$BACKEND_BIN" ]]; then
+if [[ ! -x "$BACKEND_BIN" ]]; then
+    BACKEND_BIN=$(command -v aurora-backend 2>/dev/null || true)
+fi
+if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
     if [[ "$MODE" == "--battery" ]]; then
         exec "$BACKEND_BIN" battery
     fi
@@ -103,7 +106,7 @@ if mode == "--battery":
     }, separators=(",", ":")))
     sys.exit(0)
 
-config_dir = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+config_dir = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
 
 has_wifi_hw = bool(
     glob.glob("/sys/class/net/*/wireless")

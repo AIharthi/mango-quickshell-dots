@@ -14,7 +14,10 @@ case "$CMD" in
 esac
 
 BACKEND_BIN="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend"
-if [[ -x "$BACKEND_BIN" ]]; then
+if [[ ! -x "$BACKEND_BIN" ]]; then
+    BACKEND_BIN=$(command -v aurora-backend 2>/dev/null || true)
+fi
+if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
     exec "$BACKEND_BIN" pip "$CMD" "$@"
 fi
 
@@ -30,7 +33,7 @@ import time
 cmd = sys.argv[1]
 args = sys.argv[2:]
 
-CONFIG_DIR = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+CONFIG_DIR = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
 PREFS_PATH = os.path.join(CONFIG_DIR, "quickshell", "shell-prefs.json")
 CORNER_ORDER = ("bottom-right", "bottom-left", "top-left", "top-right")
 PIP_TITLE_RE = re.compile(

@@ -198,6 +198,7 @@ def query_lrclib(title, artist, album, duration):
         params["duration"] = str(int(round(duration)))
 
     # 1. Exact get lookup
+    transient_err = False
     if artist:
         get_url = "https://lrclib.net/api/get?" + urllib.parse.urlencode(params)
         try:
@@ -207,26 +208,26 @@ def query_lrclib(title, artist, album, duration):
                 plain_raw = (item.get("plainLyrics") or "").strip()
                 parsed = parse_lrc(synced_raw)
                 if parsed:
-                    return {
+                    return ({
                         "found": True,
                         "synced": True,
                         "source": "lrclib",
                         "lines": parsed,
                         "plain": plain_raw or "\n".join(x["text"] for x in parsed),
-                    }
+                    }, False)
                 if plain_raw:
-                    return {
+                    return ({
                         "found": True,
                         "synced": False,
                         "source": "lrclib",
                         "lines": [],
                         "plain": plain_raw,
-                    }
+                    }, False)
         except urllib.error.HTTPError as exc:
-            if exc.code != 404:
-                return None
+            if exc.code not in (400, 404):
+                transient_err = True
         except Exception:
-            return None
+            transient_err = True
 
     # 2. Fuzzy search fallback (strips common YouTube/MPV suffixes like [Official Video])
     search_title = clean_title_for_search(title)
@@ -236,10 +237,14 @@ def query_lrclib(title, artist, album, duration):
     search_url = "https://lrclib.net/api/search?" + urllib.parse.urlencode(search_params)
     try:
         results = http_get_json(search_url)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (400, 404):
+            transient_err = True
+        return (None, transient_err)
     except Exception:
-        return None
+        return (None, True)
     if not isinstance(results, list) or not results:
-        return None
+        return (None, transient_err)
 
     def score_hit(entry):
         if not isinstance(entry, dict) or entry.get("instrumental"):
@@ -256,50 +261,101 @@ def query_lrclib(title, artist, album, duration):
     best = max(results, key=score_hit)
     best_tier, _ = score_hit(best)
     if best_tier == 0:
-        return None
+        return (None, False)
 
     parsed = parse_lrc(best.get("syncedLyrics") or "")
     plain_raw = (best.get("plainLyrics") or "").strip()
     if parsed:
-        return {
+        return ({
             "found": True,
             "synced": True,
             "source": "lrclib",
             "lines": parsed,
             "plain": plain_raw or "\n".join(x["text"] for x in parsed),
-        }
+        }, False)
     if plain_raw:
-        return {
+        return ({
             "found": True,
             "synced": False,
             "source": "lrclib",
             "lines": [],
             "plain": plain_raw,
-        }
-    return None
+        }, False)
+    return (None, False)
+
+
+def parse_cli_args(argv):
+    title = ""
+    artist = ""
+    album = ""
+    duration = 0.0
+    url = ""
+    offline = False
+    i = 0
+    n = len(argv)
+    while i < n:
+        tok = argv[i]
+        if tok == "--":
+            i += 1
+            break
+        if tok == "--offline":
+            offline = True
+            i += 1
+        elif tok == "--title" and i + 1 < n:
+            title = argv[i + 1]
+            i += 2
+        elif tok.startswith("--title="):
+            title = tok.split("=", 1)[1]
+            i += 1
+        elif tok == "--artist" and i + 1 < n:
+            artist = argv[i + 1]
+            i += 2
+        elif tok.startswith("--artist="):
+            artist = tok.split("=", 1)[1]
+            i += 1
+        elif tok == "--album" and i + 1 < n:
+            album = argv[i + 1]
+            i += 2
+        elif tok.startswith("--album="):
+            album = tok.split("=", 1)[1]
+            i += 1
+        elif tok == "--duration" and i + 1 < n:
+            try:
+                duration = float(argv[i + 1])
+            except ValueError:
+                duration = 0.0
+            i += 2
+        elif tok.startswith("--duration="):
+            try:
+                duration = float(tok.split("=", 1)[1])
+            except ValueError:
+                duration = 0.0
+            i += 1
+        elif tok == "--url" and i + 1 < n:
+            url = argv[i + 1]
+            i += 2
+        elif tok.startswith("--url="):
+            url = tok.split("=", 1)[1]
+            i += 1
+        else:
+            i += 1
+    return title, artist, album, duration, url, offline
 
 
 def main():
     cache_dir = sys.argv[1]
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--title", default="")
-    parser.add_argument("--artist", default="")
-    parser.add_argument("--album", default="")
-    parser.add_argument("--duration", type=float, default=0.0)
-    parser.add_argument("--url", default="")
-    parser.add_argument("--offline", action="store_true")
-    args, _ = parser.parse_known_args(sys.argv[2:])
+    raw_title, raw_artist, raw_album, duration, url, offline = parse_cli_args(sys.argv[2:])
 
-    title = (args.title or "").strip()
-    artist = (args.artist or "").strip()
-    album = (args.album or "").strip()
+    title = raw_title.strip()
+    artist = raw_artist.strip()
+    album = raw_album.strip()
 
     if not title:
         print(json.dumps(empty_payload("none")))
         return
 
     # 1. Local .lrc sidecar check (always preferred, offline)
-    local = try_local_sidecar(args.url)
+    local = try_local_sidecar(url)
     if local:
         print(json.dumps(local, ensure_ascii=False))
         return
@@ -312,8 +368,13 @@ def main():
     cached = read_json(cache_path)
     if cached:
         ts = float(cached.get("_ts", 0))
-        ttl = HIT_TTL_SEC if cached.get("found") else MISS_TTL_SEC
-        if (time.time() - ts) < ttl and (cached.get("found") or not args.offline):
+        if cached.get("found"):
+            ttl = HIT_TTL_SEC
+        elif cached.get("_transient"):
+            ttl = 120
+        else:
+            ttl = MISS_TTL_SEC
+        if (time.time() - ts) < ttl and (cached.get("found") or not offline):
             out = {
                 "found": bool(cached.get("found", False)),
                 "synced": bool(cached.get("synced", False)),
@@ -324,18 +385,20 @@ def main():
             print(json.dumps(out, ensure_ascii=False))
             return
 
-    if args.offline:
+    if offline:
         print(json.dumps(empty_payload("none")))
         return
 
     # 3. Online lookup via LRCLIB
-    fetched = query_lrclib(title, artist, album, args.duration)
+    fetched, transient_err = query_lrclib(title, artist, album, duration)
     result = fetched if fetched else empty_payload("none")
 
     cache_record = dict(result)
     cache_record["_ts"] = time.time()
     cache_record["_title"] = title
     cache_record["_artist"] = artist
+    if transient_err and not result.get("found"):
+        cache_record["_transient"] = True
     atomic_write_json(cache_path, cache_record)
 
     print(json.dumps(result, ensure_ascii=False))

@@ -154,6 +154,11 @@ RESTART_BIN="/usr/local/bin/restart-i2c.sh"
 SYSTEMD_UNIT="/etc/systemd/system/restart-i2c.service"
 OPENRC_INIT="/etc/init.d/restart-i2c"
 
+if [[ ( "$CMD" == "install" || "$CMD" == "uninstall" ) && -f /etc/NIXOS ]]; then
+    echo '{"ok":false,"error":"NixOS manages boot services and /usr/local/bin declaratively in configuration.nix (restart only runs cleanly at runtime)"}'
+    exit 1
+fi
+
 if [[ "$CMD" == "restart" ]]; then
     DEV="$(validate_device "${1:-i2c_designware.0}")"
     run_privileged_self "$DEV"
@@ -162,14 +167,22 @@ if [[ "$CMD" == "restart" ]]; then
         exit 1
     fi
     if [[ -e "$DRV_DIR/$DEV" ]]; then
-        if ! printf '%s\n' "$DEV" > "$DRV_DIR/unbind" 2>/dev/null; then
-            echo "{\"ok\":false,\"error\":\"Failed to unbind ${DEV}\"}"
+        local_err=""
+        if ! local_err=$(printf '%s\n' "$DEV" 2>&1 > "$DRV_DIR/unbind"); then
+            python3 - "$DEV" "$local_err" <<'PY'
+import json, sys
+print(json.dumps({"ok": False, "error": f"Failed to unbind {sys.argv[1]}: {sys.argv[2].strip() or 'permission/device error'}"}))
+PY
             exit 1
         fi
         sleep 1
     fi
-    if ! printf '%s\n' "$DEV" > "$DRV_DIR/bind" 2>/dev/null; then
-        echo "{\"ok\":false,\"error\":\"Failed to bind ${DEV} (check if device exists on this system)\"}"
+    local_err=""
+    if ! local_err=$(printf '%s\n' "$DEV" 2>&1 > "$DRV_DIR/bind"); then
+        python3 - "$DEV" "$local_err" <<'PY'
+import json, sys
+print(json.dumps({"ok": False, "error": f"Failed to bind {sys.argv[1]}: {sys.argv[2].strip() or 'device error'}"}))
+PY
         exit 1
     fi
     emit_status_json "Restarted ${DEV} driver binding"
@@ -180,6 +193,7 @@ if [[ "$CMD" == "install" ]]; then
     DEV="$(validate_device "${1:-i2c_designware.0}")"
     run_privileged_self "$DEV"
 
+    mkdir -p "$(dirname "$RESTART_BIN")"
     cat > "$RESTART_BIN" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -196,6 +210,7 @@ EOF
     chmod 755 "$RESTART_BIN"
 
     if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
+        mkdir -p "$(dirname "$SYSTEMD_UNIT")"
         cat > "$SYSTEMD_UNIT" <<'EOF'
 [Unit]
 Description=Restart i2c_designware module at boot
@@ -216,6 +231,7 @@ EOF
         emit_status_json "Installed systemd boot fix for ${DEV}"
         exit 0
     elif command -v rc-service >/dev/null 2>&1 && command -v rc-update >/dev/null 2>&1; then
+        mkdir -p "$(dirname "$OPENRC_INIT")"
         cat > "$OPENRC_INIT" <<'EOF'
 #!/sbin/openrc-run
 

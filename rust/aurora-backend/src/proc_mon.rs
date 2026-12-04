@@ -44,6 +44,8 @@ pub fn cmd_hwmon() {
             };
             let mut entries: Vec<_> = files.flatten().map(|e| e.path()).collect();
             entries.sort();
+            let mut seen_power_bases: std::collections::HashSet<String> =
+                std::collections::HashSet::new();
 
             for inp in entries {
                 let Some(fname) = inp.file_name().and_then(|n| n.to_str()) else {
@@ -103,18 +105,23 @@ pub fn cmd_hwmon() {
                 } else if fname.starts_with("power")
                     && (fname.ends_with("_average") || fname.ends_with("_input"))
                 {
-                    let Some(uw) = read_i64(&inp) else {
-                        continue;
-                    };
-                    let watts = (uw as f64) / 1_000_000.0;
-                    if !(0.0..=2000.0).contains(&watts) {
-                        continue;
-                    }
                     let inp_s = inp.to_string_lossy();
                     let base = inp_s
                         .strip_suffix("_average")
                         .or_else(|| inp_s.strip_suffix("_input"))
                         .unwrap_or(&inp_s);
+                    if !seen_power_bases.insert(base.to_string()) {
+                        continue;
+                    }
+                    let Some(uw) = read_i64(&inp) else {
+                        seen_power_bases.remove(base);
+                        continue;
+                    };
+                    let watts = (uw as f64) / 1_000_000.0;
+                    if !(0.0..=2000.0).contains(&watts) {
+                        seen_power_bases.remove(base);
+                        continue;
+                    }
                     let label = read_trimmed(Path::new(&format!("{base}_label")))
                         .filter(|s| !s.is_empty())
                         .unwrap_or_else(|| {

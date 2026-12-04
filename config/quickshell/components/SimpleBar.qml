@@ -26,7 +26,7 @@ Rectangle {
         const a = String(root.player.trackArtist || "").trim();
         if (t.length === 0)
             return "";
-        return a.length > 0 ? (t + " — " + a) : t;
+        return a.length > 0 ? (t + " - " + a) : t;
     }
 
     function cycleTag(step: int): void {

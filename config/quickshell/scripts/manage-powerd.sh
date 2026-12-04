@@ -13,7 +13,11 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --src)
-            SRC_ARG="${2:-}"
+            if [[ $# -lt 2 ]]; then
+                echo '{"ok":false,"error":"Missing value for --src"}'
+                exit 1
+            fi
+            SRC_ARG="${2}"
             shift 2
             ;;
         *)
@@ -66,7 +70,12 @@ def read_txt(p):
     except OSError:
         return ""
 
-policies = sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy[0-9]*"))
+def policy_num(p):
+    base = os.path.basename(p)
+    tail = base[len("policy"):]
+    return int(tail) if tail.isdigit() else 999999
+
+policies = sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy[0-9]*"), key=policy_num)
 has_cpufreq = len(policies) > 0
 p0 = policies[0] if policies else ""
 driver = read_txt(os.path.join(p0, "scaling_driver")) if p0 else ""
@@ -78,7 +87,15 @@ if shutil.which("powerprofilesctl"):
         ppd = subprocess.check_output(["powerprofilesctl", "get"], text=True, stderr=subprocess.DEVNULL).strip() or None
     except Exception:
         ppd = None
-daemon_installed = os.path.exists("/etc/init.d/aurora-powerd") or os.path.exists("/etc/systemd/system/aurora-powerd.service")
+daemon_installed = any(
+    os.path.exists(u)
+    for u in (
+        "/etc/init.d/aurora-powerd",
+        "/etc/systemd/system/aurora-powerd.service",
+        "/usr/lib/systemd/system/aurora-powerd.service",
+        "/run/current-system/etc/systemd/system/aurora-powerd.service",
+    )
+)
 init_sys = "systemd" if os.path.isdir("/run/systemd/system") else ("openrc" if shutil.which("rc-service") else "unknown")
 has_pp = has_cpufreq or (ppd is not None)
 active = ppd or ("performance" if epp == "performance" or gov == "performance" else ("power-saver" if epp in ("power", "balance_power") else "balanced"))
@@ -162,9 +179,16 @@ if [[ "$CMD" == "install-service" ]]; then
         echo '{"ok":false,"error":"aurora-powerd binary not found; compile via ./install.sh first"}'
         exit 1
     }
-    install -Dm755 "$SRC_BIN" /usr/local/bin/aurora-powerd
+    DST_BIN="/usr/local/bin/aurora-powerd"
+    mkdir -p /usr/local/bin
+    if [[ "$(readlink -f "$SRC_BIN" 2>/dev/null || echo "$SRC_BIN")" != "$(readlink -f "$DST_BIN" 2>/dev/null || echo "$DST_BIN")" ]]; then
+        install -Dm755 "$SRC_BIN" "$DST_BIN"
+    else
+        chmod 755 "$DST_BIN" 2>/dev/null || true
+    fi
 
     if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
+        mkdir -p /etc/systemd/system
         cat > /etc/systemd/system/aurora-powerd.service <<'EOF'
 [Unit]
 Description=Aurora Shell Power Profile Daemon
@@ -181,7 +205,8 @@ WantedBy=multi-user.target
 EOF
         chmod 644 /etc/systemd/system/aurora-powerd.service
         systemctl daemon-reload >/dev/null 2>&1
-        systemctl enable --now aurora-powerd.service >/dev/null 2>&1
+        systemctl enable aurora-powerd.service >/dev/null 2>&1
+        systemctl restart aurora-powerd.service >/dev/null 2>&1
     elif command -v rc-service >/dev/null 2>&1 && command -v rc-update >/dev/null 2>&1; then
         cat > /etc/init.d/aurora-powerd <<'EOF'
 #!/sbin/openrc-run

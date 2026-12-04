@@ -48,7 +48,7 @@ pub fn parse_os_release(txt: &str) -> (&'static str, String) {
         .any(|tok| matches!(tok, "gentoo" | "funtoo"))
     {
         "gentoo"
-    } else if combined.split_whitespace().any(|tok| tok == "nixos") || Path::new("/etc/NIXOS").exists() {
+    } else if combined.split_whitespace().any(|tok| tok == "nixos") {
         "nixos"
     } else {
         "linux"
@@ -238,7 +238,13 @@ struct DistroStatus {
 
 fn gather_status() -> DistroStatus {
     let os_txt = fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let (family, pretty_name) = parse_os_release(&os_txt);
+    let (mut family, mut pretty_name) = parse_os_release(&os_txt);
+    if family == "linux" && Path::new("/etc/NIXOS").exists() {
+        family = "nixos";
+        if pretty_name == "Linux" {
+            pretty_name = "NixOS".to_string();
+        }
+    }
     let (init_system, seat_manager, has_openrc_user) = detect_init_and_seat();
     let flatpak_count = count_flatpak_apps();
 
@@ -435,14 +441,16 @@ fn gather_status() -> DistroStatus {
             }
         }
         "nixos" => {
-            let installed_count =
-                if let Some(out) = run_stdout("nix-store", &["-q", "--references", "/run/current-system/sw"]) {
-                    out.lines().filter(|l| !l.trim().is_empty()).count() as u64
-                } else if let Ok(rd) = fs::read_dir("/run/current-system/sw/bin") {
-                    rd.count() as u64
-                } else {
-                    0
-                };
+            let installed_count = if let Some(out) = run_stdout(
+                "nix-store",
+                &["-q", "--references", "/run/current-system/sw"],
+            ) {
+                out.lines().filter(|l| !l.trim().is_empty()).count() as u64
+            } else if let Ok(rd) = fs::read_dir("/run/current-system/sw/bin") {
+                rd.count() as u64
+            } else {
+                0
+            };
             let mut gen_count = 0u64;
             if let Ok(rd) = fs::read_dir("/nix/var/nix/profiles") {
                 for ent in rd.flatten() {
@@ -630,7 +638,8 @@ mod tests {
         let (f4, _) = parse_os_release("ID=cachyos\nID_LIKE=arch\n");
         assert_eq!(f4, "arch");
 
-        let (f5, p5) = parse_os_release("NAME=NixOS\nID=nixos\nPRETTY_NAME=\"NixOS 25.05 (Warbler)\"\n");
+        let (f5, p5) =
+            parse_os_release("NAME=NixOS\nID=nixos\nPRETTY_NAME=\"NixOS 25.05 (Warbler)\"\n");
         assert_eq!(f5, "nixos");
         assert!(p5.contains("NixOS"));
     }

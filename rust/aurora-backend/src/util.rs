@@ -4,8 +4,11 @@ use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn home_dir() -> PathBuf {
     env::var_os("HOME")
@@ -150,15 +153,25 @@ pub fn expand_user_path(raw: &str, fallback_rel: &str) -> Result<PathBuf, String
         return Err("Path must stay inside home or /tmp".to_string());
     }
 
+    let home_canon = fs::canonicalize(&home_norm).unwrap_or(home_norm);
+    let tmp_canon = fs::canonicalize(tmp_root).unwrap_or_else(|_| PathBuf::from("/tmp"));
+    let env_tmp_canon = fs::canonicalize(&tmp_norm).unwrap_or(tmp_norm);
+    let is_allowed_canon = |p: &Path| {
+        p.starts_with(&home_canon) || p.starts_with(&tmp_canon) || p.starts_with(&env_tmp_canon)
+    };
+
     if let Ok(canon) = fs::canonicalize(&norm) {
-        let home_canon = fs::canonicalize(&home_norm).unwrap_or(home_norm);
-        let tmp_canon = fs::canonicalize(tmp_root).unwrap_or_else(|_| PathBuf::from("/tmp"));
-        let env_tmp_canon = fs::canonicalize(&tmp_norm).unwrap_or(tmp_norm);
-        if !(canon.starts_with(&home_canon)
-            || canon.starts_with(&tmp_canon)
-            || canon.starts_with(&env_tmp_canon))
-        {
+        if !is_allowed_canon(&canon) {
             return Err("Symlink target resolves outside allowed directory".to_string());
+        }
+    } else {
+        for anc in norm.ancestors().skip(1) {
+            if let Ok(canon_anc) = fs::canonicalize(anc) {
+                if !is_allowed_canon(&canon_anc) {
+                    return Err("Symlink ancestor resolves outside allowed directory".to_string());
+                }
+                break;
+            }
         }
     }
     Ok(norm)
@@ -345,14 +358,15 @@ pub fn atomic_write(path: &Path, data: &[u8], mode: u32) -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let tmp = parent.join(format!(".tmp_{}_{nanos}", std::process::id()));
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".tmp_{}_{nanos}_{seq}", std::process::id()));
     let mut f = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(mode)
         .open(&tmp)
         .map_err(|e| format!("Failed creating temp file: {e}"))?;
-    if let Err(e) = f.write_all(data).and_then(|_| f.flush()) {
+    if let Err(e) = f.write_all(data).and_then(|_| f.sync_all()) {
         let _ = fs::remove_file(&tmp);
         return Err(format!("Write failed: {e}"));
     }
@@ -458,10 +472,10 @@ pub fn battery_snapshot() -> BatterySnapshot {
             .unwrap_or_else(|| "Unknown".to_string());
         statuses.push(st);
 
-        if let Some(pw) = read_u64(&ps.join("power_now")) {
+        if let Some(pw) = read_i64(&ps.join("power_now")).map(i64::unsigned_abs) {
             total_power_uw += pw as f64;
         } else if let (Some(curr), Some(volt)) = (
-            read_u64(&ps.join("current_now")),
+            read_i64(&ps.join("current_now")).map(i64::unsigned_abs),
             read_u64(&ps.join("voltage_now")),
         ) {
             total_power_uw += (curr as f64) * (volt as f64) / 1_000_000.0;
@@ -598,6 +612,14 @@ mod tests {
         let ok_p = expand_user_path("~/Pictures/Screenshots", "Pictures/Screenshots")
             .expect("home path allowed");
         assert!(ok_p.ends_with("Pictures/Screenshots"));
+
+        let link_dir = std::env::temp_dir().join(format!("aurora_esc_link_{}", std::process::id()));
+        let _ = fs::remove_file(&link_dir);
+        if std::os::unix::fs::symlink("/etc", &link_dir).is_ok() {
+            let escaped = link_dir.join("nonexistent_child");
+            assert!(expand_user_path(&escaped.to_string_lossy(), "Pictures").is_err());
+            let _ = fs::remove_file(&link_dir);
+        }
     }
 
     #[test]

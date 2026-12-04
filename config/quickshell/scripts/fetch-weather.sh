@@ -110,7 +110,10 @@ try:
     feels_val = cur.get("FeelsLikeF" if units == "F" else "FeelsLikeC", temp_val)
     cond_val = ((cur.get("weatherDesc") or [{}])[0]).get("value", "Clear")
     hum_val = str(cur.get("humidity", "0"))
-    wind_val = str(cur.get("windspeedKmph", "0")) + " km/h"
+    if units == "F":
+        wind_val = f"{cur.get('windspeedMiles', '0')} mph"
+    else:
+        wind_val = f"{cur.get('windspeedKmph', '0')} km/h"
     code = str(cur.get("weatherCode", "113"))
     forecast = []
     for day in (data.get("weather") or [])[:3]:
@@ -145,7 +148,11 @@ try:
     write_cache(payload)
     print(json.dumps(payload))
 except Exception:
-    if cached.get("available"):
+    if (
+        cached.get("available")
+        and cached.get("_location", "") == location
+        and cached.get("_units", "C") == units
+    ):
         print(json.dumps(cached))
     else:
         print(json.dumps({"available": False}))

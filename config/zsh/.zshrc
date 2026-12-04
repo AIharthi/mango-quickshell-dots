@@ -2,6 +2,8 @@
 
 [[ -o interactive ]] || return 0
 
+: "${ZDOTDIR:=${XDG_CONFIG_HOME:-$HOME/.config}/zsh}"
+
 for _aurora_mod in \
     prefs.zsh \
     theme.zsh \

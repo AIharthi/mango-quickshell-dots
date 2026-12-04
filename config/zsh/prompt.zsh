@@ -13,12 +13,15 @@ if [[ -r /etc/os-release ]]; then
         *fedora*|*Fedora*)                 _AURORA_DISTRO_ICON="󰣛" ;;
         *ubuntu*|*Ubuntu*)                 _AURORA_DISTRO_ICON="󰕈" ;;
     esac
+    case "$_aurora_os_raw" in
+        *ID=nixos*|*NixOS*) _AURORA_DISTRO_ICON="󱄅" ;;
+    esac
     unset _aurora_os_raw
 fi
 
 typeset -g _AURORA_THEME_MTIME=0
 if (( $+builtins[zstat] )) && [[ -f "${ZDOTDIR}/theme.zsh" ]]; then
-    _aurora_theme_mtime="$(zstat +mtime "${ZDOTDIR}/theme.zsh" 2>/dev/null || echo 0)"
+    _AURORA_THEME_MTIME="$(zstat +mtime "${ZDOTDIR}/theme.zsh" 2>/dev/null || echo 0)"
 fi
 
 typeset -g  _AURORA_GIT_STR=""
@@ -219,7 +222,7 @@ _aurora_precmd() {
         local cur_m
         cur_m="$(zstat +mtime "${ZDOTDIR}/theme.zsh" 2>/dev/null || echo 0)"
         if [[ "$cur_m" != "$_AURORA_THEME_MTIME" ]]; then
-            _aurora_theme_mtime="$cur_m"
+            _AURORA_THEME_MTIME="$cur_m"
             source "${ZDOTDIR}/theme.zsh"
         fi
     fi

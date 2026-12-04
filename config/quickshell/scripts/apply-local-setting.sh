@@ -231,13 +231,18 @@ def merged_settings() -> dict:
 
 def list_available_cursors() -> list[str]:
     home = os.path.expanduser("~")
-    xdg_data = os.environ.get("XDG_DATA_HOME", os.path.join(home, ".local", "share"))
+    xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
     roots = [
         os.path.join(home, ".icons"),
         os.path.join(xdg_data, "icons"),
         "/usr/local/share/icons",
         "/usr/share/icons",
+        "/run/current-system/sw/share/icons",
+        os.path.join(home, ".nix-profile", "share", "icons"),
     ]
+    for xd in (os.environ.get("XDG_DATA_DIRS") or "").split(":"):
+        if xd:
+            roots.append(os.path.join(xd, "icons"))
     found = set()
     for root in roots:
         if not os.path.isdir(root):
@@ -252,7 +257,7 @@ def list_available_cursors() -> list[str]:
     return sorted(found, key=lambda s: s.lower())
 
 def sync_cursor_everywhere(theme: str, size: int) -> None:
-    config_home = os.environ.get("XDG_CONFIG_HOME", os.path.join(os.path.expanduser("~"), ".config"))
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     for gtk_ver in ("gtk-3.0", "gtk-4.0"):
         ini = os.path.join(config_home, gtk_ver, "settings.ini")
         if os.path.isfile(ini):

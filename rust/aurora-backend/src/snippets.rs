@@ -144,7 +144,9 @@ fn save_snippets_to(path: &Path, items: &[Snippet]) -> Result<(), String> {
 }
 
 fn local_stamp() -> String {
-    unix_secs_to_iso(now_unix_secs()).replace('T', " ")
+    run_stdout("date", &["+%Y-%m-%d %H:%M:%S"])
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| unix_secs_to_iso(now_unix_secs()).replace('T', " "))
 }
 
 fn generate_uuid_v4() -> String {
@@ -176,8 +178,14 @@ pub fn expand_placeholders(body: &str, unix_secs: i64) -> String {
         return body.to_string();
     }
     let iso_bare = unix_secs_to_iso(unix_secs);
-    let date_s = iso_bare.get(..10).unwrap_or("");
-    let time_s = iso_bare.get(11..19).unwrap_or("");
+    let local_iso = run_stdout(
+        "date",
+        &["-d", &format!("@{unix_secs}"), "+%Y-%m-%d %H:%M:%S"],
+    )
+    .filter(|s| s.len() >= 19)
+    .unwrap_or_else(|| iso_bare.replace('T', " "));
+    let date_s = local_iso.get(..10).unwrap_or("");
+    let time_s = local_iso.get(11..19).unwrap_or("");
     let iso_z = format!("{iso_bare}Z");
 
     let mut step = body
@@ -242,7 +250,7 @@ fn read_clipboard_plain() -> Result<String, String> {
         );
     }
     let out = Command::new("wl-paste")
-        .args(["--no-newline", "--type", "text/plain"])
+        .arg("--no-newline")
         .output()
         .map_err(|e| format!("wl-paste failed: {e}"))?;
     if !out.status.success() {
@@ -507,7 +515,6 @@ pub fn cmd_snippets(args: &[String]) -> Result<(), String> {
             }
             let (payload, use_count) = prepare_copy_in(&path, id, raw_mode)?;
             let mut child = Command::new("wl-copy")
-                .args(["--type", "text/plain"])
                 .stdin(Stdio::piped())
                 .spawn()
                 .map_err(|e| format!("wl-copy failed: {e}"))?;

@@ -61,10 +61,14 @@ impl JsonVal {
     }
 }
 
+const MAX_DEPTH: usize = 128;
+
 pub fn parse(input: &str) -> Result<JsonVal, String> {
     let mut p = Parser {
+        input,
         bytes: input.as_bytes(),
         pos: 0,
+        depth: 0,
     };
     p.skip_ws();
     let val = p.parse_val()?;
@@ -76,8 +80,10 @@ pub fn parse(input: &str) -> Result<JsonVal, String> {
 }
 
 struct Parser<'a> {
+    input: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -170,14 +176,13 @@ impl<'a> Parser<'a> {
                     }
                 }
                 c if c < 0x20 => return Err("Control char inside JSON string".to_string()),
-                first => {
+                c if c < 0x80 => out.push(c as char),
+                _ => {
                     self.pos -= 1;
-                    let rest = std::str::from_utf8(&self.bytes[self.pos..])
-                        .map_err(|_| "Invalid UTF-8 in string")?;
-                    let ch = rest.chars().next().ok_or("Unexpected EOF")?;
-                    if first == b'\\' || first == b'"' {
-                        unreachable!();
-                    }
+                    let ch = self.input[self.pos..]
+                        .chars()
+                        .next()
+                        .ok_or("Unexpected EOF")?;
                     out.push(ch);
                     self.pos += ch.len_utf8();
                 }
@@ -241,48 +246,62 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_array(&mut self) -> Result<JsonVal, String> {
+        if self.depth >= MAX_DEPTH {
+            return Err("Maximum JSON nesting depth exceeded".to_string());
+        }
+        self.depth += 1;
         self.pos += 1;
         let mut items = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b']') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(JsonVal::Arr(items));
         }
-        loop {
+        let res = loop {
             items.push(self.parse_val()?);
             self.skip_ws();
             match self.next() {
                 Some(b',') => continue,
-                Some(b']') => return Ok(JsonVal::Arr(items)),
-                _ => return Err(format!("Expected ',' or ']' at {}", self.pos)),
+                Some(b']') => break Ok(JsonVal::Arr(items)),
+                _ => break Err(format!("Expected ',' or ']' at {}", self.pos)),
             }
-        }
+        };
+        self.depth -= 1;
+        res
     }
 
     fn parse_object(&mut self) -> Result<JsonVal, String> {
+        if self.depth >= MAX_DEPTH {
+            return Err("Maximum JSON nesting depth exceeded".to_string());
+        }
+        self.depth += 1;
         self.pos += 1;
         let mut entries = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b'}') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(JsonVal::Obj(entries));
         }
-        loop {
+        let res = loop {
             self.skip_ws();
             let key = self.parse_string()?;
             self.skip_ws();
             if self.next() != Some(b':') {
-                return Err(format!("Expected ':' after key at {}", self.pos));
+                break Err(format!("Expected ':' after key at {}", self.pos));
             }
             let val = self.parse_val()?;
             entries.push((key, val));
             self.skip_ws();
             match self.next() {
                 Some(b',') => continue,
-                Some(b'}') => return Ok(JsonVal::Obj(entries)),
-                _ => return Err(format!("Expected ',' or '}}' at {}", self.pos)),
+                Some(b'}') => break Ok(JsonVal::Obj(entries)),
+                _ => break Err(format!("Expected ',' or '}}' at {}", self.pos)),
             }
-        }
+        };
+        self.depth -= 1;
+        res
     }
 }
 
@@ -456,5 +475,16 @@ mod tests {
         );
         assert_eq!(parsed.get_u64("count"), Some(3));
         assert_eq!(parsed.get_bool("ok"), Some(true));
+    }
+
+    #[test]
+    fn rejects_excessive_nesting_and_handles_large_utf8_strings() {
+        let deep = "[".repeat(150) + &"]".repeat(150);
+        assert!(parse(&deep).is_err());
+
+        let chunk = "\u{00E9}\u{1F600}abc";
+        let big = format!("\"{}\"", chunk.repeat(4000));
+        let val = parse(&big).expect("large utf8 string");
+        assert_eq!(val.as_str().map(str::len), Some(chunk.len() * 4000));
     }
 }

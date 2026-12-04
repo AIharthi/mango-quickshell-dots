@@ -4,6 +4,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -14,6 +15,7 @@ use crate::sysfs::{apply_profile, build_status_json, detect_battery_and_ac};
 
 pub const DEFAULT_SOCKET_PATH: &str = "/run/aurora-powerd.sock";
 const MAX_LINE_BYTES: usize = 256;
+const MAX_CONCURRENT_CLIENTS: usize = 8;
 
 pub fn socket_path() -> PathBuf {
     env::var_os("AURORA_POWERD_SOCK")
@@ -234,10 +236,45 @@ fn bind_listener(sock: &Path) -> Result<UnixListener, String> {
     Ok(listener)
 }
 
+struct ActiveClientGuard(Arc<AtomicUsize>);
+
+impl Drop for ActiveClientGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Release);
+    }
+}
+
+fn try_acquire_client_slot(active: &Arc<AtomicUsize>) -> Option<ActiveClientGuard> {
+    let mut cur = active.load(Ordering::Acquire);
+    loop {
+        if cur >= MAX_CONCURRENT_CLIENTS {
+            return None;
+        }
+        match active.compare_exchange_weak(cur, cur + 1, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return Some(ActiveClientGuard(Arc::clone(active))),
+            Err(next) => cur = next,
+        }
+    }
+}
+
 pub fn run_daemon() -> Result<(), String> {
     let sock = socket_path();
     let cfg_file = config_path();
-    let cfg = PowerConfig::load_from(&cfg_file);
+    let mut cfg = PowerConfig::load_from(&cfg_file);
+    if cfg.auto_switch {
+        let (has_bat, on_ac) = detect_battery_and_ac();
+        if has_bat {
+            let target = if on_ac {
+                cfg.ac_profile
+            } else {
+                cfg.battery_profile
+            };
+            if cfg.profile != target {
+                cfg.profile = target;
+                let _ = cfg.save_to(&cfg_file);
+            }
+        }
+    }
     let _ = apply_profile(&cfg);
 
     let listener = bind_listener(&sock)?;
@@ -248,9 +285,24 @@ pub fn run_daemon() -> Result<(), String> {
 
     spawn_watcher(Arc::clone(&shared));
 
+    let active_clients = Arc::new(AtomicUsize::new(0));
     for incoming in listener.incoming() {
         match incoming {
-            Ok(stream) => handle_client(stream, &shared),
+            Ok(mut stream) => {
+                if let Some(guard) = try_acquire_client_slot(&active_clients) {
+                    let shared_clone = Arc::clone(&shared);
+                    thread::spawn(move || {
+                        let _guard = guard;
+                        handle_client(stream, &shared_clone);
+                    });
+                } else {
+                    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+                    let msg = error_json("Too many concurrent requests");
+                    let _ = stream.write_all(msg.as_bytes());
+                    let _ = stream.write_all(b"\n");
+                    let _ = stream.flush();
+                }
+            }
             Err(_) => thread::sleep(Duration::from_millis(50)),
         }
     }

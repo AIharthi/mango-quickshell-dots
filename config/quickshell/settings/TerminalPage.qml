@@ -516,7 +516,7 @@ ColumnLayout {
                                 if (!root.zshState.canChangeLoginShell)
                                     return curPart + "chsh / usermod not found on system";
                                 if (!root.zshState.hasPkexec)
-                                    return curPart + "pkexec not found — use aurora-zsh default in terminal";
+                                    return curPart + "pkexec not found - use aurora-zsh default in terminal";
                                 return curPart + "uses Polkit auth, applies on next login";
                             }
                             font.family: Theme.fontFamily

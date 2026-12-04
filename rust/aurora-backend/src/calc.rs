@@ -284,21 +284,21 @@ impl ExprParser {
     }
 
     fn eval_mul(&mut self) -> Result<f64, String> {
-        let mut lhs = self.eval_pow()?;
+        let mut lhs = self.eval_unary()?;
         loop {
             match self.peek() {
                 Some(Tok::Star) => {
                     self.next();
-                    lhs *= self.eval_pow()?;
+                    lhs *= self.eval_unary()?;
                 }
                 Some(Tok::Slash) => {
                     self.next();
-                    let rhs = self.eval_pow()?;
+                    let rhs = self.eval_unary()?;
                     lhs /= rhs;
                 }
                 Some(Tok::Percent) => {
                     self.next();
-                    let rhs = self.eval_pow()?;
+                    let rhs = self.eval_unary()?;
                     lhs %= rhs;
                 }
                 _ => break,
@@ -308,10 +308,10 @@ impl ExprParser {
     }
 
     fn eval_pow(&mut self) -> Result<f64, String> {
-        let base = self.eval_unary()?;
+        let base = self.eval_postfix()?;
         if self.peek() == Some(&Tok::Pow) {
             self.next();
-            let exp = self.eval_pow()?;
+            let exp = self.eval_unary()?;
             Ok(base.powf(exp))
         } else {
             Ok(base)
@@ -336,7 +336,7 @@ impl ExprParser {
                 self.next();
                 self.eval_unary().map(|v| (!(v as i64)) as f64)
             }
-            _ => self.eval_postfix(),
+            _ => self.eval_pow(),
         };
         self.depth -= 1;
         res
@@ -637,27 +637,39 @@ fn try_percentage_or_base(s: &str) -> Option<Vec<CalcCard>> {
             icon: "󰪚".to_string(),
         }]);
     }
-    // "200 + 15%" or "200 - 15%"
+    // "200 + 15%" or "200 - 15%" (pick rightmost +/- so "100 + 50 - 10%" = 135)
     if let Some(without_pct) = low.strip_suffix('%') {
         let body = without_pct.trim();
-        for (op, sign) in [('+', 1.0_f64), ('-', -1.0_f64)] {
-            if let Some((a, b)) = body.rsplit_once(op) {
-                if !a.trim().is_empty() && !b.trim().is_empty() {
-                    if let (Some(base), Some(pct)) = (eval_math(a), eval_math(b)) {
-                        let res = base * (1.0 + sign * pct / 100.0);
-                        let fmt = format_num(res);
-                        return Some(vec![CalcCard {
-                            title: fmt.clone(),
-                            sub: format!(
-                                "{} {} {}% · Enter to copy",
-                                format_num(base),
-                                op,
-                                format_num(pct)
-                            ),
-                            copy_val: fmt,
-                            icon: "󰪚".to_string(),
-                        }]);
-                    }
+        let best_op = match (body.rfind('+'), body.rfind('-')) {
+            (Some(pi), Some(mi)) => {
+                if pi > mi {
+                    Some(('+', 1.0_f64, pi))
+                } else {
+                    Some(('-', -1.0_f64, mi))
+                }
+            }
+            (Some(pi), None) => Some(('+', 1.0_f64, pi)),
+            (None, Some(mi)) => Some(('-', -1.0_f64, mi)),
+            (None, None) => None,
+        };
+        if let Some((op, sign, idx)) = best_op {
+            let a = &body[..idx];
+            let b = &body[idx + 1..];
+            if !a.trim().is_empty() && !b.trim().is_empty() {
+                if let (Some(base), Some(pct)) = (eval_math(a), eval_math(b)) {
+                    let res = base * (1.0 + sign * pct / 100.0);
+                    let fmt = format_num(res);
+                    return Some(vec![CalcCard {
+                        title: fmt.clone(),
+                        sub: format!(
+                            "{} {} {}% · Enter to copy",
+                            format_num(base),
+                            op,
+                            format_num(pct)
+                        ),
+                        copy_val: fmt,
+                        icon: "󰪚".to_string(),
+                    }]);
                 }
             }
         }
@@ -813,14 +825,19 @@ fn parse_hsl_triplet(inner: &str) -> Option<(u8, u8, u8)> {
     if parts.len() != 3 {
         return None;
     }
-    let h = parts[0]
+    let raw_h = parts[0]
         .trim_end_matches("deg")
         .trim()
         .parse::<f64>()
-        .ok()?
-        .rem_euclid(360.0);
-    let s = (parts[1].trim_end_matches('%').trim().parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
-    let l = (parts[2].trim_end_matches('%').trim().parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
+        .ok()?;
+    let raw_s = parts[1].trim_end_matches('%').trim().parse::<f64>().ok()?;
+    let raw_l = parts[2].trim_end_matches('%').trim().parse::<f64>().ok()?;
+    if !raw_h.is_finite() || !raw_s.is_finite() || !raw_l.is_finite() {
+        return None;
+    }
+    let h = raw_h.rem_euclid(360.0);
+    let s = (raw_s / 100.0).clamp(0.0, 1.0);
+    let l = (raw_l / 100.0).clamp(0.0, 1.0);
     let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
     let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
     let m = l - c / 2.0;
@@ -837,6 +854,39 @@ fn parse_hsl_triplet(inner: &str) -> Option<(u8, u8, u8)> {
         ((g1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
         ((b1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
     ))
+}
+
+fn split_balanced_tokens(rest: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut depth = 0usize;
+    let mut start: Option<usize> = None;
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' => {
+                if start.is_none() {
+                    start = Some(idx);
+                }
+                depth += 1;
+            }
+            ')' => {
+                depth = depth.saturating_sub(1);
+            }
+            c if c.is_whitespace() && depth == 0 => {
+                if let Some(st) = start.take() {
+                    tokens.push(&rest[st..idx]);
+                }
+            }
+            _ => {
+                if start.is_none() {
+                    start = Some(idx);
+                }
+            }
+        }
+    }
+    if let Some(st) = start {
+        tokens.push(&rest[st..]);
+    }
+    tokens
 }
 
 fn parse_color_token(trimmed: &str) -> Option<(u8, u8, u8, Option<u8>)> {
@@ -882,11 +932,12 @@ fn parse_color_token(trimmed: &str) -> Option<(u8, u8, u8, Option<u8>)> {
 
 fn try_color_inspect(s: &str) -> Option<Vec<CalcCard>> {
     let trimmed = s.trim();
-    if let Some(rest) = trimmed
-        .strip_prefix("contrast ")
-        .or_else(|| trimmed.strip_prefix("CONTRAST "))
+    if trimmed
+        .get(..9)
+        .is_some_and(|p| p.eq_ignore_ascii_case("contrast "))
     {
-        let toks: Vec<&str> = rest.split_whitespace().collect();
+        let rest = &trimmed[9..];
+        let toks = split_balanced_tokens(rest);
         if toks.len() == 2 {
             let (r1, g1, b1, _) = parse_color_token(toks[0])?;
             let (r2, g2, b2, _) = parse_color_token(toks[1])?;
@@ -1026,6 +1077,8 @@ pub fn evaluate(raw: &str) -> Vec<CalcCard> {
             title: bin_str.clone(),
             sub: if iv >= 0 && iv <= i64::from(u32::MAX) {
                 "Binary".to_string()
+            } else if iv < 0 && iv >= i64::from(i32::MIN) {
+                "Binary (32-bit)".to_string()
             } else {
                 "Binary (64-bit)".to_string()
             },
@@ -1077,6 +1130,10 @@ mod tests {
         assert_eq!(evaluate("2 + 3 * 4")[0].title, "14");
         assert_eq!(evaluate("sqrt(144) + 2^8")[0].title, "268");
         assert_eq!(evaluate("0xff & 0x0f")[0].title, "15");
+        assert_eq!(evaluate("-2^2")[0].title, "-4");
+        assert_eq!(evaluate("(-2)^2")[0].title, "4");
+        assert_eq!(evaluate("2^-3")[0].title, "0.125");
+        assert_eq!(evaluate("2^3^2")[0].title, "512");
 
         assert_eq!(evaluate("100 km to mi")[0].title, "62.137119 mi");
         assert_eq!(evaluate("212 f to c")[0].title, "100 °C");
@@ -1100,8 +1157,12 @@ mod tests {
         assert_eq!(int_cards[2].title, "0b11111111");
         assert_eq!(int_cards[3].title, "0o377");
 
+        let neg_cards = evaluate("-5");
+        assert_eq!(neg_cards[2].sub, "Binary (32-bit)");
+
         assert_eq!(evaluate("15% of 240")[0].title, "36");
         assert_eq!(evaluate("200 + 15%")[0].title, "230");
+        assert_eq!(evaluate("100 + 50 - 10%")[0].title, "135");
         assert_eq!(evaluate("255 to oct")[0].title, "0o377");
 
         assert_eq!(evaluate("100 km/h to m/s")[0].title, "27.777778 m/s");
@@ -1111,8 +1172,12 @@ mod tests {
 
         let hsl_cards = evaluate("hsl(0, 100%, 50%)");
         assert_eq!(hsl_cards[0].title, "#ff0000");
+        assert!(evaluate("hsl(nan, 50%, 50%)").is_empty());
 
         let contrast_cards = evaluate("contrast #ffffff #000000");
         assert_eq!(contrast_cards[0].title, "21.00:1 · AAA");
+
+        let spaced_contrast = evaluate("Contrast rgb(255, 255, 255) hsl(0, 0%, 0%)");
+        assert_eq!(spaced_contrast[0].title, "21.00:1 · AAA");
     }
 }

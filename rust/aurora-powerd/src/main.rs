@@ -60,8 +60,11 @@ fn escalate_apply_once(profile: Profile) -> Result<(), String> {
                 let txt = String::from_utf8_lossy(&o.stdout).trim().to_string();
                 if !txt.is_empty() {
                     println!("{txt}");
-                    return Ok(());
+                } else {
+                    let cfg = PowerConfig::load_from(&config_path());
+                    println!("{}", build_status_json(false, &cfg));
                 }
+                return Ok(());
             }
         }
     }
@@ -92,6 +95,10 @@ fn escalate_apply_once(profile: Profile) -> Result<(), String> {
     Err("Daemon is not running and neither sudo nor pkexec succeeded".to_string())
 }
 
+fn daemon_response_ok(resp: &str) -> bool {
+    !resp.contains("\"ok\":false") && !resp.contains("\"ok\": false")
+}
+
 fn cmd_set(args: &[String]) {
     let Some(raw) = args.first() else {
         print_err_exit("Usage: aurora-powerd set <power-saver|balanced|performance>");
@@ -103,21 +110,38 @@ fn cmd_set(args: &[String]) {
     let sock = socket_path();
     if let Ok(resp) = send_request(&sock, &format!("set {}", profile.as_str())) {
         println!("{resp}");
+        if !daemon_response_ok(&resp) {
+            std::process::exit(1);
+        }
         return;
     }
 
     if query_powerprofilesctl().is_some() {
-        let ok = Command::new("powerprofilesctl")
+        match Command::new("powerprofilesctl")
             .args(["set", profile.as_str()])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if ok {
-            let cfg = PowerConfig::load_from(&config_path());
-            println!("{}", build_status_json(false, &cfg));
-            return;
+            .output()
+        {
+            Ok(out) if out.status.success() => {
+                let cfg = PowerConfig::load_from(&config_path());
+                println!("{}", build_status_json(false, &cfg));
+                return;
+            }
+            Ok(out) => {
+                let err_txt = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                let msg = if err_txt.is_empty() {
+                    format!(
+                        "power-profiles-daemon rejected profile '{}'",
+                        profile.as_str()
+                    )
+                } else {
+                    err_txt
+                };
+                print_err_exit(&msg);
+            }
+            Err(e) => {
+                print_err_exit(&format!("Failed running powerprofilesctl: {e}"));
+            }
         }
     }
 
@@ -146,7 +170,12 @@ fn cmd_config(args: &[String]) {
 
     let sock = socket_path();
     match send_request(&sock, &format!("config {key} {val}")) {
-        Ok(resp) => println!("{resp}"),
+        Ok(resp) => {
+            println!("{resp}");
+            if !daemon_response_ok(&resp) {
+                std::process::exit(1);
+            }
+        }
         Err(_) => {
             print_err_exit("aurora-powerd daemon is not running; install & start the daemon first")
         }

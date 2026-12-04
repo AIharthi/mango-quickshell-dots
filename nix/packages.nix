@@ -162,6 +162,11 @@ EOF
     (pkgs.yazi or null)
     (pkgs.cargo or null)
     (pkgs.rustc or null)
+    (pkgs.cava or null)
+    (pkgs.ffmpeg or null)
+    (pkgs.jq or null)
+    (pkgs.xdg-utils or null)
+    (pkgs.procps or null)
   ];
 
   aurora-deps = pkgs.symlinkJoin {

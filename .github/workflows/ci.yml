@@ -14,7 +14,7 @@ jobs:
       - name: Check POSIX / Bash syntax
         run: |
           sh -n system/mango-session
-          bash -n install.sh uninstall.sh config/mango/autostart.sh config/quickshell/scripts/*.sh
+          bash -n install.sh uninstall.sh docs/update-showcase.sh config/mango/autostart.sh config/quickshell/scripts/*.sh
       - name: Run ShellCheck
         run: |
           shellcheck -S warning \
@@ -38,6 +38,43 @@ jobs:
                       print(f"SYNTAX ERROR in {p} block {i}: {e}")
                       errs += 1
           sys.exit(errs)
+          PY
+      - name: Check zsh syntax
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+          for f in config/zsh/*.zsh config/zsh/.zshrc; do zsh -n "$f"; done
+      - name: Validate JSON configs
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+          bad = 0
+          for p in glob.glob("config/**/*.json", recursive=True):
+              if "/matugen/templates/" in p:
+                  continue
+              try:
+                  json.load(open(p, encoding="utf-8"))
+              except Exception as e:
+                  print(f"INVALID JSON {p}: {e}")
+                  bad += 1
+          sys.exit(bad)
+          PY
+      - name: QML static invariants
+        run: |
+          if grep -rn '—' --include=*.qml config/ system/; then
+            echo "ERROR: em-dash in QML UI copy"; exit 1
+          fi
+          python3 - <<'PY'
+          import re, glob, sys
+          th = open("config/quickshell/Theme.qml", encoding="utf-8").read()
+          defined = set(re.findall(r"(?:property|function)\s+(?:\w+\s+)?(\w+)", th))
+          missing = set()
+          for p in glob.glob("config/quickshell/**/*.qml", recursive=True):
+              for m in re.findall(r"\bTheme\.(m3\w+)", open(p, encoding="utf-8").read()):
+                  if m not in defined:
+                      missing.add((p, m))
+          for p, m in sorted(missing):
+              print(f"Undefined Theme token {m} in {p}")
+          sys.exit(1 if missing else 0)
           PY
 
   rust-backends:
@@ -80,7 +117,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fail on hardcoded /home/ paths
         run: |
-          if grep -rn --exclude-dir=target --exclude-dir=.git "/home/" config/ system/ install.sh uninstall.sh rust/; then
+          if grep -rn --exclude-dir=target --exclude-dir=.git "/home/" config/ system/ install.sh uninstall.sh rust/ flake.nix nix/ docs/update-showcase.sh; then
             echo "ERROR: Found hardcoded /home/ path!"
             exit 1
           fi

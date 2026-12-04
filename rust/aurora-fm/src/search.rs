@@ -99,7 +99,7 @@ pub fn search_dir(
             if !include_hidden && fname.starts_with('.') {
                 continue;
             }
-            let full = dir.join(&fname);
+            let full = item.path();
             let Ok(lmeta) = fs::symlink_metadata(&full) else {
                 continue;
             };

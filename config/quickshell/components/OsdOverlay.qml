@@ -64,7 +64,7 @@ Item {
             return;
         root.osdWaveActive = true;
         osdWaveTimer.restart();
-        badgePulseAnim.restart();
+        if (!Theme.reducedMotion) badgePulseAnim.restart();
     }
 
     function showOsd(kind: string): void {

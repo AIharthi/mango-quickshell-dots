@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -151,9 +151,29 @@ enum CavaOutcome {
     FallbackNeeded,
 }
 
+fn cleanup_stale_cava_configs(rt: &Path) {
+    let Ok(rd) = fs::read_dir(rt) else {
+        return;
+    };
+    for ent in rd.flatten() {
+        let name = ent.file_name().to_string_lossy().into_owned();
+        if let Some(rest) = name
+            .strip_prefix("aurora-cava-")
+            .and_then(|s| s.strip_suffix(".conf"))
+        {
+            if let Ok(pid) = rest.parse::<u32>() {
+                if pid != std::process::id() && !PathBuf::from(format!("/proc/{pid}")).exists() {
+                    let _ = fs::remove_file(ent.path());
+                }
+            }
+        }
+    }
+}
+
 fn write_cava_config(bars: usize, fps: u64) -> Result<TempFileGuard, String> {
     let rt = runtime_dir();
     fs::create_dir_all(&rt).map_err(|e| format!("Failed creating runtime dir: {e}"))?;
+    cleanup_stale_cava_configs(&rt);
     let cfg_path = rt.join(format!("aurora-cava-{}.conf", std::process::id()));
     let content = format!(
         "[general]\n\
@@ -256,6 +276,8 @@ fn spawn_pcm_capture() -> Result<ChildGuard, String> {
         let child = Command::new("pw-cat")
             .args([
                 "--record",
+                "-P",
+                "stream.capture.sink=true",
                 "--format",
                 "s16",
                 "--rate",
@@ -300,7 +322,10 @@ fn run_pcm_fft(bars: usize, fps: u64) -> Result<(), String> {
     let mut peak_env = 0.18f64;
 
     let frame_interval = Duration::from_millis((1000 / fps).max(16));
-    let mut last_emit = Instant::now() - frame_interval;
+    let mut last_emit = Instant::now()
+        .checked_sub(frame_interval)
+        .unwrap_or_else(Instant::now);
+    let mut last_was_silent = false;
 
     let out = io::stdout();
     let mut writer = BufWriter::new(out.lock());
@@ -369,10 +394,13 @@ fn run_pcm_fft(bars: usize, fps: u64) -> Result<(), String> {
         }
 
         let now = Instant::now();
-        if now.duration_since(last_emit) >= frame_interval || frame_peak < 1e-4 {
+        let all_zero = csv_vals.iter().all(|&v| v == 0);
+        let due = now.duration_since(last_emit) >= frame_interval;
+        if due && (!all_zero || !last_was_silent) {
             if !write_csv_frame(&mut writer, &csv_vals)? {
                 return Ok(());
             }
+            last_was_silent = all_zero;
             last_emit = now;
         }
     }

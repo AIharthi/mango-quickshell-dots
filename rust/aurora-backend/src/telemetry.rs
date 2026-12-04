@@ -114,7 +114,7 @@ fn read_net_sample() -> NetTotals {
             == Some("up");
         let traffic = rx.saturating_add(tx);
         let score = if is_up {
-            u64::MAX / 2 + traffic
+            (u64::MAX / 2).saturating_add(traffic)
         } else {
             traffic
         };
@@ -336,7 +336,7 @@ fn refresh_disk(cache: &mut CachedDisk) {
         return;
     }
     cache.ticks_left = 15;
-    let Ok(out) = Command::new("df").args(["-P", "/"]).output() else {
+    let Ok(out) = Command::new("df").args(["-k", "-P", "/"]).output() else {
         return;
     };
     if !out.status.success() {

@@ -36,26 +36,32 @@ DEFAULT_ACCENT="#cba6f7"
 DEFAULT_CUSTOM=""
 
 if [[ -f "$STATE_JSON" ]] && command -v python3 >/dev/null 2>&1; then
-    IFS=$'\t' read -r DEFAULT_MODE DEFAULT_SCHEME DEFAULT_PRESET DEFAULT_WALLPAPER DEFAULT_ACCENT DEFAULT_CUSTOM < <(
+    mapfile -t _def_state < <(
         python3 - "$STATE_JSON" "$DEFAULT_MODE" "$DEFAULT_SCHEME" "$DEFAULT_PRESET" "$DEFAULT_WALLPAPER" "$DEFAULT_ACCENT" "$DEFAULT_CUSTOM" <<'PY'
 import json, sys
 path, d_mode, d_scheme, d_preset, d_wall, d_acc, d_cust = sys.argv[1:8]
 try:
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
-    print(
-        data.get("mode", d_mode),
-        data.get("scheme", d_scheme),
-        data.get("preset", d_preset),
-        data.get("wallpaper", d_wall),
-        data.get("accent", d_acc) or d_acc,
-        data.get("customTheme", d_cust) or "",
-        sep="\t",
-    )
+    vals = [
+        str(data.get("mode", d_mode) or d_mode).replace("\n", " "),
+        str(data.get("scheme", d_scheme) or d_scheme).replace("\n", " "),
+        str(data.get("preset", d_preset) or d_preset).replace("\n", " "),
+        str(data.get("wallpaper", d_wall) or "").replace("\n", " "),
+        str(data.get("accent", d_acc) or d_acc).replace("\n", " "),
+        str(data.get("customTheme", d_cust) or "").replace("\n", " "),
+    ]
+    sys.stdout.write("\n".join(vals) + "\n")
 except Exception:
-    print(d_mode, d_scheme, d_preset, d_wall, d_acc, d_cust, sep="\t")
+    sys.stdout.write("\n".join([d_mode, d_scheme, d_preset, d_wall, d_acc, d_cust]) + "\n")
 PY
     )
+    [[ -n "${_def_state[0]:-}" ]] && DEFAULT_MODE="${_def_state[0]}"
+    [[ -n "${_def_state[1]:-}" ]] && DEFAULT_SCHEME="${_def_state[1]}"
+    [[ -n "${_def_state[2]:-}" ]] && DEFAULT_PRESET="${_def_state[2]}"
+    DEFAULT_WALLPAPER="${_def_state[3]:-$DEFAULT_WALLPAPER}"
+    [[ -n "${_def_state[4]:-}" ]] && DEFAULT_ACCENT="${_def_state[4]}"
+    DEFAULT_CUSTOM="${_def_state[5]:-$DEFAULT_CUSTOM}"
 fi
 
 MODE="$DEFAULT_MODE"
@@ -70,27 +76,33 @@ INIT_ONLY=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --mode)
-            MODE="${2:?Missing value for --mode}"
+            [[ $# -ge 2 ]] || { echo "Missing value for --mode" >&2; exit 1; }
+            MODE="${2}"
             shift 2
             ;;
         --scheme)
-            SCHEME="${2:?Missing value for --scheme}"
+            [[ $# -ge 2 ]] || { echo "Missing value for --scheme" >&2; exit 1; }
+            SCHEME="${2}"
             shift 2
             ;;
         --preset)
-            PRESET="${2:?Missing value for --preset}"
+            [[ $# -ge 2 ]] || { echo "Missing value for --preset" >&2; exit 1; }
+            PRESET="${2}"
             shift 2
             ;;
         --accent)
-            ACCENT="${2:?Missing value for --accent}"
+            [[ $# -ge 2 ]] || { echo "Missing value for --accent" >&2; exit 1; }
+            ACCENT="${2}"
             shift 2
             ;;
         --custom)
-            CUSTOM_THEME="${2-}"
+            [[ $# -ge 2 ]] || { echo "Missing value for --custom" >&2; exit 1; }
+            CUSTOM_THEME="${2}"
             shift 2
             ;;
         --wallpaper)
-            WALLPAPER="${2:?Missing value for --wallpaper}"
+            [[ $# -ge 2 ]] || { echo "Missing value for --wallpaper" >&2; exit 1; }
+            WALLPAPER="${2}"
             shift 2
             ;;
         --no-wallpaper)
@@ -144,12 +156,14 @@ apply_wallpaper() {
     local img="$1"
     [[ -f "$img" ]] || return 0
 
+    local uid_cur
+    uid_cur=$(id -u)
     local wp_cmd=""
     local daemon_cmd=""
-    if pgrep -x awww-daemon >/dev/null 2>&1 && command -v awww >/dev/null 2>&1; then
+    if pgrep -u "$uid_cur" -x awww-daemon >/dev/null 2>&1 && command -v awww >/dev/null 2>&1; then
         wp_cmd="awww"
         daemon_cmd="awww-daemon"
-    elif pgrep -x swww-daemon >/dev/null 2>&1 && command -v swww >/dev/null 2>&1; then
+    elif pgrep -u "$uid_cur" -x swww-daemon >/dev/null 2>&1 && command -v swww >/dev/null 2>&1; then
         wp_cmd="swww"
         daemon_cmd="swww-daemon"
     elif command -v awww >/dev/null 2>&1; then
@@ -164,23 +178,24 @@ apply_wallpaper() {
     fi
 
     if ! "$wp_cmd" query >/dev/null 2>&1; then
-        if command -v "$daemon_cmd" >/dev/null 2>&1; then
-            nohup "$daemon_cmd" >/dev/null 2>&1 &
-            local _i
-            for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
-                if "$wp_cmd" query >/dev/null 2>&1; then
-                    break
-                fi
-                sleep 0.1
-            done
+        if ! pgrep -u "$uid_cur" -x "$daemon_cmd" >/dev/null 2>&1 && command -v "$daemon_cmd" >/dev/null 2>&1; then
+            nohup "$daemon_cmd" </dev/null >/dev/null 2>&1 &
         fi
+        local _i
+        for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+            if "$wp_cmd" query >/dev/null 2>&1; then
+                break
+            fi
+            sleep 0.1
+        done
     fi
 
     local wp_trans="grow" wp_fps="60" wp_dur="0.85" wp_resize="crop"
     local prefs_file="$QUICKSHELL_DIR/shell-prefs.json"
     if [[ -f "$prefs_file" ]] && command -v python3 >/dev/null 2>&1; then
-        IFS=$'\t' read -r wp_trans wp_fps wp_dur wp_resize < <(
-            python3 - "$prefs_file" <<'PY' 2>/dev/null || printf 'grow\t60\t0.85\tcrop\n'
+        local -a _wp_prefs=()
+        mapfile -t _wp_prefs < <(
+            python3 - "$prefs_file" <<'PY' 2>/dev/null || printf 'grow\n60\n0.85\ncrop\n'
 import json, sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as f:
@@ -189,20 +204,30 @@ try:
     fps = max(24, min(240, int(d.get("wallpaperFps", 60))))
     dur = max(0.1, min(3.0, float(d.get("wallpaperDuration", 0.85))))
     rz = str(d.get("wallpaperResize", "crop")).strip() or "crop"
-    print(f"{tr}\t{fps}\t{dur:.2f}\t{rz}")
+    print(f"{tr}\n{fps}\n{dur:.2f}\n{rz}")
 except Exception:
-    print("grow\t60\t0.85\tcrop")
+    print("grow\n60\n0.85\ncrop")
 PY
         )
+        [[ -n "${_wp_prefs[0]:-}" ]] && wp_trans="${_wp_prefs[0]}"
+        [[ -n "${_wp_prefs[1]:-}" ]] && wp_fps="${_wp_prefs[1]}"
+        [[ -n "${_wp_prefs[2]:-}" ]] && wp_dur="${_wp_prefs[2]}"
+        [[ -n "${_wp_prefs[3]:-}" ]] && wp_resize="${_wp_prefs[3]}"
     fi
 
-    "$wp_cmd" img "$img" \
-        --transition-type "$wp_trans" \
-        --transition-pos 0.5,0.05 \
-        --transition-fps "$wp_fps" \
-        --transition-duration "$wp_dur" \
-        --resize "$wp_resize" \
-        >/dev/null 2>&1 || true
+    local _try
+    for _try in 1 2 3; do
+        if "$wp_cmd" img "$img" \
+            --transition-type "$wp_trans" \
+            --transition-pos 0.5,0.05 \
+            --transition-fps "$wp_fps" \
+            --transition-duration "$wp_dur" \
+            --resize "$wp_resize" \
+            >/dev/null 2>&1; then
+            break
+        fi
+        sleep 0.3
+    done
 }
 
 # --- Preset Palette Table ---
@@ -733,8 +758,51 @@ font=JetBrains Mono:size=10
 pad=10x10
 include=~/.config/foot/colors.ini
 EOF
-    elif ! grep -q "colors.ini" "$FOOT_DIR/foot.ini"; then
-        printf '\ninclude=~/.config/foot/colors.ini\n' >> "$FOOT_DIR/foot.ini"
+    else
+        python3 - "$FOOT_DIR/foot.ini" <<'PY' || true
+import os, re, sys, tempfile
+
+path = sys.argv[1]
+inc_line = "include=~/.config/foot/colors.ini\n"
+with open(path, "r", encoding="utf-8", errors="ignore") as f:
+    lines = f.readlines()
+
+cleaned = []
+for line in lines:
+    if re.match(r"^\s*include\s*=.*colors\.ini\s*$", line):
+        continue
+    cleaned.append(line)
+
+out = []
+inserted = False
+for line in cleaned:
+    s = line.strip()
+    if not inserted and s.lower() == "[main]":
+        out.append(line)
+        out.append(inc_line)
+        inserted = True
+        continue
+    if not inserted and s.startswith("[") and s.endswith("]"):
+        out.append(inc_line)
+        out.append("\n")
+        inserted = True
+    out.append(line)
+
+if not inserted:
+    out.insert(0, inc_line)
+
+if out != lines:
+    parent = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp_foot_", text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.writelines(out)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+PY
     fi
     normalize_foot_sections
 
@@ -764,7 +832,32 @@ apply_gtk_settings() {
     fi
 
     local data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-    if [[ ! -d "/usr/share/themes/${theme_name}" && ! -d "${data_home}/themes/${theme_name}" ]]; then
+    local cur_user="${USER:-$(id -un)}"
+    local theme_found=0
+    local td
+    for td in \
+        "/usr/share/themes/${theme_name}" \
+        "/usr/local/share/themes/${theme_name}" \
+        "${data_home}/themes/${theme_name}" \
+        "/run/current-system/sw/share/themes/${theme_name}" \
+        "${HOME}/.nix-profile/share/themes/${theme_name}" \
+        "/etc/profiles/per-user/${cur_user}/share/themes/${theme_name}"; do
+        if [[ -d "$td" ]]; then
+            theme_found=1
+            break
+        fi
+    done
+    if [[ "$theme_found" -eq 0 && -n "${XDG_DATA_DIRS:-}" ]]; then
+        local -a _xdg_dirs=()
+        IFS=':' read -ra _xdg_dirs <<< "${XDG_DATA_DIRS}"
+        for td in "${_xdg_dirs[@]}"; do
+            if [[ -n "$td" && -d "${td}/themes/${theme_name}" ]]; then
+                theme_found=1
+                break
+            fi
+        done
+    fi
+    if [[ "$theme_found" -eq 0 ]]; then
         if [[ "$SCHEME" == "dark" ]]; then
             theme_name="Adwaita-dark"
         else
@@ -788,8 +881,8 @@ apply_gtk_settings() {
     local icon_theme="Adwaita"
     local prefs_file="$QUICKSHELL_DIR/shell-prefs.json"
     if [[ -f "$prefs_file" ]]; then
-        local parsed_font parsed_icon
-        IFS=$'\t' read -r parsed_icon parsed_font < <(python3 - "$prefs_file" <<'PY' 2>/dev/null || true
+        local -a _gtk_prefs=()
+        mapfile -t _gtk_prefs < <(python3 - "$prefs_file" <<'PY' 2>/dev/null || true
 import json, sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as f:
@@ -797,29 +890,84 @@ try:
     ic = str(d.get("iconTheme", "Adwaita")).strip() or "Adwaita"
     fam = str(d.get("uiFontFamily", "")).strip()
     sz = int(d.get("uiFontSize", 10))
-    print(f"{ic}\t{fam} {sz}" if fam else f"{ic}\tIBM Plex Sans 10")
+    print(f"{ic}\n{fam} {sz}" if fam else f"{ic}\nIBM Plex Sans 10")
 except Exception:
     pass
 PY
 )
-        if [[ -n "${parsed_icon:-}" ]]; then
-            icon_theme="$parsed_icon"
+        if [[ -n "${_gtk_prefs[0]:-}" ]]; then
+            icon_theme="${_gtk_prefs[0]}"
         fi
-        if [[ -n "${parsed_font:-}" ]]; then
-            font_name="$parsed_font"
+        if [[ -n "${_gtk_prefs[1]:-}" ]]; then
+            font_name="${_gtk_prefs[1]}"
         fi
     fi
 
     for ini in "$GTK3_DIR/settings.ini" "$GTK4_DIR/settings.ini"; do
-        atomic_write "$ini" <<EOF
-[Settings]
-gtk-application-prefer-dark-theme=${prefer_dark}
-gtk-theme-name=${theme_name}
-gtk-icon-theme-name=${icon_theme}
-gtk-font-name=${font_name}
-gtk-cursor-theme-name=${cursor_theme}
-gtk-cursor-theme-size=${cursor_size}
-EOF
+        python3 - "$ini" "$prefer_dark" "$theme_name" "$icon_theme" "$font_name" "$cursor_theme" "$cursor_size" <<'PY' || true
+import os, sys, tempfile
+
+path = sys.argv[1]
+updates = {
+    "gtk-application-prefer-dark-theme": sys.argv[2],
+    "gtk-theme-name": sys.argv[3],
+    "gtk-icon-theme-name": sys.argv[4],
+    "gtk-font-name": sys.argv[5],
+    "gtk-cursor-theme-name": sys.argv[6],
+    "gtk-cursor-theme-size": sys.argv[7],
+}
+lines = []
+if os.path.isfile(path):
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        lines = f.read().splitlines()
+
+out = []
+in_settings = False
+has_settings = False
+written = set()
+for raw in lines:
+    s = raw.strip()
+    if s.startswith("[") and s.endswith("]"):
+        if in_settings:
+            for k, v in updates.items():
+                if k not in written:
+                    out.append(f"{k}={v}")
+                    written.add(k)
+        in_settings = (s == "[Settings]")
+        has_settings = has_settings or in_settings
+        out.append(raw)
+        continue
+    if in_settings and "=" in raw and not s.startswith("#") and not s.startswith(";"):
+        k = raw.split("=", 1)[0].strip()
+        if k in updates:
+            out.append(f"{k}={updates[k]}")
+            written.add(k)
+            continue
+    out.append(raw)
+
+if in_settings:
+    for k, v in updates.items():
+        if k not in written:
+            out.append(f"{k}={v}")
+elif not has_settings:
+    if out and out[-1] != "":
+        out.append("")
+    out.append("[Settings]")
+    for k, v in updates.items():
+        out.append(f"{k}={v}")
+
+parent = os.path.dirname(path)
+os.makedirs(parent, exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp_gtk_", text=True)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+except Exception:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+PY
     done
 
     if command -v gsettings >/dev/null 2>&1; then
@@ -1052,6 +1200,15 @@ _aurora_apply_theme_vars() {{
     ZSH_HIGHLIGHT_STYLES[redirection]="fg=${{AURORA_C_TERTIARY}}"
     ZSH_HIGHLIGHT_STYLES[comment]="fg=${{AURORA_C_OUTLINE}},italic"
 
+    typeset -gA FAST_HIGHLIGHT_STYLES
+    local _k
+    for _k in "${{(@k)ZSH_HIGHLIGHT_STYLES}}"; do
+        FAST_HIGHLIGHT_STYLES[$_k]="${{ZSH_HIGHLIGHT_STYLES[$_k]}}"
+    done
+    FAST_HIGHLIGHT_STYLES[variable]="fg=${{AURORA_C_INFO}}"
+    FAST_HIGHLIGHT_STYLES[assign]="fg=${{AURORA_C_PRIMARY}}"
+    FAST_HIGHLIGHT_STYLES[subcommand]="fg=${{AURORA_C_SECONDARY}}"
+
     export FZF_DEFAULT_OPTS="--height=45% --layout=reverse --border=rounded --margin=1 --padding=1 --info=inline-right --prompt='❯ ' --pointer='▸' --marker='✓' --color=bg+:${{AURORA_C_SURFACE_HIGH}},bg:-1,spinner:${{AURORA_C_TERTIARY}},hl:${{AURORA_C_PRIMARY}},fg:${{AURORA_C_FG}},header:${{AURORA_C_INFO}},info:${{AURORA_C_SECONDARY}},pointer:${{AURORA_C_PRIMARY}},marker:${{AURORA_C_SUCCESS}},fg+:${{AURORA_C_FG}},prompt:${{AURORA_C_PRIMARY}},hl+:${{AURORA_C_SECONDARY}},border:${{AURORA_C_OUTLINE}},label:${{AURORA_C_PRIMARY}}"
 }}
 
@@ -1139,7 +1296,7 @@ reload_wm_and_terminals() {
     if command -v mmsg >/dev/null 2>&1; then
         mmsg dispatch reload_config >/dev/null 2>&1 || mmsg -s -d reload_config >/dev/null 2>&1 || true
     fi
-    pkill -x -USR1 kitty >/dev/null 2>&1 || true
+    pkill -u "$(id -u)" -x -USR1 kitty >/dev/null 2>&1 || true
     push_foot_osc
 }
 
@@ -1180,7 +1337,7 @@ PY
         fi
         FIRST_WP=""
         if [[ -d "$WP_DIR" ]]; then
-            FIRST_WP=$(find "$WP_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort | head -n 1 || true)
+            FIRST_WP=$(find "$WP_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.avif' -o -iname '*.bmp' \) 2>/dev/null | sort | head -n 1 || true)
         fi
         if [[ -n "$FIRST_WP" && -f "$FIRST_WP" ]]; then
             WALLPAPER="$FIRST_WP"
@@ -1208,8 +1365,8 @@ MAT_LDARK="0.00"
 MAT_LLIGHT="0.00"
 PREFS_FILE="$QUICKSHELL_DIR/shell-prefs.json"
 if [[ -f "$PREFS_FILE" ]] && command -v python3 >/dev/null 2>&1; then
-    IFS=$'\t' read -r MAT_TYPE MAT_CONTRAST MAT_SRC_IDX MAT_PREFER MAT_LDARK MAT_LLIGHT < <(
-        python3 - "$PREFS_FILE" <<'PY' 2>/dev/null || printf 'scheme-tonal-spot\t0.00\t0\tsaturation\t0.00\t0.00\n'
+    mapfile -t _mat_vals < <(
+        python3 - "$PREFS_FILE" <<'PY' 2>/dev/null || printf 'scheme-tonal-spot\n0.00\n0\nsaturation\n0.00\n0.00\n'
 import json, sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as f:
@@ -1220,11 +1377,17 @@ try:
     p = str(d.get("matugenPrefer", "saturation")).strip() or "saturation"
     ld = max(-0.8, min(0.8, float(d.get("matugenLightnessDark", 0.0))))
     ll = max(-0.8, min(0.8, float(d.get("matugenLightnessLight", 0.0))))
-    print(f"{t}\t{c:.2f}\t{s}\t{p}\t{ld:.2f}\t{ll:.2f}")
+    print(f"{t}\n{c:.2f}\n{s}\n{p}\n{ld:.2f}\n{ll:.2f}")
 except Exception:
-    print("scheme-tonal-spot\t0.00\t0\tsaturation\t0.00\t0.00")
+    print("scheme-tonal-spot\n0.00\n0\nsaturation\n0.00\n0.00")
 PY
     )
+    [[ -n "${_mat_vals[0]:-}" ]] && MAT_TYPE="${_mat_vals[0]}"
+    [[ -n "${_mat_vals[1]:-}" ]] && MAT_CONTRAST="${_mat_vals[1]}"
+    [[ -n "${_mat_vals[2]:-}" ]] && MAT_SRC_IDX="${_mat_vals[2]}"
+    [[ -n "${_mat_vals[3]:-}" ]] && MAT_PREFER="${_mat_vals[3]}"
+    [[ -n "${_mat_vals[4]:-}" ]] && MAT_LDARK="${_mat_vals[4]}"
+    [[ -n "${_mat_vals[5]:-}" ]] && MAT_LLIGHT="${_mat_vals[5]}"
 fi
 
 if [[ "$MODE" == "dynamic" ]]; then
@@ -1239,7 +1402,12 @@ if [[ "$MODE" == "dynamic" ]]; then
     matugen image "$WALLPAPER" -m "$SCHEME" -t "$MAT_TYPE" --contrast "$MAT_CONTRAST" \
         --source-color-index "$MAT_SRC_IDX" --prefer "$MAT_PREFER" \
         --lightness-dark "$MAT_LDARK" --lightness-light "$MAT_LLIGHT" -q 2>/dev/null \
+        || matugen image "$WALLPAPER" -m "$SCHEME" -t "$MAT_TYPE" --contrast "$MAT_CONTRAST" \
+            --source-color-index "$MAT_SRC_IDX" --prefer "$MAT_PREFER" -q 2>/dev/null \
+        || matugen image "$WALLPAPER" -m "$SCHEME" -t "$MAT_TYPE" --contrast "$MAT_CONTRAST" \
+            --source-color-index "$MAT_SRC_IDX" -q 2>/dev/null \
         || matugen image "$WALLPAPER" -m "$SCHEME" -t "$MAT_TYPE" --contrast "$MAT_CONTRAST" -q 2>/dev/null \
+        || matugen image "$WALLPAPER" -m "$SCHEME" --source-color-index "$MAT_SRC_IDX" -q 2>/dev/null \
         || matugen image "$WALLPAPER" -m "$SCHEME" -q
 elif [[ "$MODE" == "accent" ]]; then
     if ! command -v matugen >/dev/null 2>&1; then
@@ -1248,6 +1416,7 @@ elif [[ "$MODE" == "accent" ]]; then
     fi
     matugen color hex "$ACCENT" -m "$SCHEME" -t "$MAT_TYPE" --contrast "$MAT_CONTRAST" \
         --lightness-dark "$MAT_LDARK" --lightness-light "$MAT_LLIGHT" -q 2>/dev/null \
+        || matugen color hex "$ACCENT" -m "$SCHEME" -t "$MAT_TYPE" --contrast "$MAT_CONTRAST" -q 2>/dev/null \
         || matugen color hex "$ACCENT" -m "$SCHEME" -q
 elif [[ "$MODE" == "custom" ]]; then
     if [[ -n "$CUSTOM_THEME" && -f "$QUICKSHELL_DIR/custom-themes/${CUSTOM_THEME}.json" && -x "$QUICKSHELL_DIR/scripts/manage-themes.sh" ]]; then
@@ -1272,6 +1441,7 @@ if [[ -x "$QUICKSHELL_DIR/scripts/manage-themes.sh" ]]; then
     "$QUICKSHELL_DIR/scripts/manage-themes.sh" apply-mango-overrides >/dev/null 2>&1 || true
 fi
 
+write_theme_state
 apply_gtk_settings
 sync_qt6ct_and_zed
 sync_zsh_and_starship
@@ -1280,4 +1450,3 @@ if [[ -x "$QUICKSHELL_DIR/scripts/sync-sddm-theme.sh" ]]; then
 fi
 normalize_foot_sections
 reload_wm_and_terminals
-write_theme_state

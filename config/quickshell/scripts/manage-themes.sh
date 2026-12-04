@@ -27,7 +27,7 @@ import tempfile
 cmd = sys.argv[1]
 args = sys.argv[2:]
 
-CONFIG_DIR = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
+CONFIG_DIR = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME") or "~/.config")
 QS_DIR = os.path.join(CONFIG_DIR, "quickshell")
 MANGO_DIR = os.path.join(CONFIG_DIR, "mango")
 GTK3_DIR = os.path.join(CONFIG_DIR, "gtk-3.0")
@@ -734,6 +734,15 @@ _aurora_apply_theme_vars() {{
     ZSH_HIGHLIGHT_STYLES[redirection]="fg=${{AURORA_C_TERTIARY}}"
     ZSH_HIGHLIGHT_STYLES[comment]="fg=${{AURORA_C_OUTLINE}},italic"
 
+    () {{
+        local _k
+        typeset -gA FAST_HIGHLIGHT_STYLES
+        for _k in ${{(k)ZSH_HIGHLIGHT_STYLES}}; do
+            FAST_HIGHLIGHT_STYLES[$_k]="${{ZSH_HIGHLIGHT_STYLES[$_k]}}"
+        done
+        FAST_HIGHLIGHT_STYLES[variable]="${{ZSH_HIGHLIGHT_STYLES[reserved-word]:-${{ZSH_HIGHLIGHT_STYLES[default]}}}}"
+    }}
+
     export FZF_DEFAULT_OPTS="--height=45% --layout=reverse --border=rounded --margin=1 --padding=1 --info=inline-right --prompt='❯ ' --pointer='▸' --marker='✓' --color=bg+:${{AURORA_C_SURFACE_HIGH}},bg:-1,spinner:${{AURORA_C_TERTIARY}},hl:${{AURORA_C_PRIMARY}},fg:${{AURORA_C_FG}},header:${{AURORA_C_INFO}},info:${{AURORA_C_SECONDARY}},pointer:${{AURORA_C_PRIMARY}},marker:${{AURORA_C_SUCCESS}},fg+:${{AURORA_C_FG}},prompt:${{AURORA_C_PRIMARY}},hl+:${{AURORA_C_SECONDARY}},border:${{AURORA_C_OUTLINE}},label:${{AURORA_C_PRIMARY}}"
 }}
 
@@ -860,7 +869,7 @@ def push_terminal_osc_and_reload():
                         f.write(seq)
                 except Exception:
                     pass
-    subprocess.run(["pkill", "-x", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
+    subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
     if shutil.which("mmsg"):
         subprocess.run(["mmsg", "dispatch", "reload_config"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -910,7 +919,16 @@ def cmd_tweak_colors():
         elif str(v).strip().startswith("#"):
             merged_base[k] = norm_hex(v, cur.get(k, "#cba6f7"))
     # Clear derived containers so complete_palette recalculates harmonious containers when primary/surface changed
-    for k in ("onPrimary", "primaryContainer", "onPrimaryContainer", "onSecondary", "secondaryContainer", "onSecondaryContainer", "onTertiary", "tertiaryContainer", "onTertiaryContainer", "surfaceLow", "surfaceHigh", "surfaceHighest", "onError", "ansi"):
+    for k in (
+        "onPrimary", "primaryContainer", "onPrimaryContainer",
+        "onSecondary", "secondaryContainer", "onSecondaryContainer",
+        "onTertiary", "tertiaryContainer", "onTertiaryContainer",
+        "surfaceLow", "surfaceHigh", "surfaceHighest",
+        "surfaceContainerLowest", "surfaceContainerLow", "surfaceContainer",
+        "surfaceContainerHigh", "surfaceContainerHighest",
+        "surfaceDim", "surfaceBright",
+        "onError", "ansi",
+    ):
         merged_base.pop(k, None)
     merged_base["surfaceLow"] = mix(merged_base.get("surface", "#1e1e2e"), merged_base.get("background", "#11111b"), 0.5)
     full = complete_palette(merged_base, is_dark)
@@ -1091,7 +1109,7 @@ def cmd_wallpaper_colors():
 def cmd_wallpapers_list():
     prefs = load_json_dict(PREFS_JSON)
     wdir = os.path.expanduser(args[0] if args else prefs.get("wallpaperDir", "~/Pictures/Wallpapers"))
-    exts = (".jpg", ".jpeg", ".png", ".webp")
+    exts = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp")
     items = []
     if os.path.isdir(wdir):
         for name in sorted(os.listdir(wdir)):
@@ -1143,7 +1161,7 @@ def cmd_random_wallpaper():
     st = load_json_dict(STATE_JSON)
     cur_wp = st.get("wallpaper", "")
     wdir = os.path.expanduser(args[0] if args else prefs.get("wallpaperDir", "~/Pictures/Wallpapers"))
-    exts = (".jpg", ".jpeg", ".png", ".webp")
+    exts = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp")
     pool = [os.path.join(wdir, n) for n in os.listdir(wdir) if n.lower().endswith(exts)] if os.path.isdir(wdir) else []
     if not pool:
         sys.exit("No wallpapers found in directory")
@@ -1233,7 +1251,7 @@ def acquire_theme_lock():
     try:
         import fcntl
         rdir = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(
-            os.path.expanduser(os.environ.get("XDG_CACHE_HOME", "~/.cache")),
+            os.path.expanduser((os.environ.get("XDG_CACHE_HOME") or "~/.cache")),
             "quickshell",
         )
         os.makedirs(rdir, mode=0o700, exist_ok=True)

@@ -10,7 +10,7 @@ ColumnLayout {
     id: root
     spacing: 12
 
-    property string profile: "auto"             // "auto" | "cachyos" | "fedora"
+    property string profile: "auto"             // "auto" | "cachyos" | "fedora" | "nixos" | "gentoo"
     property string activeTab: "packages"       // "packages" | "services" | "tweaks" | "history"
     property string query: ""
     property string selectedCategory: "All"
@@ -400,7 +400,7 @@ ColumnLayout {
 
                     Text {
                         anchors.centerIn: parent
-                        text: root.scanData.profile === "fedora" ? "󰣛" : "󰣇"
+                        text: ({ "fedora": "󰣛", "nixos": "󱄅", "gentoo": "󰣨" })[String(root.scanData.profile || "")] || "󰣇"
                         font.family: Theme.iconFont
                         font.pixelSize: Theme.fs(21)
                         color: Theme.m3OnPrimaryContainer
@@ -416,7 +416,7 @@ ColumnLayout {
                         spacing: 8
 
                         Text {
-                            text: "CachyOS & Fedora System Debloater"
+                            text: "System Debloater"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(14)
                             font.weight: Font.Bold
@@ -464,7 +464,9 @@ ColumnLayout {
                 Repeater {
                     model: [
                         { id: "cachyos", label: "CachyOS / Arch", icon: "󰣇" },
-                        { id: "fedora",  label: "Fedora",         icon: "󰣛" }
+                        { id: "fedora",  label: "Fedora",         icon: "󰣛" },
+                        { id: "nixos",   label: "NixOS",          icon: "󱄅" },
+                        { id: "gentoo",  label: "Gentoo",         icon: "󰣨" }
                     ]
 
                     delegate: Rectangle {
@@ -1344,7 +1346,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 8
 
-                            Text { text: hRow.hTarget === "fedora" ? "Fedora" : "CachyOS / Arch"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.m3Ink }
+                            Text { text: ({ "fedora": "Fedora", "nixos": "NixOS", "gentoo": "Gentoo" })[hRow.hTarget] || "CachyOS / Arch"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.m3Ink }
                             Text { Layout.fillWidth: true; text: String(hRow.modelData.timeLabel || ""); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.m3InkDim }
 
                             M3Btn {

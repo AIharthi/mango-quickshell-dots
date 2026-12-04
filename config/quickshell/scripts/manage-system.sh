@@ -14,6 +14,9 @@ case "$CMD" in
 esac
 
 BACKEND_BIN="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend"
+if [[ ! -x "$BACKEND_BIN" ]] && command -v aurora-backend >/dev/null 2>&1; then
+    BACKEND_BIN="$(command -v aurora-backend)"
+fi
 if [[ -x "$BACKEND_BIN" ]]; then
     case "$CMD" in
         hwmon|processes|doctor|services|service-action|kill-proc|distro|store|debloat|config-update)
@@ -44,8 +47,8 @@ import time
 cmd = sys.argv[1]
 args = sys.argv[2:]
 
-CONFIG_DIR = os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config"))
-DATA_DIR = os.path.expanduser(os.environ.get("XDG_DATA_HOME", "~/.local/share"))
+CONFIG_DIR = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
+DATA_DIR = os.path.expanduser((os.environ.get("XDG_DATA_HOME") or "~/.local/share"))
 QS_DIR = os.path.join(CONFIG_DIR, "quickshell")
 MANGO_DIR = os.path.join(CONFIG_DIR, "mango")
 PREFS_FILE = os.path.join(QS_DIR, "shell-prefs.json")
@@ -427,7 +430,7 @@ def update_kitty_kv(path, key, value):
             out[-1] += "\n"
         out.append(f"{key} {value}\n")
     atomic_write(path, "".join(out))
-    subprocess.run(["pkill", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
+    subprocess.run(["pkill", "-u", str(os.getuid()), "-USR1", "kitty"], stderr=subprocess.DEVNULL)
 
 
 def remove_kitty_kv(path, key):
@@ -445,7 +448,7 @@ def remove_kitty_kv(path, key):
         out.append(line)
     if changed:
         atomic_write(path, "".join(out))
-        subprocess.run(["pkill", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-USR1", "kitty"], stderr=subprocess.DEVNULL)
 
 
 def cmd_terminal_get():
@@ -1325,6 +1328,9 @@ def cmd_zsh_action():
         target = args[1].strip().lower() if len(args) >= 2 else ""
         if target not in ("zsh", "bash"):
             sys.exit("Usage: manage-system.sh zsh-action set-default-shell <zsh|bash>")
+        if os.path.exists("/etc/NIXOS"):
+            print(json.dumps(build_zsh_payload(action_msg="NixOS manages login shells declaratively (users.users.<name>.shell); set it in your configuration.", ok=False)))
+            return
         shell_path, err = resolve_valid_shell(target)
         if not shell_path:
             print(json.dumps(build_zsh_payload(action_msg=err, ok=False)))

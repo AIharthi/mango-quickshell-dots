@@ -166,7 +166,7 @@ pub fn bookmark_reorder(raw_path: &str, delta: i64) -> Result<String, String> {
 }
 
 fn unescape_mount_field(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    let mut out = Vec::with_capacity(s.len());
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -174,15 +174,15 @@ fn unescape_mount_field(s: &str) -> String {
             if let Ok(code) =
                 u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 4]).unwrap_or(""), 8)
             {
-                out.push(code as char);
+                out.push(code);
                 i += 4;
                 continue;
             }
         }
-        out.push(bytes[i] as char);
+        out.push(bytes[i]);
         i += 1;
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn df_usage_map() -> HashMap<String, (u64, u64, u64, u64)> {
@@ -290,10 +290,17 @@ fn list_drives() -> Vec<DriveEntry> {
         if ignored_fs.contains(&fstype.as_str()) {
             continue;
         }
-        if mnt.starts_with("/sys") || mnt.starts_with("/proc") || mnt.starts_with("/dev") {
-            continue;
-        }
-        if mnt.starts_with("/boot") || mnt == "/efi" {
+        let is_sys_mnt = |p: &str| {
+            matches!(
+                p,
+                "/sys" | "/proc" | "/dev" | "/boot" | "/efi" | "/nix/store"
+            ) || p.starts_with("/sys/")
+                || p.starts_with("/proc/")
+                || p.starts_with("/dev/")
+                || p.starts_with("/boot/")
+                || p.starts_with("/nix/store/")
+        };
+        if is_sys_mnt(&mnt) {
             continue;
         }
         let is_real_block = dev.starts_with("/dev/");
@@ -463,5 +470,14 @@ mod tests {
         assert!(!reorder_bookmark_vec(&mut list, &["/tmp/b"], -1));
         assert!(reorder_bookmark_vec(&mut list, &["/tmp/b"], 1));
         assert_eq!(list[1].path, "/tmp/b");
+    }
+
+    #[test]
+    fn unescapes_utf8_mount_fields() {
+        let raw = "/run/media/user/My\\040Drive\\040\\303\\251";
+        assert_eq!(
+            unescape_mount_field(raw),
+            "/run/media/user/My Drive \u{00E9}"
+        );
     }
 }

@@ -65,6 +65,8 @@ pub fn detect_init_system() -> &'static str {
 pub fn is_daemon_installed() -> bool {
     Path::new("/etc/init.d/aurora-powerd").exists()
         || Path::new("/etc/systemd/system/aurora-powerd.service").exists()
+        || Path::new("/usr/lib/systemd/system/aurora-powerd.service").exists()
+        || Path::new("/run/current-system/etc/systemd/system/aurora-powerd.service").exists()
 }
 
 pub fn query_powerprofilesctl() -> Option<String> {
@@ -82,19 +84,23 @@ pub fn query_powerprofilesctl() -> Option<String> {
 }
 
 fn list_cpufreq_policies() -> Vec<PathBuf> {
-    let mut policies = Vec::new();
+    let mut policies: Vec<(u32, PathBuf)> = Vec::new();
     let Ok(rd) = fs::read_dir(CPUFREQ_BASE) else {
-        return policies;
+        return Vec::new();
     };
     for ent in rd.flatten() {
         let name = ent.file_name();
         let s = name.to_string_lossy();
-        if s.starts_with("policy") && s["policy".len()..].chars().all(|c| c.is_ascii_digit()) {
-            policies.push(ent.path());
+        if let Some(rest) = s.strip_prefix("policy") {
+            if !rest.is_empty() {
+                if let Ok(num) = rest.parse::<u32>() {
+                    policies.push((num, ent.path()));
+                }
+            }
         }
     }
-    policies.sort();
-    policies
+    policies.sort_by(|(na, pa), (nb, pb)| na.cmp(nb).then_with(|| pa.cmp(pb)));
+    policies.into_iter().map(|(_, p)| p).collect()
 }
 
 fn list_gpu_dpm_paths() -> Vec<PathBuf> {
@@ -118,37 +124,61 @@ fn list_gpu_dpm_paths() -> Vec<PathBuf> {
     paths
 }
 
-pub fn detect_battery_and_ac() -> (bool, bool) {
+pub type PowerSupplyEntry<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Option<&'a str>);
+type OwnedSupplyEntry = (String, Option<String>, Option<String>, Option<String>);
+
+pub fn classify_power_supplies(supplies: &[PowerSupplyEntry<'_>]) -> (bool, bool) {
     let mut has_battery = false;
+    let mut any_battery_discharging = false;
     let mut mains_count = 0usize;
     let mut any_mains_online = false;
 
-    if let Ok(rd) = fs::read_dir("/sys/class/power_supply") {
-        for ent in rd.flatten() {
-            let p = ent.path();
-            match read_trimmed(&p.join("type")).as_deref() {
-                Some("Battery") => {
-                    if read_trimmed(&p.join("scope")).as_deref() != Some("Device") {
-                        has_battery = true;
+    for &(kind, scope, online, status) in supplies {
+        match kind {
+            "Battery" => {
+                if scope != Some("Device") {
+                    has_battery = true;
+                    if status == Some("Discharging") {
+                        any_battery_discharging = true;
                     }
                 }
-                Some("Mains") => {
-                    mains_count += 1;
-                    if read_trimmed(&p.join("online")).as_deref() == Some("1") {
-                        any_mains_online = true;
-                    }
-                }
-                _ => {}
             }
+            "Mains" | "USB" | "USB_PD" | "USB_C" | "USB_PD_DRP" => {
+                mains_count += 1;
+                if online == Some("1") {
+                    any_mains_online = true;
+                }
+            }
+            _ => {}
         }
     }
 
     let on_ac = if mains_count == 0 {
-        true
+        !any_battery_discharging
     } else {
         any_mains_online
     };
     (has_battery, on_ac)
+}
+
+pub fn detect_battery_and_ac() -> (bool, bool) {
+    let mut entries: Vec<OwnedSupplyEntry> = Vec::new();
+    if let Ok(rd) = fs::read_dir("/sys/class/power_supply") {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if let Some(kind) = read_trimmed(&p.join("type")) {
+                let scope = read_trimmed(&p.join("scope"));
+                let online = read_trimmed(&p.join("online"));
+                let status = read_trimmed(&p.join("status"));
+                entries.push((kind, scope, online, status));
+            }
+        }
+    }
+    let refs: Vec<PowerSupplyEntry<'_>> = entries
+        .iter()
+        .map(|(k, sc, on, st)| (k.as_str(), sc.as_deref(), on.as_deref(), st.as_deref()))
+        .collect();
+    classify_power_supplies(&refs)
 }
 
 #[derive(Debug, Clone)]
@@ -417,12 +447,35 @@ pub fn apply_profile(cfg: &PowerConfig) -> Result<(), String> {
                 let _ = fs::write(&dpm_path, "auto\n");
             }
         }
+    } else {
+        for dpm_path in list_gpu_dpm_paths() {
+            if matches!(read_trimmed(&dpm_path).as_deref(), Some("low" | "high")) {
+                let _ = fs::write(&dpm_path, "auto\n");
+            }
+        }
     }
 
     if !applied_any && !errors.is_empty() {
         return Err(errors.into_iter().next().unwrap_or_default());
     }
     Ok(())
+}
+
+pub fn parse_ppd_available(out: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in out.lines() {
+        let trimmed = line.trim();
+        if !trimmed.ends_with(':') {
+            continue;
+        }
+        let cleaned = trimmed.trim_start_matches('*').trim().trim_end_matches(':');
+        if matches!(cleaned, "power-saver" | "balanced" | "performance")
+            && !found.iter().any(|p| p == cleaned)
+        {
+            found.push(cleaned.to_string());
+        }
+    }
+    found
 }
 
 pub fn build_status_json(daemon_running: bool, cfg: &PowerConfig) -> String {
@@ -453,6 +506,33 @@ pub fn build_status_json(daemon_running: bool, cfg: &PowerConfig) -> String {
 
     let has_power_profiles = snap.has_cpufreq || daemon_running || ppd_active.is_some();
 
+    let available_profiles = if backend == "power-profiles-daemon" {
+        let parsed = Command::new("powerprofilesctl")
+            .arg("list")
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| parse_ppd_available(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default();
+        if parsed.is_empty() {
+            vec![
+                "power-saver".to_string(),
+                "balanced".to_string(),
+                "performance".to_string(),
+            ]
+        } else {
+            parsed
+        }
+    } else if has_power_profiles {
+        vec![
+            "power-saver".to_string(),
+            "balanced".to_string(),
+            "performance".to_string(),
+        ]
+    } else {
+        Vec::new()
+    };
+
     let mut o = JsonOut::with_capacity(640);
     o.obj_start();
     o.kv_bool("ok", true);
@@ -464,10 +544,8 @@ pub fn build_status_json(daemon_running: bool, cfg: &PowerConfig) -> String {
     o.kv_str("active", &active_str);
     o.key("available");
     o.arr_start();
-    if has_power_profiles {
-        o.str("power-saver");
-        o.str("balanced");
-        o.str("performance");
+    for prof in &available_profiles {
+        o.str(prof);
     }
     o.arr_end();
     o.kv_str("governor", &snap.governor);
@@ -558,5 +636,58 @@ mod tests {
         assert_eq!(choose_gpu_dpm_level(Profile::PowerSaver), "low");
         assert_eq!(choose_gpu_dpm_level(Profile::Balanced), "auto");
         assert_eq!(choose_gpu_dpm_level(Profile::Performance), "high");
+    }
+
+    #[test]
+    fn classifies_usbc_pd_and_discharging_batteries() {
+        // USB-C PD online should set on_ac = true
+        assert_eq!(
+            classify_power_supplies(&[
+                ("Battery", Some("System"), None, Some("Charging")),
+                ("USB_PD", None, Some("1"), None),
+            ]),
+            (true, true)
+        );
+        // Device-scoped mouse battery ignored; USB-C offline -> battery discharging
+        assert_eq!(
+            classify_power_supplies(&[
+                ("Battery", Some("Device"), None, Some("Discharging")),
+                ("Battery", Some("System"), None, Some("Discharging")),
+                ("USB_C", None, Some("0"), None),
+            ]),
+            (true, false)
+        );
+        // No mains exposed at all, fall back to battery Discharging status
+        assert_eq!(
+            classify_power_supplies(&[("Battery", None, None, Some("Discharging"))]),
+            (true, false)
+        );
+        assert_eq!(
+            classify_power_supplies(&[("Battery", None, None, Some("Full"))]),
+            (true, true)
+        );
+    }
+
+    #[test]
+    fn parses_ppd_list_output() {
+        let out = "\
+* performance:
+    CpuDriver: amd_pstate
+    Degraded: no
+
+  balanced:
+    CpuDriver: amd_pstate
+
+  power-saver:
+    CpuDriver: amd_pstate
+";
+        assert_eq!(
+            parse_ppd_available(out),
+            vec!["performance", "balanced", "power-saver"]
+        );
+
+        let two =
+            "* balanced:\n    Driver: placeholder\n\n  power-saver:\n    Driver: placeholder\n";
+        assert_eq!(parse_ppd_available(two), vec!["balanced", "power-saver"]);
     }
 }

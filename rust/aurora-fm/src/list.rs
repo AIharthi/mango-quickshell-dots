@@ -158,7 +158,7 @@ pub fn list_dir(
         if !show_hidden && fname.starts_with('.') {
             continue;
         }
-        let full = canonical.join(&fname);
+        let full = entry.path();
         if let Some(info) = EntryInfo::from_path(fname, &full) {
             if info.is_dir {
                 dir_count += 1;
@@ -194,7 +194,13 @@ pub fn list_dir(
         .parent()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let stamp = format!("{}:{}:{raw_count}", dir_meta.mtime(), dir_meta.ctime());
+    let stamp = format!(
+        "{}.{}:{}.{}:{raw_count}",
+        dir_meta.mtime(),
+        dir_meta.mtime_nsec(),
+        dir_meta.ctime(),
+        dir_meta.ctime_nsec()
+    );
     let crumbs = build_breadcrumbs(&canonical);
 
     let mut out = JsonOut::with_capacity(entries.len() * 220 + 256);
@@ -241,7 +247,13 @@ pub fn dir_stamp(raw_path: &str) -> Result<String, String> {
             raw_count += 1;
         }
     }
-    let stamp = format!("{}:{}:{raw_count}", meta.mtime(), meta.ctime());
+    let stamp = format!(
+        "{}.{}:{}.{}:{raw_count}",
+        meta.mtime(),
+        meta.mtime_nsec(),
+        meta.ctime(),
+        meta.ctime_nsec()
+    );
     let mut out = JsonOut::new();
     out.obj_start();
     out.kv_str("path", &canonical.to_string_lossy());

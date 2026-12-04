@@ -44,6 +44,15 @@ pub fn preview_path(raw_path: &str) -> Result<String, String> {
         return Ok(out.finish());
     }
 
+    if !info.is_dir {
+        let is_reg = fs::metadata(&target).map(|m| m.is_file()).unwrap_or(false);
+        if !is_reg {
+            out.kv_str("previewKind", "special");
+            out.obj_end();
+            return Ok(out.finish());
+        }
+    }
+
     if info.is_dir {
         let mut dir_count = 0u64;
         let mut file_count = 0u64;
