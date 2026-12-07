@@ -51,11 +51,14 @@ Rectangle {
     signal toggleDashboardRequested()
     signal toggleLauncherRequested()
     signal toggleSettingsRequested()
+    signal openSettingsRequested(string page)
     signal toggleFilesRequested()
+    signal openStoreRequested()
     signal toggleNotificationsRequested()
 
     color: Theme.m3Surface
     radius: 0
+    clip: true
 
     Rectangle {
         anchors.left: parent.left
@@ -73,11 +76,20 @@ Rectangle {
     }
 
     // Left: Launcher + Flat Square MangoWC Tags + Layout Indicator + Active Window Title + Media Strip
-    Row {
+    Item {
+        id: leftWrap
         anchors.left: parent.left
+        anchors.right: centerClockBox.left
+        anchors.rightMargin: 6
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        spacing: 0
+        clip: true
+
+        Row {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            spacing: 0
 
         // App Launcher Trigger
         Rectangle {
@@ -87,7 +99,7 @@ Rectangle {
             color: launcherBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -142,7 +154,7 @@ Rectangle {
                 }
 
                 Behavior on color {
-                    enabled: !ShellState.reducedMotion
+                    enabled: !Theme.reducedMotion
                     ColorAnimation { duration: Theme.animFast }
                 }
 
@@ -211,7 +223,7 @@ Rectangle {
             color: layoutMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -272,7 +284,7 @@ Rectangle {
             color: sbMediaMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -327,17 +339,20 @@ Rectangle {
             }
         }
     }
+    }
 
     // Center: Plain Square Monospace Clock (Click opens Notifications)
     Rectangle {
+        id: centerClockBox
         anchors.centerIn: parent
-        width: clockCenterRow.implicitWidth + 16
+        width: Math.min(Math.max(60, root.width - 24), clockCenterRow.implicitWidth + 16)
         height: parent.height
         radius: 0
+        z: 3
         color: clockBarMouse.containsMouse ? Theme.hoverBg : "transparent"
 
         Behavior on color {
-            enabled: !ShellState.reducedMotion
+            enabled: !Theme.reducedMotion
             ColorAnimation { duration: Theme.animFast }
         }
 
@@ -373,11 +388,20 @@ Rectangle {
     }
 
     // Right: CPU/RAM + Net + Volume + MicMute + KB Layout + Tray + Status Chips + Battery + Controls
-    Row {
+    Item {
+        id: rightWrap
+        anchors.left: centerClockBox.right
+        anchors.leftMargin: 6
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        spacing: 0
+        clip: true
+
+        Row {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            spacing: 0
 
         // Optional CPU & RAM monitor (Click opens Dashboard)
         Rectangle {
@@ -388,7 +412,7 @@ Rectangle {
             color: sysBarMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -439,7 +463,7 @@ Rectangle {
             color: netBarMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -490,7 +514,7 @@ Rectangle {
             color: volBarMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -536,7 +560,7 @@ Rectangle {
             color: sbMicMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.28) : Theme.withAlpha(Theme.error, 0.14)
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -573,7 +597,7 @@ Rectangle {
             color: kbBarMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -632,7 +656,7 @@ Rectangle {
             color: sbGmMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -675,7 +699,7 @@ Rectangle {
             color: sbEthMouse.containsMouse ? Theme.hoverBg : Theme.withAlpha(Theme.primary, 0.14)
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -698,7 +722,7 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.toggleSettingsRequested()
+                onClicked: root.openSettingsRequested("network")
             }
         }
 
@@ -718,7 +742,7 @@ Rectangle {
             color: sbFmOpMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -761,7 +785,7 @@ Rectangle {
             color: sbSwMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -804,7 +828,7 @@ Rectangle {
             color: sbWMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -847,7 +871,7 @@ Rectangle {
             color: sbRecMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.30) : Theme.withAlpha(Theme.error, 0.18)
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -864,7 +888,7 @@ Rectangle {
                     color: Theme.error
 
                     SequentialAnimation on opacity {
-                        running: root.visible && ShellState.recordingActive && !ShellState.reducedMotion
+                        running: root.active && root.visible && ShellState.recordingActive && !Theme.reducedMotion
                         loops: Animation.Infinite
                         NumberAnimation { to: 0.30; duration: 650; easing.type: Easing.InOutSine }
                         NumberAnimation { to: 1.00; duration: 650; easing.type: Easing.InOutSine }
@@ -905,7 +929,7 @@ Rectangle {
             color: sbTimerMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -954,7 +978,7 @@ Rectangle {
             color: sbUnreadMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1003,7 +1027,7 @@ Rectangle {
             color: dndBarMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1039,7 +1063,7 @@ Rectangle {
             color: awakeBarMouse.containsMouse ? Theme.controlFillHover : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1076,7 +1100,7 @@ Rectangle {
             color: batBarMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1121,7 +1145,7 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.toggleSettingsRequested()
+                onClicked: root.openSettingsRequested("system")
             }
         }
 
@@ -1141,7 +1165,7 @@ Rectangle {
             color: filesSbMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1169,6 +1193,43 @@ Rectangle {
             color: Theme.outlineVariant
         }
 
+        // App Store Toggle
+        Rectangle {
+            width: 30
+            height: parent.height
+            radius: 0
+            visible: ShellState.barShowQuickIcons
+            color: storeSbMouse.containsMouse ? Theme.hoverBg : "transparent"
+
+            Behavior on color {
+                enabled: !Theme.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                text: "󰏖"
+                font.family: Theme.iconFont
+                font.pixelSize: Theme.fs(13)
+                color: storeSbMouse.containsMouse ? Theme.primary : Theme.fgSurfaceVariant
+            }
+
+            MouseArea {
+                id: storeSbMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openStoreRequested()
+            }
+        }
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            visible: ShellState.barShowQuickIcons
+            color: Theme.outlineVariant
+        }
+
         // Settings Window Toggle
         Rectangle {
             width: 30
@@ -1177,7 +1238,7 @@ Rectangle {
             color: settingsBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1214,7 +1275,7 @@ Rectangle {
                 : Theme.primary
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1251,7 +1312,7 @@ Rectangle {
             color: blurBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1288,7 +1349,7 @@ Rectangle {
             color: hubBtnMouse.containsMouse ? Theme.hoverBg : "transparent"
 
             Behavior on color {
-                enabled: !ShellState.reducedMotion
+                enabled: !Theme.reducedMotion
                 ColorAnimation { duration: Theme.animFast }
             }
 
@@ -1307,6 +1368,7 @@ Rectangle {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.toggleDashboardRequested()
             }
+        }
         }
     }
 }

@@ -795,6 +795,7 @@ ShellRoot {
                 active: Theme.isSimple
 
                 PanelWindow {
+                    id: simpleBarWin
                     screen: screenScope.modelData
 
                     anchors {
@@ -813,16 +814,32 @@ ShellRoot {
                     WlrLayershell.namespace: "quickshell-simple-bar"
                     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+                    IdleInhibitor {
+                        enabled: ShellState.keepAwake && (Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
+                        window: simpleBarWin
+                    }
+
                     SimpleBar {
                         anchors.fill: parent
                         active: Theme.isSimple
                         screenName: screenScope.modelData ? screenScope.modelData.name : ""
                         player: root.activePlayer
-                        onToggleDashboardRequested: if (screenScope.island) screenScope.island.toggleDashboard()
-                        onToggleLauncherRequested: if (screenScope.island) screenScope.island.toggleLauncher()
+                        onToggleDashboardRequested: {
+                            root._closeOtherModals("island");
+                            if (screenScope.island) screenScope.island.toggleDashboard();
+                        }
+                        onToggleLauncherRequested: {
+                            root._closeOtherModals("island");
+                            if (screenScope.island) screenScope.island.toggleLauncher();
+                        }
                         onToggleSettingsRequested: root.toggleSettings()
+                        onOpenSettingsRequested: page => root.openSettings(page)
                         onToggleFilesRequested: root.toggleFiles()
-                        onToggleNotificationsRequested: if (screenScope.island) screenScope.island.toggleNotifications()
+                        onOpenStoreRequested: root.openStore()
+                        onToggleNotificationsRequested: {
+                            root._closeOtherModals("island");
+                            if (screenScope.island) screenScope.island.toggleNotifications();
+                        }
                     }
                 }
             }
@@ -933,9 +950,11 @@ ShellRoot {
                     id: islandWindow
                     readonly property alias island: islandItem
                     screen: screenScope.modelData
+                    visible: !Theme.isSimple || islandItem.islandState !== "collapsed"
 
                     anchors {
                         top: true
+                        bottom: Theme.isSimple
                         left: true
                         right: true
                     }
@@ -947,7 +966,7 @@ ShellRoot {
                                 : ShellState.islandTopMargin + 2
                         )
                     )
-                    exclusionMode: ExclusionMode.Normal
+                    exclusionMode: Theme.isSimple ? ExclusionMode.Ignore : ExclusionMode.Normal
                     implicitHeight: 660
                     color: "transparent"
 
@@ -962,7 +981,7 @@ ShellRoot {
                         : (islandItem.islandState === "expanded" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
 
                     IdleInhibitor {
-                        enabled: ShellState.keepAwake && (Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
+                        enabled: !Theme.isSimple && ShellState.keepAwake && (Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
                         window: islandWindow
                     }
 

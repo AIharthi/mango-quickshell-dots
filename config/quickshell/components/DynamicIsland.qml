@@ -197,7 +197,10 @@ Item {
             else
                 h = 492 + root._extraControlsHeight;
         }
-        return Math.min(h + (root.powerMenuOpen ? 48 : 0), Math.max(280, Math.round(root.height) - ShellState.islandTopMargin - 24));
+        return Math.min(
+            h + (root.powerMenuOpen ? 48 : 0),
+            Math.max(280, Math.round(root.height) - (Theme.isSimple ? (ShellState.simpleBarHeight + 20) : (ShellState.islandTopMargin + 24)))
+        );
     }
 
     readonly property int notchPad: (!Theme.isSimple && !isSplitBar && ShellState.islandStyle === "notch") ? 14 : 0
@@ -251,7 +254,7 @@ Item {
     Connections {
         target: Theme
         function onShellModeChanged(): void {
-            if (Theme.isSimple && root.islandState === "expanded")
+            if (Theme.isSimple && root.islandState !== "collapsed")
                 root.collapse();
         }
     }
@@ -305,23 +308,46 @@ Item {
     // Non-animated geometry proxy for Wayland input mask (avoids 30+ wl_surface region updates/sec during morph)
     Item {
         id: maskProxy
-        anchors.top: parent.top
-        anchors.topMargin: islandContainer.anchors.topMargin
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: islandContainer.hiddenInSimple ? 0 : root.targetWidth
-        height: islandContainer.hiddenInSimple ? 0 : root.targetHeight
+        readonly property bool fullBackdrop: Theme.isSimple && root.islandState === "expanded"
+        x: fullBackdrop ? 0 : Math.round((root.width - width) / 2)
+        y: fullBackdrop ? (islandContainer.simpleBottom ? 0 : ShellState.simpleBarHeight) : (islandContainer.simpleBottom ? Math.max(0, root.height - height - ShellState.simpleBarHeight - 4) : islandContainer.anchors.topMargin)
+        width: fullBackdrop ? root.width : (islandContainer.hiddenInSimple ? 0 : root.targetWidth)
+        height: fullBackdrop ? Math.max(0, root.height - ShellState.simpleBarHeight) : (islandContainer.hiddenInSimple ? 0 : root.targetHeight)
+    }
+
+    // Click-outside dismissal scrim for Simple Mode expanded popups
+    Rectangle {
+        id: simpleBackdrop
+        anchors.fill: parent
+        anchors.topMargin: islandContainer.simpleBottom ? 0 : ShellState.simpleBarHeight
+        anchors.bottomMargin: islandContainer.simpleBottom ? ShellState.simpleBarHeight : 0
+        color: Qt.rgba(0, 0, 0, 0.28)
+        visible: Theme.isSimple && root.islandState === "expanded"
+        z: 0
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: Theme.isSimple && root.islandState === "expanded"
+            onClicked: root.collapse()
+        }
     }
 
     // --- Main Morphing Floating Pill / Square Dropdown Container ---
     Rectangle {
         id: islandContainer
         readonly property bool hiddenInSimple: Theme.isSimple && root.islandState === "collapsed"
+        readonly property bool simpleBottom: Theme.isSimple && ShellState.simpleBarPosition === "bottom"
 
-        anchors.top: parent.top
-        anchors.topMargin: Theme.isSimple
-            ? (ShellState.simpleBarPosition === "bottom" ? 8 : (ShellState.simpleBarHeight + 4))
-            : (root.notchPad > 0 ? -root.notchPad : ShellState.islandTopMargin)
+        anchors.top: simpleBottom ? undefined : parent.top
+        anchors.topMargin: simpleBottom
+            ? 0
+            : (Theme.isSimple
+                ? (ShellState.simpleBarHeight + 4)
+                : (root.notchPad > 0 ? -root.notchPad : ShellState.islandTopMargin))
+        anchors.bottom: simpleBottom ? parent.bottom : undefined
+        anchors.bottomMargin: simpleBottom ? (ShellState.simpleBarHeight + 4) : 0
         anchors.horizontalCenter: parent.horizontalCenter
+        z: 1
 
         width: hiddenInSimple ? 0 : root.targetWidth
         height: hiddenInSimple ? 0 : root.targetHeight
@@ -480,6 +506,12 @@ Item {
             anchors.fill: parent
             enabled: !Theme.isSimple && !root.splitCollapsed && root.islandState === "collapsed"
             onClicked: root.expandTo("overview", false)
+        }
+
+        // Absorb clicks on empty space inside expanded Simple Mode popups so simpleBackdrop doesn't dismiss them
+        MouseArea {
+            anchors.fill: parent
+            enabled: Theme.isSimple && root.islandState === "expanded"
         }
 
         // 1. Collapsed Compact Pill / Split Islands / Modular Bar

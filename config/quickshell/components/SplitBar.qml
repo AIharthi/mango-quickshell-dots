@@ -71,7 +71,7 @@ Item {
         return title || artist || (root.player.identity || "Playing");
     }
 
-    readonly property int podHeight: Math.max(32, ShellState.splitBarHeight)
+    readonly property int podHeight: Math.max(26, ShellState.splitBarHeight)
     readonly property int podRadius: {
         if (Theme.isSimple)
             return 0;
@@ -105,7 +105,7 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: ShellState.splitTopMargin
         height: root.podHeight
-        width: Math.min(leftRow.implicitWidth + 18, Math.max(180, Math.round(root.width * 0.36)))
+        width: Math.min(leftRow.implicitWidth + 18, Math.max(140, Math.round(root.width * 0.35)))
         radius: root.podRadius
         color: root.openPanelMode === "left" ? root.activeGlassFill : root.glassFill
         border.width: 1
@@ -275,7 +275,7 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: ShellState.splitTopMargin
         height: root.podHeight
-        readonly property int maxCenterWidth: Math.max(150, root.width - leftPod.width - rightPod.width - ShellState.splitSideMargin * 2 - 24)
+        readonly property int maxCenterWidth: Math.max(118, root.width - 2 * Math.max(leftPod.width, rightPod.width) - ShellState.splitSideMargin * 2 - 24)
         width: Math.max(118, Math.min(maxCenterWidth, centerRow.implicitWidth + 18))
         radius: root.podRadius
         color: root.openPanelMode === "center"
@@ -573,7 +573,7 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: ShellState.splitTopMargin
         height: root.podHeight
-        width: Math.min(rightRow.implicitWidth + 18, Math.max(180, Math.round(root.width * 0.36)))
+        width: Math.min(rightRow.implicitWidth + 18, Math.max(140, Math.round(root.width * 0.35)))
         radius: root.podRadius
         color: (root.openPanelMode === "controls" || root.openPanelMode === "notifications")
             ? root.activeGlassFill

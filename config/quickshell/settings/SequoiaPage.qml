@@ -205,9 +205,8 @@ ColumnLayout {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (Theme.isSimple)
-                                    ShellState.setPrefsBatch({ shellMode: "default", barUiStyle: "menubar" });
-                                else
-                                    ShellState.setBarUiStyle("menubar");
+                                    Theme.setShellMode("default");
+                                ShellState.setBarUiStyle("menubar");
                             }
                         }
                     }

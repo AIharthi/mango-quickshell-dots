@@ -138,6 +138,8 @@ Item {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             anchors.leftMargin: 10
+            width: Math.min(implicitWidth, Math.max(120, barSurface.width - rightCluster.implicitWidth - 32))
+            clip: true
             spacing: 8
 
             Rectangle {
@@ -293,7 +295,7 @@ Item {
         Rectangle {
             id: centerMediaPill
             anchors.centerIn: parent
-            readonly property int availWidth: Math.max(0, barSurface.width - leftCluster.implicitWidth - rightCluster.implicitWidth - 48)
+            readonly property int availWidth: Math.max(0, barSurface.width - 2 * Math.max(leftCluster.implicitWidth, rightCluster.implicitWidth) - 48)
             visible: root.hasMedia && availWidth >= 120
             implicitHeight: Math.max(20, barSurface.height - 6)
             width: Math.min(availWidth, centerMediaRow.implicitWidth + 14)

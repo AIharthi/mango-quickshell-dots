@@ -507,8 +507,12 @@ Singleton {
         try {
             const st = JSON.parse(raw);
             if (st.mode === "default" || st.mode === "simple" || st.mode === "blur"
-                    || st.mode === "neon" || st.mode === "minimal" || st.mode === "retro" || st.mode === "oled")
+                    || st.mode === "neon" || st.mode === "minimal" || st.mode === "retro" || st.mode === "oled") {
                 root.shellMode = st.mode;
+                ShellState._observedShellMode = st.mode;
+                if (st.mode !== "simple" && ShellState.gameModeActive)
+                    ShellState.clearGameModeState(false);
+            }
         } catch (err) {
             modeRetryTimer.restart();
         }
@@ -583,6 +587,15 @@ Singleton {
     // --- Public Shell & MangoWC Mode Switching API (invokes scripts/apply-mode.sh) ---
     property var _pendingModeCmd: []
 
+    onShellModeChanged: ShellState._observedShellMode = root.shellMode
+
+    Connections {
+        target: ShellState
+        function onModeChangeRequested(mode: string): void {
+            root.setShellMode(mode);
+        }
+    }
+
     function _runModeScript(args: list<string>): void {
         const cmd = [Quickshell.shellPath("scripts/apply-mode.sh")].concat(args);
         if (modeProcess.running) {
@@ -597,7 +610,10 @@ Singleton {
         if (mode !== "default" && mode !== "simple" && mode !== "blur"
                 && mode !== "neon" && mode !== "minimal" && mode !== "retro" && mode !== "oled")
             return;
+        if (mode !== "simple" && ShellState.gameModeActive)
+            ShellState.clearGameModeState(true);
         root.shellMode = mode;
+        ShellState._observedShellMode = mode;
         _runModeScript([mode]);
     }
 

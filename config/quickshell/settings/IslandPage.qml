@@ -204,12 +204,10 @@ ColumnLayout {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                const updates = {};
                                 if (Theme.isSimple)
-                                    updates["shellMode"] = "default";
+                                    Theme.setShellMode("default");
                                 if (ShellState.barUiStyle === "menubar" || ShellState.barUiStyle === "split")
-                                    updates["barUiStyle"] = "apple";
-                                ShellState.setPrefsBatch(updates);
+                                    ShellState.setBarUiStyle("apple");
                             }
                         }
                     }
@@ -383,9 +381,8 @@ ColumnLayout {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (Theme.isSimple)
-                                    ShellState.setPrefsBatch({ shellMode: "default", barUiStyle: famCard.modelData.id });
-                                else
-                                    ShellState.setBarUiStyle(famCard.modelData.id);
+                                    Theme.setShellMode("default");
+                                ShellState.setBarUiStyle(famCard.modelData.id);
                             }
                         }
                     }

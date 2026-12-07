@@ -131,6 +131,7 @@ Item {
 
     component SpacesChipStrip : M3WsStrip {
         id: scWrap
+        model: root.visibleTags
         barHeight: Math.max(24, ShellState.pillHeight)
         compact: ShellState.pillHeight < 30
         onSwitchRequested: wid => Quickshell.execDetached(["mmsg", "dispatch", "view," + wid + ",0"])
@@ -423,7 +424,7 @@ Item {
                 anchors.centerIn: parent
                 spacing: 4
                 Text { text: "󰔛"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3Primary }
-                Text { text: ShellState.formatTimer(ShellState.timerRemainingSec); font.family: Theme.monoFont; font.pixelSize: 9; font.weight: Font.DemiBold; color: Theme.m3OnSecondaryContainer }
+                Text { text: ShellState.formatTimer(ShellState.timerRemainingSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.DemiBold; color: Theme.m3OnSecondaryContainer }
             }
 
             MouseArea { id: tmMouseC; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.timerClicked() }
@@ -480,7 +481,7 @@ Item {
         anchors.centerIn: parent
         width: root.barMode ? root.width : implicitWidth
         height: root.height
-        active: true
+        active: !Theme.isSimple
         sourceComponent: root.barUiStyle === "classic" ? classicBarComp : appleBarComp
     }
 

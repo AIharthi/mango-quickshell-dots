@@ -240,9 +240,8 @@ ColumnLayout {
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (Theme.isSimple)
-                                    ShellState.setPrefsBatch({ shellMode: "default", barUiStyle: "split" });
-                                else
-                                    ShellState.setBarUiStyle("split");
+                                    Theme.setShellMode("default");
+                                ShellState.setBarUiStyle("split");
                             }
                         }
                     }

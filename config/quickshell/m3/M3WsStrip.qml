@@ -141,7 +141,7 @@ Item {
                         font.family: cell.customName.length > 0 ? Theme.fontFamily : Theme.monoFont
                         font.pixelSize: Theme.fs(ws.compact ? 10 : 11)
                         font.weight: Font.Bold
-                        color: cell.isUrgent ? Theme.m3OnErrorContainer : Theme.m3OnPrimary
+                        color: cell.isUrgent ? Theme.m3OnError : Theme.m3OnPrimary
 
                         Behavior on opacity {
                             enabled: !Theme.reducedMotion

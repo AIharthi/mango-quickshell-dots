@@ -17,18 +17,22 @@ Singleton {
             && (ShellState.barShowWorkspaces || ShellState.barShowLayout || !ShellState.pillShowMedia))
         || root.hubConsumers > 0
 
-    readonly property bool needWindow: (Theme.isSimple && ShellState.barShowWindow)
-        || (ShellState.barUiStyle === "menubar" && ShellState.sequoiaShowAppTitle)
-        || (ShellState.barUiStyle === "split" && ShellState.splitShowAppTitle)
-        || (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split" && ShellState.barShowWindow)
+    readonly property bool needWindow: Theme.isSimple
+        ? ShellState.barShowWindow
+        : ((ShellState.barUiStyle === "menubar" && ShellState.sequoiaShowAppTitle)
+            || (ShellState.barUiStyle === "split" && ShellState.splitShowAppTitle)
+            || (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split" && ShellState.barShowWindow))
 
-    readonly property bool needKb: ShellState.barUiStyle === "split" ? ShellState.splitShowKbLayout : ShellState.barShowKbLayout
+    readonly property bool needKb: Theme.isSimple
+        ? ShellState.barShowKbLayout
+        : (ShellState.barUiStyle === "split" ? ShellState.splitShowKbLayout : ShellState.barShowKbLayout)
 
-    readonly property bool needVolume: (Theme.isSimple && ShellState.barShowVolume)
-        || (ShellState.barUiStyle === "menubar" && ShellState.sequoiaShowVolume)
-        || (ShellState.barUiStyle === "split" && ShellState.splitShowVolume)
-        || (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split" && ShellState.barShowVolume)
-        || root.hubConsumers > 0
+    readonly property bool needVolume: Theme.isSimple
+        ? (ShellState.barShowVolume || root.hubConsumers > 0)
+        : ((ShellState.barUiStyle === "menubar" && ShellState.sequoiaShowVolume)
+            || (ShellState.barUiStyle === "split" && ShellState.splitShowVolume)
+            || (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split" && ShellState.barShowVolume)
+            || root.hubConsumers > 0)
 
     // --- Tag & Layout State (per monitor) ---
     readonly property var _defaultTags: [

@@ -324,9 +324,8 @@ ColumnLayout {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (Theme.isSimple)
-                                    ShellState.setPrefsBatch({ shellMode: "default", barUiStyle: archCard.modelData.id });
-                                else
-                                    ShellState.setBarUiStyle(archCard.modelData.id);
+                                    Theme.setShellMode("default");
+                                ShellState.setBarUiStyle(archCard.modelData.id);
                             }
                         }
                     }

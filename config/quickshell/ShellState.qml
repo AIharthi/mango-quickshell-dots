@@ -7,6 +7,16 @@ import Quickshell.Services.Mpris
 Singleton {
     id: root
 
+    signal modeChangeRequested(string mode)
+
+    function clearGameModeState(restorePrefs: bool): void {
+        if (!root.gameModeActive)
+            return;
+        root.gameModeActive = false;
+        if (restorePrefs)
+            setPrefsBatch({ dnd: root._preGameDnd, keepAwake: root._preGameKeepAwake });
+    }
+
     // --- User Preferences (synced via shell-prefs.json) ---
     property bool dnd: false
     property bool dndAllowCritical: true
@@ -1219,6 +1229,11 @@ Singleton {
             return;
         root.barUiStyle = style;
         setPref("barUiStyle", style);
+        if (root._observedShellMode === "simple") {
+            root.clearGameModeState(true);
+            root._observedShellMode = "default";
+            root.modeChangeRequested("default");
+        }
     }
 
     function cycleBarUiStyle(): void {
@@ -1325,8 +1340,14 @@ Singleton {
                 splitShowFiles: true
             };
         }
-        if (map)
+        if (map) {
             setPrefsBatch(map);
+            if (root._observedShellMode === "simple") {
+                root.clearGameModeState(true);
+                root._observedShellMode = "default";
+                root.modeChangeRequested("default");
+            }
+        }
     }
 
     function applySequoiaPreset(preset: string): void {
@@ -1389,8 +1410,14 @@ Singleton {
                 sequoiaShowDate: true
             };
         }
-        if (map)
+        if (map) {
             setPrefsBatch(map);
+            if (root._observedShellMode === "simple") {
+                root.clearGameModeState(true);
+                root._observedShellMode = "default";
+                root.modeChangeRequested("default");
+            }
+        }
     }
 
     function applyBarPreset(preset: string): void {
@@ -1449,8 +1476,14 @@ Singleton {
                 pillShowMedia: true
             };
         }
-        if (map)
+        if (map) {
             setPrefsBatch(map);
+            if (root._observedShellMode === "simple") {
+                root.clearGameModeState(true);
+                root._observedShellMode = "default";
+                root.modeChangeRequested("default");
+            }
+        }
     }
 
     function setFont(family: string, size: int): void {
@@ -1794,7 +1827,8 @@ Singleton {
             root._preGameKeepAwake = root.keepAwake;
             root.gameModeActive = true;
             setPrefsBatch({ dnd: true, keepAwake: true });
-            Quickshell.execDetached([Quickshell.shellPath("scripts/apply-mode.sh"), "simple"]);
+            root._observedShellMode = "simple";
+            root.modeChangeRequested("simple");
             Quickshell.execDetached([
                 "sh", "-c",
                 "command -v notify-send >/dev/null 2>&1 && notify-send -a 'Game Mode' 'Game Mode Enabled' 'Simple bar active, DND & Keep Awake enabled.' -t 2500"
@@ -1802,7 +1836,11 @@ Singleton {
         } else {
             root.gameModeActive = false;
             setPrefsBatch({ dnd: root._preGameDnd, keepAwake: root._preGameKeepAwake });
-            Quickshell.execDetached([Quickshell.shellPath("scripts/apply-mode.sh"), root._preGameShellMode || "default"]);
+            const targetMode = (root._preGameShellMode && root._preGameShellMode.length > 0)
+                ? root._preGameShellMode
+                : "default";
+            root._observedShellMode = targetMode;
+            root.modeChangeRequested(targetMode);
             Quickshell.execDetached([
                 "sh", "-c",
                 "command -v notify-send >/dev/null 2>&1 && notify-send -a 'Game Mode' 'Game Mode Disabled' 'Restored previous visual mode and preferences.' -t 2500"
