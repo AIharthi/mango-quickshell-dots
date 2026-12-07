@@ -1122,8 +1122,9 @@ def cmd_wallpapers_list():
 
 def resolve_wp_engine():
     # Match apply-theme.sh & autostart.sh resolution: running daemon first, else awww -> swww
-    awww_up = subprocess.run(["pgrep", "-x", "awww-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-    swww_up = subprocess.run(["pgrep", "-x", "swww-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    uid_str = str(os.getuid())
+    awww_up = subprocess.run(["pgrep", "-u", uid_str, "-x", "awww-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    swww_up = subprocess.run(["pgrep", "-u", uid_str, "-x", "swww-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
     if awww_up and shutil.which("awww"):
         return "awww", "awww-daemon"
     if swww_up and shutil.which("swww"):

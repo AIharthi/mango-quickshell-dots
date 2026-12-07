@@ -74,7 +74,7 @@ PanelWindow {
         root.sessionsLoading = true;
         root.sessionsError = "";
         root._pendingSessionOp = "list";
-        sessionsProc.command = [Quickshell.shellPath("bin/aurora-backend"), "workspaces", "list"];
+        sessionsProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "workspaces", "list"];
         sessionsProc.running = true;
     }
 
@@ -89,7 +89,7 @@ PanelWindow {
         root.sessionsLoading = true;
         root.sessionsError = "";
         root._pendingSessionOp = "save";
-        sessionsProc.command = [Quickshell.shellPath("bin/aurora-backend"), "workspaces", "save", nm];
+        sessionsProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "workspaces", "save", nm];
         sessionsProc.running = true;
     }
 
@@ -98,7 +98,7 @@ PanelWindow {
             return;
         root.sessionRestoring = true;
         root.sessionsError = "";
-        const cmd = [Quickshell.shellPath("bin/aurora-backend"), "workspaces", "restore", String(id)];
+        const cmd = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "workspaces", "restore", String(id)];
         if (root.skipRunningRestore)
             cmd.push("--skip-running");
         sessionActProc.command = cmd;
@@ -118,7 +118,7 @@ PanelWindow {
         root.sessionsLoading = true;
         root.sessionsError = "";
         root._pendingSessionOp = "delete";
-        sessionsProc.command = [Quickshell.shellPath("bin/aurora-backend"), "workspaces", "delete", String(id)];
+        sessionsProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "workspaces", "delete", String(id)];
         sessionsProc.running = true;
     }
 

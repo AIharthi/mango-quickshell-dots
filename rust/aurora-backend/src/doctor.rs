@@ -54,8 +54,8 @@ fn check_mango() -> CheckItem {
 }
 
 fn check_bins(qs_dir: &Path) -> CheckItem {
-    let fm = qs_dir.join("bin/aurora-fm").exists();
-    let be = qs_dir.join("bin/aurora-backend").exists();
+    let fm = qs_dir.join("bin/aurora-fm").exists() || which("aurora-fm").is_some();
+    let be = qs_dir.join("bin/aurora-backend").exists() || which("aurora-backend").is_some();
     let pd = qs_dir.join("bin/aurora-powerd").exists()
         || Path::new("/usr/local/bin/aurora-powerd").exists()
         || which("aurora-powerd").is_some();

@@ -187,7 +187,7 @@ ColumnLayout {
     function reloadQuickshell(): void {
         Quickshell.execDetached([
             "sh", "-c",
-            "sleep 0.25; pkill -x qs 2>/dev/null || true; sleep 0.35; qs -d </dev/null >/dev/null 2>&1 &"
+            "sleep 0.25; pkill -u \"$(id -u)\" -x qs 2>/dev/null || true; pkill -u \"$(id -u)\" -x quickshell 2>/dev/null || true; sleep 0.35; qs -d </dev/null >/dev/null 2>&1 &"
         ]);
     }
 

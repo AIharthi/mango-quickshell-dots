@@ -126,6 +126,16 @@ const PROTECTED_PACKAGES: &[&str] = &[
     "cargo",
     "paru",
     "yay",
+    "apt",
+    "dpkg",
+    "libc6",
+    "ubuntu-minimal",
+    "ubuntu-standard",
+    "linux-generic",
+    "linux-image-generic",
+    "grub-pc",
+    "grub-efi-amd64",
+    "network-manager",
 ];
 
 const PROTECTED_SERVICES: &[&str] = &[
@@ -1044,6 +1054,210 @@ const FEDORA_TWEAKS: &[TweakItem] = &[
     },
 ];
 
+const DEBIAN_CATALOG: &[BloatPkg] = &[
+    BloatPkg {
+        id: "deb-aisleriot",
+        pkg: "aisleriot",
+        name: "AisleRiot Solitaire",
+        category: "GNOME Extras",
+        summary: "Preinstalled GNOME solitaire card games",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-mahjongg",
+        pkg: "gnome-mahjongg",
+        name: "GNOME Mahjongg",
+        category: "GNOME Extras",
+        summary: "Bundled GNOME tile matching game",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-mines",
+        pkg: "gnome-mines",
+        name: "GNOME Mines",
+        category: "GNOME Extras",
+        summary: "Bundled GNOME minesweeper game",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-sudoku",
+        pkg: "gnome-sudoku",
+        name: "GNOME Sudoku",
+        category: "GNOME Extras",
+        summary: "Bundled GNOME sudoku puzzle game",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-rhythmbox",
+        pkg: "rhythmbox",
+        name: "Rhythmbox",
+        category: "Media Apps",
+        summary: "Legacy GNOME music library player",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-totem",
+        pkg: "totem",
+        name: "GNOME Videos (Totem)",
+        category: "Media Apps",
+        summary: "Default GNOME video player (redundant with mpv/VLC)",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-cheese",
+        pkg: "cheese",
+        name: "Cheese Webcam Booth",
+        category: "Media Apps",
+        summary: "Stock webcam photo utility",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-yelp",
+        pkg: "yelp",
+        name: "GNOME Help (Yelp)",
+        category: "GNOME Extras",
+        summary: "Offline desktop documentation viewer",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-apport",
+        pkg: "apport",
+        name: "Apport Crash Reporter",
+        category: "Telemetry & Crash",
+        summary: "Ubuntu automatic crash intercept and popup reporter",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-whoopsie",
+        pkg: "whoopsie",
+        name: "Ubuntu Error Tracker (Whoopsie)",
+        category: "Telemetry & Crash",
+        summary: "Background daemon uploading crash reports to Canonical",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-ubuntu-report",
+        pkg: "ubuntu-report",
+        name: "Ubuntu Report Telemetry",
+        category: "Telemetry & Crash",
+        summary: "Hardware & OS install metrics collection tool",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-popcon",
+        pkg: "popularity-contest",
+        name: "Debian Popularity Contest",
+        category: "Telemetry & Crash",
+        summary: "Periodic installed-package telemetry submission script",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-thunderbird",
+        pkg: "thunderbird",
+        name: "Thunderbird Mail",
+        category: "Productivity",
+        summary: "Preinstalled desktop mail client (only remove if unused)",
+        risk: "caution",
+    },
+    BloatPkg {
+        id: "deb-transmission",
+        pkg: "transmission-gtk",
+        name: "Transmission BitTorrent",
+        category: "Network Apps",
+        summary: "Preinstalled GTK torrent client",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-libreoffice-common",
+        pkg: "libreoffice-common",
+        name: "LibreOffice Suite",
+        category: "Productivity",
+        summary: "Large preinstalled office suite shared data (remove only if unused)",
+        risk: "caution",
+    },
+];
+
+const DEBIAN_SERVICES: &[BloatService] = &[
+    BloatService {
+        unit: "apport.service",
+        name: "Apport Crash Service",
+        summary: "Ubuntu crash intercept service (safe to disable on desktop workstations)",
+        risk: "safe",
+    },
+    BloatService {
+        unit: "whoopsie.service",
+        name: "Ubuntu Whoopsie Daemon",
+        summary: "Uploads collected crash diagnostics to errors.ubuntu.com",
+        risk: "safe",
+    },
+    BloatService {
+        unit: "ModemManager.service",
+        name: "ModemManager",
+        summary: "Cellular WWAN modem daemon unneeded on Wi-Fi/Ethernet desktops",
+        risk: "safe",
+    },
+    BloatService {
+        unit: "avahi-daemon.service",
+        name: "Avahi mDNS Discovery",
+        summary: "Local .local multicast discovery (keep if using network printers/AirPrint)",
+        risk: "caution",
+    },
+    BloatService {
+        unit: "cups.service",
+        name: "CUPS Printing Service",
+        summary: "Printer spooler daemon (disable only if you never print locally)",
+        risk: "caution",
+    },
+    BloatService {
+        unit: "cups-browsed.service",
+        name: "CUPS Remote Printer Browsing",
+        summary: "Background remote IPP printer discovery daemon",
+        risk: "safe",
+    },
+    BloatService {
+        unit: "snapd.service",
+        name: "Snap Package Daemon",
+        summary:
+            "Canonical snapd runtime (keep enabled if you use Snap apps such as Ubuntu Firefox)",
+        risk: "caution",
+    },
+];
+
+const DEBIAN_TWEAKS: &[TweakItem] = &[
+    TweakItem {
+        id: "debian-autoremove",
+        title: "Remove Unused APT Dependencies",
+        summary: "Purge orphaned libraries and old kernels via apt autoremove --purge",
+        detail: "Clears automatically installed dependencies no longer needed by any package.",
+        risk: "safe",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "debian-clean",
+        title: "Clean APT Package Cache",
+        summary: "Reclaim cached .deb archives from /var/cache/apt/archives via apt clean && apt autoclean",
+        detail: "Safely frees disk space used by downloaded Debian/Ubuntu installer archives.",
+        risk: "safe",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "journal-vacuum",
+        title: "Vacuum Systemd Journal Logs (>100 MB)",
+        summary: "Shrink /var/log/journal down to the most recent 100 MB",
+        detail: "Keeps recent diagnostics intact while freeing bloated historical logs.",
+        risk: "safe",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "flatpak-unused",
+        title: "Remove Unused Flatpak Runtimes",
+        summary: "Prune orphaned Flatpak runtimes and extensions",
+        detail: "Runs flatpak uninstall --unused without needing root permissions.",
+        risk: "safe",
+        requires_root: false,
+    },
+];
+
 const NIXOS_CATALOG: &[BloatPkg] = &[];
 const GENTOO_CATALOG: &[BloatPkg] = &[];
 const NIXOS_SERVICES: &[BloatService] = &[];
@@ -1134,6 +1348,8 @@ fn detect_host_target() -> (&'static str, &'static str, String) {
         "arch"
     } else if family == "fedora" {
         "fedora"
+    } else if family == "debian" {
+        "debian"
     } else if family == "gentoo" {
         "gentoo"
     } else if family == "nixos" || Path::new("/etc/NIXOS").exists() {
@@ -1153,10 +1369,12 @@ fn normalize_profile(raw: Option<&str>, host_target: &str) -> &'static str {
     {
         "cachyos" | "arch" => "cachyos",
         "fedora" => "fedora",
+        "debian" | "ubuntu" => "debian",
         "gentoo" => "gentoo",
         "nixos" | "nix" => "nixos",
         _ => match host_target {
             "fedora" => "fedora",
+            "debian" | "ubuntu" => "debian",
             "gentoo" => "gentoo",
             "nixos" => "nixos",
             _ => "cachyos",
@@ -1334,6 +1552,7 @@ fn build_remove_command(profile: &str, dnf_bin: &str, priv_bin: &str, pkgs: &[St
     let joined = pkgs.join(" ");
     match profile {
         "fedora" => format!("{priv_bin} {dnf_bin} remove -- {joined}"),
+        "debian" => format!("{priv_bin} apt remove -- {joined}"),
         "gentoo" => format!("{priv_bin} emerge -av --depclean {joined}"),
         "nixos" => format!(
             "nix --extra-experimental-features \"nix-command flakes\" profile remove {joined}"
@@ -1351,6 +1570,7 @@ fn build_reinstall_command(
     let joined = pkgs.join(" ");
     match profile {
         "fedora" => format!("{priv_bin} {dnf_bin} install -- {joined}"),
+        "debian" => format!("{priv_bin} apt install -- {joined}"),
         "gentoo" => format!("{priv_bin} emerge -av {joined}"),
         "nixos" => {
             let refs = pkgs
@@ -1540,6 +1760,29 @@ fn build_tweak_command(
                 true,
             ))
         }
+        "debian-autoremove" => {
+            if profile != "debian" {
+                return Err("debian-autoremove applies to Ubuntu / Debian systems".to_string());
+            }
+            Ok((
+                "Remove Unused APT Dependencies".to_string(),
+                "Purges orphaned libraries and old kernels via apt autoremove --purge.".to_string(),
+                format!("{priv_bin} apt autoremove --purge"),
+                true,
+            ))
+        }
+        "debian-clean" => {
+            if profile != "debian" {
+                return Err("debian-clean applies to Ubuntu / Debian systems".to_string());
+            }
+            Ok((
+                "Clean APT Package Cache".to_string(),
+                "Reclaims cached .deb archives from /var/cache/apt/archives via apt clean && apt autoclean."
+                    .to_string(),
+                format!("{priv_bin} apt clean && {priv_bin} apt autoclean"),
+                true,
+            ))
+        }
         "journal-vacuum" => {
             let cmd = format!("{priv_bin} journalctl --vacuum-size=100M");
             Ok((
@@ -1631,23 +1874,27 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
     let profile = normalize_profile(args.first().map(String::as_str), host_target);
     let matches_host = (profile == "cachyos" && matches!(host_target, "cachyos" | "arch"))
         || (profile == "fedora" && host_target == "fedora")
+        || (profile == "debian" && host_target == "debian")
         || (profile == "gentoo" && host_target == "gentoo")
         || (profile == "nixos" && host_target == "nixos");
 
     let catalog = match profile {
         "fedora" => FEDORA_CATALOG,
+        "debian" => DEBIAN_CATALOG,
         "gentoo" => GENTOO_CATALOG,
         "nixos" => NIXOS_CATALOG,
         _ => CACHYOS_CATALOG,
     };
     let services = match profile {
         "fedora" => FEDORA_SERVICES,
+        "debian" => DEBIAN_SERVICES,
         "gentoo" => GENTOO_SERVICES,
         "nixos" => NIXOS_SERVICES,
         _ => CACHYOS_SERVICES,
     };
     let tweaks = match profile {
         "fedora" => FEDORA_TWEAKS,
+        "debian" => DEBIAN_TWEAKS,
         "gentoo" => GENTOO_TWEAKS,
         "nixos" => NIXOS_TWEAKS,
         _ => CACHYOS_TWEAKS,
@@ -1684,6 +1931,7 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
                     0,
                     &mut pkg_budget,
                 )),
+            "debian" => bounded_dir_bytes(Path::new("/var/cache/apt/archives"), 0, &mut pkg_budget),
             "gentoo" => bounded_dir_bytes(Path::new("/var/cache/distfiles"), 0, &mut pkg_budget),
             "nixos" => 0,
             _ => bounded_dir_bytes(Path::new("/var/cache/pacman/pkg"), 0, &mut pkg_budget),
@@ -1725,6 +1973,7 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
         "packageManager",
         match profile {
             "fedora" => dnf_bin,
+            "debian" => "apt",
             "gentoo" => "emerge",
             "nixos" => "nix",
             _ => "pacman",
@@ -1826,11 +2075,13 @@ fn cmd_plan_remove(args: &[String]) -> Result<(), String> {
     let profile = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
+        Some("debian" | "ubuntu") => "debian",
         Some("gentoo") => "gentoo",
         Some("nixos" | "nix") => "nixos",
         _ => {
             return Err(
-                "Usage: debloat plan-remove <cachyos|fedora|gentoo|nixos> <pkg...>".to_string(),
+                "Usage: debloat plan-remove <cachyos|fedora|debian|gentoo|nixos> <pkg...>"
+                    .to_string(),
             );
         }
     };
@@ -1873,11 +2124,13 @@ fn cmd_plan_reinstall(args: &[String]) -> Result<(), String> {
     let profile = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
+        Some("debian" | "ubuntu") => "debian",
         Some("gentoo") => "gentoo",
         Some("nixos" | "nix") => "nixos",
         _ => {
             return Err(
-                "Usage: debloat plan-reinstall <cachyos|fedora|gentoo|nixos> <pkg...>".to_string(),
+                "Usage: debloat plan-reinstall <cachyos|fedora|debian|gentoo|nixos> <pkg...>"
+                    .to_string(),
             );
         }
     };
@@ -1971,11 +2224,13 @@ fn cmd_plan_tweak(args: &[String]) -> Result<(), String> {
     let profile = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
+        Some("debian" | "ubuntu") => "debian",
         Some("gentoo") => "gentoo",
         Some("nixos" | "nix") => "nixos",
         _ => {
             return Err(
-                "Usage: debloat plan-tweak <cachyos|fedora|gentoo|nixos> <tweak_id>".to_string(),
+                "Usage: debloat plan-tweak <cachyos|fedora|debian|gentoo|nixos> <tweak_id>"
+                    .to_string(),
             );
         }
     };
@@ -2106,6 +2361,21 @@ fn cmd_snapshot() -> Result<(), String> {
                 count += 1;
             }
         }
+        "debian" => {
+            lines.push("# Manual APT Packages".to_string());
+            if let Some(out) = run_stdout("apt-mark", &["showmanual"]) {
+                for l in out.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                    lines.push(l.to_string());
+                    count += 1;
+                }
+            } else {
+                let map = collect_installed_native_fast("debian");
+                for k in map.keys() {
+                    lines.push(k.clone());
+                    count += 1;
+                }
+            }
+        }
         "gentoo" => {
             lines.push("# Portage @world Set".to_string());
             if let Ok(world) = fs::read_to_string("/var/lib/portage/world") {
@@ -2188,10 +2458,13 @@ fn cmd_record(args: &[String]) -> Result<(), String> {
     let target = match args.first().map(String::as_str) {
         Some("cachyos" | "arch") => "cachyos",
         Some("fedora") => "fedora",
+        Some("debian" | "ubuntu") => "debian",
         Some("gentoo") => "gentoo",
         Some("nixos" | "nix") => "nixos",
         _ => {
-            return Err("Usage: debloat record <cachyos|fedora|gentoo|nixos> <pkg...>".to_string())
+            return Err(
+                "Usage: debloat record <cachyos|fedora|debian|gentoo|nixos> <pkg...>".to_string(),
+            )
         }
     };
     let raw_pkgs = args.get(1..).unwrap_or(&[]);
@@ -2370,5 +2643,40 @@ mod tests {
             .expect("gentoo-eclean");
         assert!(g_ec.contains("eclean-dist -d"));
         assert!(build_tweak_command("fedora", "nix-gc", "dnf5", "sudo").is_err());
+    }
+
+    #[test]
+    fn supports_debian_profiles_and_tweaks() {
+        assert_eq!(normalize_profile(None, "debian"), "debian");
+        assert_eq!(normalize_profile(None, "ubuntu"), "debian");
+        assert_eq!(normalize_profile(Some("ubuntu"), "cachyos"), "debian");
+        assert_eq!(normalize_profile(Some("debian"), "fedora"), "debian");
+
+        assert!(sanitize_debloat_pkg("apt").is_err());
+        assert!(sanitize_debloat_pkg("dpkg").is_err());
+
+        let pkgs = vec!["rhythmbox".to_string(), "totem".to_string()];
+        assert_eq!(
+            build_remove_command("debian", "apt", "sudo", &pkgs),
+            "sudo apt remove -- rhythmbox totem"
+        );
+        assert_eq!(
+            build_reinstall_command("debian", "apt", "sudo", &pkgs),
+            "sudo apt install -- rhythmbox totem"
+        );
+
+        let (_, _, d_auto, d_root) =
+            build_tweak_command("debian", "debian-autoremove", "apt", "sudo")
+                .expect("debian-autoremove");
+        assert!(d_root);
+        assert!(d_auto.contains("apt autoremove --purge"));
+
+        let (_, _, d_clean, d_clean_root) =
+            build_tweak_command("debian", "debian-clean", "apt", "sudo").expect("debian-clean");
+        assert!(d_clean_root);
+        assert!(d_clean.contains("apt clean"));
+        assert!(d_clean.contains("apt autoclean"));
+
+        assert!(build_tweak_command("fedora", "debian-autoremove", "dnf5", "sudo").is_err());
     }
 }

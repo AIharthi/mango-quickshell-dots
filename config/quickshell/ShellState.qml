@@ -40,9 +40,9 @@ Singleton {
     property bool nightLightEnabled: false
     property int nightLightTemp: 4500
     property string defaultTerminal: "foot"
-    property string defaultBrowser: "helium"
+    property string defaultBrowser: "firefox"
     property string defaultEditor: "zedit"
-    property string defaultFileManager: "pcmanfm"
+    property string defaultFileManager: "thunar"
 
     // --- Shell, Island, Bar & Accessibility ---
     property bool islandHoverExpand: true

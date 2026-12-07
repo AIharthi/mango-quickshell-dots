@@ -347,7 +347,7 @@ Scope {
                     names.push(String(list[i].name));
             }
         }
-        const backendBin = Quickshell.shellPath("bin/aurora-backend");
+        const backendBin = Quickshell.shellPath("scripts/run-bin.sh");
         const script = [
             "import json, os, re, subprocess, sys",
             "backend_bin = sys.argv[1]",
@@ -357,7 +357,7 @@ Scope {
             "win_data = {'monitors': [], 'windows': []}",
             "if os.path.isfile(backend_bin) and os.access(backend_bin, os.X_OK):",
             "    try:",
-            "        raw = subprocess.check_output([backend_bin, 'captures', 'windows'], stderr=subprocess.DEVNULL, text=True, timeout=2.0)",
+            "        raw = subprocess.check_output([backend_bin, 'aurora-backend', 'captures', 'windows'], stderr=subprocess.DEVNULL, text=True, timeout=2.0)",
             "        d = json.loads(raw)",
             "        if isinstance(d, dict):",
             "            win_data['monitors'] = d.get('monitors', [])",

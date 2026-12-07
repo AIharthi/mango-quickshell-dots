@@ -10,7 +10,7 @@ ColumnLayout {
     id: root
     spacing: 12
 
-    property string profile: "auto"             // "auto" | "cachyos" | "fedora" | "nixos" | "gentoo"
+    property string profile: "auto"             // "auto" | "cachyos" | "fedora" | "debian" | "nixos" | "gentoo"
     property string activeTab: "packages"       // "packages" | "services" | "tweaks" | "history"
     property string query: ""
     property string selectedCategory: "All"
@@ -400,7 +400,7 @@ ColumnLayout {
 
                     Text {
                         anchors.centerIn: parent
-                        text: ({ "fedora": "󰣛", "nixos": "󱄅", "gentoo": "󰣨" })[String(root.scanData.profile || "")] || "󰣇"
+                        text: ({ "fedora": "󰣛", "debian": "󰕈", "nixos": "󱄅", "gentoo": "󰣨" })[String(root.scanData.profile || "")] || "󰣇"
                         font.family: Theme.iconFont
                         font.pixelSize: Theme.fs(21)
                         color: Theme.m3OnPrimaryContainer
@@ -465,6 +465,7 @@ ColumnLayout {
                     model: [
                         { id: "cachyos", label: "CachyOS / Arch", icon: "󰣇" },
                         { id: "fedora",  label: "Fedora",         icon: "󰣛" },
+                        { id: "debian",  label: "Ubuntu / Debian", icon: "󰕈" },
                         { id: "nixos",   label: "NixOS",          icon: "󱄅" },
                         { id: "gentoo",  label: "Gentoo",         icon: "󰣨" }
                     ]
@@ -1346,7 +1347,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 8
 
-                            Text { text: ({ "fedora": "Fedora", "nixos": "NixOS", "gentoo": "Gentoo" })[hRow.hTarget] || "CachyOS / Arch"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.m3Ink }
+                            Text { text: ({ "fedora": "Fedora", "debian": "Ubuntu / Debian", "nixos": "NixOS", "gentoo": "Gentoo" })[hRow.hTarget] || "CachyOS / Arch"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.m3Ink }
                             Text { Layout.fillWidth: true; text: String(hRow.modelData.timeLabel || ""); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.m3InkDim }
 
                             M3Btn {

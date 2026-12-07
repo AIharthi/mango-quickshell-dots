@@ -216,68 +216,73 @@ if [[ "$KEEP_FONTS" -eq 0 ]]; then
     fi
 fi
 
-if [[ "$WITH_SESSION" -eq 1 ]]; then
-    echo "==> Removing Wayland session files"
-    priv=()
-    if [[ "$EUID" -ne 0 ]]; then
-        if ! command -v sudo >/dev/null 2>&1; then
-            echo "ERROR: 'sudo' is required to remove /usr files when not running as root." >&2
-            exit 1
+if [[ ( "$WITH_SESSION" -eq 1 || "$WITH_SDDM" -eq 1 || "$WITH_POWERD" -eq 1 ) && -f /etc/NIXOS ]]; then
+    echo "NOTE: NixOS detected (/etc/NIXOS): system files (Wayland session, SDDM theme, aurora-powerd) are managed declaratively."
+    echo "      Remove programs.mango-aurora.enable / services.aurora-powerd.enable / services.displayManager.sddm.theme from your NixOS configuration and run 'sudo nixos-rebuild switch'."
+else
+    if [[ "$WITH_SESSION" -eq 1 ]]; then
+        echo "==> Removing Wayland session files"
+        priv=()
+        if [[ "$EUID" -ne 0 ]]; then
+            if ! command -v sudo >/dev/null 2>&1; then
+                echo "ERROR: 'sudo' is required to remove /usr files when not running as root." >&2
+                exit 1
+            fi
+            priv=(sudo)
         fi
-        priv=(sudo)
+        for sys_file in /usr/local/bin/mango-session /usr/share/wayland-sessions/mango.desktop; do
+            if [[ -e "$sys_file" || -L "$sys_file" ]]; then
+                run_cmd "${priv[@]}" rm -f "$sys_file"
+            fi
+        done
     fi
-    for sys_file in /usr/local/bin/mango-session /usr/share/wayland-sessions/mango.desktop; do
-        if [[ -e "$sys_file" || -L "$sys_file" ]]; then
-            run_cmd "${priv[@]}" rm -f "$sys_file"
-        fi
-    done
-fi
 
-if [[ "$WITH_SDDM" -eq 1 ]]; then
-    echo "==> Removing Aurora Shell SDDM themes"
-    priv=()
-    if [[ "$EUID" -ne 0 ]]; then
-        if ! command -v sudo >/dev/null 2>&1; then
-            echo "ERROR: 'sudo' is required to remove /usr/share/sddm files when not running as root." >&2
-            exit 1
+    if [[ "$WITH_SDDM" -eq 1 ]]; then
+        echo "==> Removing Aurora Shell SDDM themes"
+        priv=()
+        if [[ "$EUID" -ne 0 ]]; then
+            if ! command -v sudo >/dev/null 2>&1; then
+                echo "ERROR: 'sudo' is required to remove /usr/share/sddm files when not running as root." >&2
+                exit 1
+            fi
+            priv=(sudo)
         fi
-        priv=(sudo)
+        for sddm_dir in /usr/share/sddm/themes/aurora-island /usr/share/sddm/themes/mango-island; do
+            if [[ -d "$sddm_dir" ]]; then
+                run_cmd "${priv[@]}" rm -rf "$sddm_dir"
+            fi
+        done
+        for sddm_conf in /etc/sddm.conf.d/99-aurora-shell.conf /etc/sddm.conf.d/99-mango-island.conf; do
+            if [[ -e "$sddm_conf" ]]; then
+                run_cmd "${priv[@]}" rm -f "$sddm_conf"
+            fi
+        done
     fi
-    for sddm_dir in /usr/share/sddm/themes/aurora-island /usr/share/sddm/themes/mango-island; do
-        if [[ -d "$sddm_dir" ]]; then
-            run_cmd "${priv[@]}" rm -rf "$sddm_dir"
-        fi
-    done
-    for sddm_conf in /etc/sddm.conf.d/99-aurora-shell.conf /etc/sddm.conf.d/99-mango-island.conf; do
-        if [[ -e "$sddm_conf" ]]; then
-            run_cmd "${priv[@]}" rm -f "$sddm_conf"
-        fi
-    done
-fi
 
-if [[ "$WITH_POWERD" -eq 1 ]]; then
-    echo "==> Removing aurora-powerd system service"
-    priv=()
-    if [[ "$EUID" -ne 0 ]]; then
-        if ! command -v sudo >/dev/null 2>&1; then
-            echo "ERROR: 'sudo' is required to remove /etc and /usr/local files when not running as root." >&2
-            exit 1
+    if [[ "$WITH_POWERD" -eq 1 ]]; then
+        echo "==> Removing aurora-powerd system service"
+        priv=()
+        if [[ "$EUID" -ne 0 ]]; then
+            if ! command -v sudo >/dev/null 2>&1; then
+                echo "ERROR: 'sudo' is required to remove /etc and /usr/local files when not running as root." >&2
+                exit 1
+            fi
+            priv=(sudo)
         fi
-        priv=(sudo)
-    fi
-    if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
-        run_cmd "${priv[@]}" systemctl disable --now aurora-powerd.service || true
-        run_cmd "${priv[@]}" rm -f /etc/systemd/system/aurora-powerd.service
-        run_cmd "${priv[@]}" systemctl daemon-reload || true
-    fi
-    if command -v rc-service >/dev/null 2>&1; then
-        run_cmd "${priv[@]}" rc-service aurora-powerd stop || true
-        if command -v rc-update >/dev/null 2>&1; then
-            run_cmd "${priv[@]}" rc-update del aurora-powerd default || true
+        if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
+            run_cmd "${priv[@]}" systemctl disable --now aurora-powerd.service || true
+            run_cmd "${priv[@]}" rm -f /etc/systemd/system/aurora-powerd.service
+            run_cmd "${priv[@]}" systemctl daemon-reload || true
         fi
-        run_cmd "${priv[@]}" rm -f /etc/init.d/aurora-powerd
+        if command -v rc-service >/dev/null 2>&1; then
+            run_cmd "${priv[@]}" rc-service aurora-powerd stop || true
+            if command -v rc-update >/dev/null 2>&1; then
+                run_cmd "${priv[@]}" rc-update del aurora-powerd default || true
+            fi
+            run_cmd "${priv[@]}" rm -f /etc/init.d/aurora-powerd
+        fi
+        run_cmd "${priv[@]}" rm -f /usr/local/bin/aurora-powerd /run/aurora-powerd.sock
     fi
-    run_cmd "${priv[@]}" rm -f /usr/local/bin/aurora-powerd /run/aurora-powerd.sock
 fi
 
 if [[ "$RESTORE_BACKUP" -eq 1 ]]; then
@@ -289,15 +294,19 @@ if [[ "$RESTORE_BACKUP" -eq 1 ]]; then
         fi
     done
     if [[ "$WITH_SESSION" -eq 1 && -d "$BACKUP_PATH/system" ]]; then
-        priv=()
-        if [[ "$EUID" -ne 0 ]]; then
-            priv=(sudo)
-        fi
-        if [[ -f "$BACKUP_PATH/system/mango-session" ]]; then
-            run_cmd "${priv[@]}" install -Dm755 "$BACKUP_PATH/system/mango-session" /usr/local/bin/mango-session
-        fi
-        if [[ -f "$BACKUP_PATH/system/mango.desktop" ]]; then
-            run_cmd "${priv[@]}" install -Dm644 "$BACKUP_PATH/system/mango.desktop" /usr/share/wayland-sessions/mango.desktop
+        if [[ -f /etc/NIXOS ]]; then
+            echo "  NOTE: Skipping system session restore on NixOS (managed declaratively)."
+        else
+            priv=()
+            if [[ "$EUID" -ne 0 ]]; then
+                priv=(sudo)
+            fi
+            if [[ -f "$BACKUP_PATH/system/mango-session" ]]; then
+                run_cmd "${priv[@]}" install -Dm755 "$BACKUP_PATH/system/mango-session" /usr/local/bin/mango-session
+            fi
+            if [[ -f "$BACKUP_PATH/system/mango.desktop" ]]; then
+                run_cmd "${priv[@]}" install -Dm644 "$BACKUP_PATH/system/mango.desktop" /usr/share/wayland-sessions/mango.desktop
+            fi
         fi
     fi
 fi

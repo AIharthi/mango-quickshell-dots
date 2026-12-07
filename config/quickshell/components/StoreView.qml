@@ -345,6 +345,7 @@ ColumnLayout {
         if (src === "official") {
             if (root.storeStatus.family === "arch") return "Arch Repo";
             if (root.storeStatus.family === "fedora") return "Fedora";
+            if (root.storeStatus.family === "debian") return "APT / Deb";
             if (root.storeStatus.family === "gentoo") return "Portage";
             if (root.storeStatus.family === "nixos") return "Nixpkgs";
             return "Official";
@@ -365,6 +366,7 @@ ColumnLayout {
     function distroIcon(): string {
         if (root.storeStatus.family === "arch") return "󰣇";
         if (root.storeStatus.family === "fedora") return "󰣛";
+        if (root.storeStatus.family === "debian") return "󰕈";
         if (root.storeStatus.family === "gentoo") return "󰣨";
         if (root.storeStatus.family === "nixos") return "󱄅";
         return "󰏖";
@@ -966,7 +968,7 @@ ColumnLayout {
             model: {
                 const arr = [
                     { id: "all", label: "All Sources" },
-                    { id: "official", label: root.storeStatus.family === "fedora" ? "Fedora / RPM" : (root.storeStatus.family === "arch" ? "Arch Repos" : "Official") }
+                    { id: "official", label: root.storeStatus.family === "fedora" ? "Fedora / RPM" : (root.storeStatus.family === "arch" ? "Arch Repos" : (root.storeStatus.family === "debian" ? "APT Repos" : "Official")) }
                 ];
                 if (root.storeStatus.supportsAur)
                     arr.push({ id: "aur", label: "AUR" });

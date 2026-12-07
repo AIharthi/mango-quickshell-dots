@@ -104,8 +104,8 @@ PanelWindow {
         if (!item)
             return;
         Quickshell.execDetached([
-            Quickshell.shellPath("bin/aurora-backend"),
-            "captures", "open", String(item.kind || "screenshot"), String(item.name || "")
+            Quickshell.shellPath("scripts/run-bin.sh"),
+            "aurora-backend", "captures", "open", String(item.kind || "screenshot"), String(item.name || "")
         ]);
     }
 
@@ -168,8 +168,8 @@ PanelWindow {
         root._pendingAction = "copy";
         root._pendingName = String(item.name || "");
         actionProc.command = [
-            Quickshell.shellPath("bin/aurora-backend"),
-            "captures", "copy", String(item.kind || "screenshot"), String(item.name || "")
+            Quickshell.shellPath("scripts/run-bin.sh"),
+            "aurora-backend", "captures", "copy", String(item.kind || "screenshot"), String(item.name || "")
         ];
         actionProc.running = true;
     }
@@ -180,8 +180,8 @@ PanelWindow {
         root._pendingAction = "trash";
         root._pendingName = String(item.name || "");
         actionProc.command = [
-            Quickshell.shellPath("bin/aurora-backend"),
-            "captures", "trash", String(item.kind || "screenshot"), String(item.name || "")
+            Quickshell.shellPath("scripts/run-bin.sh"),
+            "aurora-backend", "captures", "trash", String(item.kind || "screenshot"), String(item.name || "")
         ];
         actionProc.running = true;
     }
@@ -317,7 +317,7 @@ PanelWindow {
 
     Process {
         id: listProc
-        command: [Quickshell.shellPath("bin/aurora-backend"), "captures", "list", "--limit", "60"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "captures", "list", "--limit", "60"]
         stdout: StdioCollector {
             onStreamFinished: {
                 root.loading = false;

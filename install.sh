@@ -1045,8 +1045,8 @@ reload_live_session() {
     echo "==> Reloading live MangoWC & Quickshell session"
     mmsg dispatch reload_config >/dev/null 2>&1 || true
     if command -v qs >/dev/null 2>&1; then
-        pkill -x qs >/dev/null 2>&1 || true
-        pkill -x quickshell >/dev/null 2>&1 || true
+        pkill -u "$(id -u)" -x qs >/dev/null 2>&1 || true
+        pkill -u "$(id -u)" -x quickshell >/dev/null 2>&1 || true
         sleep 0.3
         mmsg dispatch spawn,"qs -d" >/dev/null 2>&1 || true
     fi

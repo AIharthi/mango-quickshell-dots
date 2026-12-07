@@ -161,7 +161,7 @@ Singleton {
 
     Process {
         id: streamProc
-        command: [Quickshell.shellPath("bin/aurora-backend"), "telemetry", "--watch", "2000"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "telemetry", "--watch", "2000"]
         running: true
         stdout: SplitParser {
             onRead: line => root._applyLine(line)

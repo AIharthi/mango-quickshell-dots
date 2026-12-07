@@ -289,15 +289,15 @@ ColumnLayout {
             return;
         root.snippetsLoading = true;
         root.snippetsError = "";
-        snippetsProc.command = [Quickshell.shellPath("bin/aurora-backend"), "snippets", "list"];
+        snippetsProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "snippets", "list"];
         snippetsProc.running = true;
     }
 
     function runSnippetAction(action: string, itemId: int, keepOpen: bool): void {
         if (action === "copy") {
             const cmd = keepOpen
-                ? [Quickshell.shellPath("bin/aurora-backend"), "snippets", "copy", String(itemId), "--raw"]
-                : [Quickshell.shellPath("bin/aurora-backend"), "snippets", "copy", String(itemId)];
+                ? [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "snippets", "copy", String(itemId), "--raw"]
+                : [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "snippets", "copy", String(itemId)];
             Quickshell.execDetached(cmd);
             if (!keepOpen)
                 root.closeRequested();
@@ -309,7 +309,7 @@ ColumnLayout {
             return;
         root.snippetsLoading = true;
         root.snippetsError = "";
-        snippetsProc.command = [Quickshell.shellPath("bin/aurora-backend"), "snippets", action, String(itemId)];
+        snippetsProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "snippets", action, String(itemId)];
         snippetsProc.running = true;
     }
 
@@ -332,19 +332,19 @@ ColumnLayout {
         if (root.editingSnippetId > 0) {
             snippetsProc.command = [
                 "sh", "-c",
-                "printf '%s' \"$5\" | \"$1\" snippets update \"$2\" \"$3\" \"$4\" --stdin",
-                "_", Quickshell.shellPath("bin/aurora-backend"), String(root.editingSnippetId), title, tag, body
+                "printf '%s' \"$5\" | \"$1\" aurora-backend snippets update \"$2\" \"$3\" \"$4\" --stdin",
+                "_", Quickshell.shellPath("scripts/run-bin.sh"), String(root.editingSnippetId), title, tag, body
             ];
         } else if (root._composerClipboardMode) {
             snippetsProc.command = [
-                Quickshell.shellPath("bin/aurora-backend"),
-                "snippets", "add", title, tag, "--from-clipboard"
+                Quickshell.shellPath("scripts/run-bin.sh"),
+                "aurora-backend", "snippets", "add", title, tag, "--from-clipboard"
             ];
         } else {
             snippetsProc.command = [
                 "sh", "-c",
-                "printf '%s' \"$4\" | \"$1\" snippets add \"$2\" \"$3\" --stdin",
-                "_", Quickshell.shellPath("bin/aurora-backend"), title, tag, body
+                "printf '%s' \"$4\" | \"$1\" aurora-backend snippets add \"$2\" \"$3\" --stdin",
+                "_", Quickshell.shellPath("scripts/run-bin.sh"), title, tag, body
             ];
         }
         snippetsProc.running = true;
@@ -2020,7 +2020,7 @@ ColumnLayout {
         } else if (cmdId === "reload-wm") {
             Quickshell.execDetached(["mmsg", "dispatch", "reload_config"]);
         } else if (cmdId === "restart-qs") {
-            Quickshell.execDetached(["sh", "-c", "pkill -x qs || true; sleep 0.3; exec mmsg dispatch spawn,\"qs -d\""]);
+            Quickshell.execDetached(["sh", "-c", "pkill -u \"$(id -u)\" -x qs 2>/dev/null || true; pkill -u \"$(id -u)\" -x quickshell 2>/dev/null || true; sleep 0.3; exec mmsg dispatch spawn,\"qs -d\""]);
         }
     }
 

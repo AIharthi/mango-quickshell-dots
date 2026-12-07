@@ -268,7 +268,7 @@ Item {
 
     Process {
         id: daemon
-        command: [Quickshell.shellPath("bin/aurora-fm"), "serve"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-fm", "serve"]
         stdinEnabled: true
         running: root.active
         stdout: SplitParser {

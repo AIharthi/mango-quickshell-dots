@@ -19,6 +19,7 @@ struct CatalogItem {
     fedora_source: &'static str,
     fedora_pkg: &'static str,
     gentoo_pkg: &'static str,
+    deb_pkg: &'static str,
     nix_pkg: &'static str,
     flatpak_id: &'static str,
 }
@@ -36,6 +37,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "firefox",
         gentoo_pkg: "www-client/firefox",
+        deb_pkg: "firefox",
         nix_pkg: "firefox",
         flatpak_id: "org.mozilla.firefox",
     },
@@ -50,6 +52,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "chromium",
         gentoo_pkg: "www-client/chromium",
+        deb_pkg: "chromium",
         nix_pkg: "chromium",
         flatpak_id: "org.chromium.Chromium",
     },
@@ -64,6 +67,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "brave",
         flatpak_id: "com.brave.Browser",
     },
@@ -78,6 +82,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "",
         flatpak_id: "app.zen_browser.zen",
     },
@@ -93,6 +98,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "neovim",
         gentoo_pkg: "app-editors/neovim",
+        deb_pkg: "neovim",
         nix_pkg: "neovim",
         flatpak_id: "io.neovim.nvim",
     },
@@ -107,6 +113,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "vscode",
         flatpak_id: "com.visualstudio.code",
     },
@@ -121,6 +128,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "zed-editor",
         flatpak_id: "dev.zed.Zed",
     },
@@ -135,6 +143,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "helix",
         gentoo_pkg: "app-editors/helix",
+        deb_pkg: "",
         nix_pkg: "helix",
         flatpak_id: "",
     },
@@ -149,6 +158,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "git",
         gentoo_pkg: "dev-vcs/git",
+        deb_pkg: "git",
         nix_pkg: "git",
         flatpak_id: "",
     },
@@ -163,6 +173,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "dev-vcs/lazygit",
+        deb_pkg: "",
         nix_pkg: "lazygit",
         flatpak_id: "",
     },
@@ -178,6 +189,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "foot",
         gentoo_pkg: "gui-apps/foot",
+        deb_pkg: "foot",
         nix_pkg: "foot",
         flatpak_id: "",
     },
@@ -192,6 +204,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "kitty",
         gentoo_pkg: "x11-terms/kitty",
+        deb_pkg: "kitty",
         nix_pkg: "kitty",
         flatpak_id: "",
     },
@@ -206,6 +219,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "alacritty",
         gentoo_pkg: "x11-terms/alacritty",
+        deb_pkg: "alacritty",
         nix_pkg: "alacritty",
         flatpak_id: "",
     },
@@ -220,6 +234,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "wezterm",
         flatpak_id: "org.wezfurlong.wezterm",
     },
@@ -234,6 +249,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "tmux",
         gentoo_pkg: "app-misc/tmux",
+        deb_pkg: "tmux",
         nix_pkg: "tmux",
         flatpak_id: "",
     },
@@ -248,6 +264,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "app-shells/starship",
+        deb_pkg: "",
         nix_pkg: "starship",
         flatpak_id: "",
     },
@@ -263,6 +280,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "obs-studio",
         gentoo_pkg: "media-video/obs-studio",
+        deb_pkg: "obs-studio",
         nix_pkg: "obs-studio",
         flatpak_id: "com.obsproject.Studio",
     },
@@ -277,6 +295,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "vlc",
         gentoo_pkg: "media-video/vlc",
+        deb_pkg: "vlc",
         nix_pkg: "vlc",
         flatpak_id: "org.videolan.VLC",
     },
@@ -291,6 +310,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "mpv",
         gentoo_pkg: "media-video/mpv",
+        deb_pkg: "mpv",
         nix_pkg: "mpv",
         flatpak_id: "io.mpv.Mpv",
     },
@@ -305,6 +325,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "spotify",
         flatpak_id: "com.spotify.Client",
     },
@@ -319,6 +340,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "gimp",
         gentoo_pkg: "media-gfx/gimp",
+        deb_pkg: "gimp",
         nix_pkg: "gimp",
         flatpak_id: "org.gimp.GIMP",
     },
@@ -333,6 +355,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "krita",
         gentoo_pkg: "media-gfx/krita",
+        deb_pkg: "krita",
         nix_pkg: "krita",
         flatpak_id: "org.kde.krita",
     },
@@ -347,6 +370,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "blender",
         gentoo_pkg: "media-gfx/blender",
+        deb_pkg: "blender",
         nix_pkg: "blender",
         flatpak_id: "org.blender.Blender",
     },
@@ -361,6 +385,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "kdenlive",
         gentoo_pkg: "kde-apps/kdenlive",
+        deb_pkg: "kdenlive",
         nix_pkg: "kdePackages.kdenlive",
         flatpak_id: "org.kde.kdenlive",
     },
@@ -375,6 +400,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "inkscape",
         gentoo_pkg: "media-gfx/inkscape",
+        deb_pkg: "inkscape",
         nix_pkg: "inkscape",
         flatpak_id: "org.inkscape.Inkscape",
     },
@@ -390,6 +416,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "steam",
         gentoo_pkg: "",
+        deb_pkg: "steam-installer",
         nix_pkg: "steam",
         flatpak_id: "com.valvesoftware.Steam",
     },
@@ -404,6 +431,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "lutris",
         gentoo_pkg: "",
+        deb_pkg: "lutris",
         nix_pkg: "lutris",
         flatpak_id: "net.lutris.Lutris",
     },
@@ -418,6 +446,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "heroic",
         flatpak_id: "com.heroicgameslauncher.hgl",
     },
@@ -432,6 +461,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "mangohud",
         gentoo_pkg: "",
+        deb_pkg: "mangohud",
         nix_pkg: "mangohud",
         flatpak_id: "",
     },
@@ -446,6 +476,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "prismlauncher",
         flatpak_id: "org.prismlauncher.PrismLauncher",
     },
@@ -461,6 +492,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "discord",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "discord",
         flatpak_id: "com.discordapp.Discord",
     },
@@ -475,6 +507,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "vesktop",
         flatpak_id: "dev.vencord.Vesktop",
     },
@@ -489,6 +522,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "rpmfusion",
         fedora_pkg: "telegram-desktop",
         gentoo_pkg: "",
+        deb_pkg: "telegram-desktop",
         nix_pkg: "telegram-desktop",
         flatpak_id: "org.telegram.desktop",
     },
@@ -503,6 +537,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "thunderbird",
         gentoo_pkg: "mail-client/thunderbird",
+        deb_pkg: "thunderbird",
         nix_pkg: "thunderbird",
         flatpak_id: "org.mozilla.Thunderbird",
     },
@@ -517,6 +552,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "signal-desktop",
         flatpak_id: "org.signal.Signal",
     },
@@ -532,6 +568,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "bitwarden-desktop",
         flatpak_id: "com.bitwarden.desktop",
     },
@@ -546,6 +583,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "btop",
         gentoo_pkg: "sys-process/btop",
+        deb_pkg: "btop",
         nix_pkg: "btop",
         flatpak_id: "",
     },
@@ -560,6 +598,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "",
+        deb_pkg: "",
         nix_pkg: "localsend",
         flatpak_id: "org.localsend.localsend_app",
     },
@@ -574,6 +613,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "syncthing",
         gentoo_pkg: "net-p2p/syncthing",
+        deb_pkg: "syncthing",
         nix_pkg: "syncthing",
         flatpak_id: "",
     },
@@ -588,6 +628,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "flameshot",
         gentoo_pkg: "media-gfx/flameshot",
+        deb_pkg: "flameshot",
         nix_pkg: "flameshot",
         flatpak_id: "org.flameshot.Flameshot",
     },
@@ -602,6 +643,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "",
         fedora_pkg: "",
         gentoo_pkg: "media-video/gpu-screen-recorder",
+        deb_pkg: "",
         nix_pkg: "gpu-screen-recorder",
         flatpak_id: "com.dec05eba.gpu_screen_recorder",
     },
@@ -616,6 +658,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "wf-recorder",
         gentoo_pkg: "gui-apps/wf-recorder",
+        deb_pkg: "wf-recorder",
         nix_pkg: "wf-recorder",
         flatpak_id: "",
     },
@@ -630,6 +673,7 @@ const CATALOG: &[CatalogItem] = &[
         fedora_source: "official",
         fedora_pkg: "libreoffice",
         gentoo_pkg: "app-office/libreoffice",
+        deb_pkg: "libreoffice",
         nix_pkg: "libreoffice",
         flatpak_id: "org.libreoffice.LibreOffice",
     },
@@ -678,6 +722,7 @@ fn detect_store_env() -> StoreEnv {
                 "dnf"
             }
         }
+        "debian" => "apt",
         "gentoo" => "emerge",
         "nixos" => {
             if which("nix").is_some() {
@@ -831,6 +876,42 @@ fn collect_installed_flatpaks() -> BTreeMap<String, String> {
     map
 }
 
+fn parse_dpkg_status_installed(raw: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let mut pkg = String::new();
+    let mut ver = String::new();
+    let mut installed = false;
+    let flush = |pkg: &mut String,
+                 ver: &mut String,
+                 installed: &mut bool,
+                 map: &mut BTreeMap<String, String>| {
+        if *installed && !pkg.is_empty() {
+            map.insert(pkg.clone(), ver.clone());
+        }
+        pkg.clear();
+        ver.clear();
+        *installed = false;
+    };
+    for line in raw.lines() {
+        if line.trim().is_empty() {
+            flush(&mut pkg, &mut ver, &mut installed, &mut map);
+            continue;
+        }
+        if line.starts_with(' ') || line.starts_with('\t') {
+            continue;
+        }
+        if let Some(v) = line.strip_prefix("Package:") {
+            pkg = v.trim().to_string();
+        } else if let Some(v) = line.strip_prefix("Status:") {
+            installed = v.trim() == "install ok installed";
+        } else if let Some(v) = line.strip_prefix("Version:") {
+            ver = v.trim().to_string();
+        }
+    }
+    flush(&mut pkg, &mut ver, &mut installed, &mut map);
+    map
+}
+
 pub(crate) fn collect_installed_native_fast(family: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     match family {
@@ -862,6 +943,11 @@ pub(crate) fn collect_installed_native_fast(family: &str) -> BTreeMap<String, St
                         }
                     }
                 }
+            }
+        }
+        "debian" => {
+            if let Ok(raw) = fs::read_to_string("/var/lib/dpkg/status") {
+                map = parse_dpkg_status_installed(&raw);
             }
         }
         "gentoo" => {
@@ -1002,6 +1088,7 @@ fn native_spec_for<'a>(item: &'a CatalogItem, family: &str) -> (&'a str, &'a str
     match family {
         "arch" => (item.arch_source, item.arch_pkg),
         "fedora" => (item.fedora_source, item.fedora_pkg),
+        "debian" if !item.deb_pkg.is_empty() => ("official", item.deb_pkg),
         "gentoo" if !item.gentoo_pkg.is_empty() => ("official", item.gentoo_pkg),
         "nixos" if !item.nix_pkg.is_empty() => ("official", item.nix_pkg),
         _ => ("", ""),
@@ -1019,7 +1106,10 @@ fn emit_env_fields(o: &mut JsonOut, env: &StoreEnv, native_count: u64, flatpak_c
     o.kv_str("privilegeTool", env.privilege_tool);
     o.kv_bool(
         "supportsOfficial",
-        matches!(env.family, "arch" | "fedora" | "gentoo" | "nixos"),
+        matches!(
+            env.family,
+            "arch" | "fedora" | "debian" | "gentoo" | "nixos"
+        ),
     );
     o.kv_bool("supportsAur", env.family == "arch");
     o.kv_bool("supportsFlatpak", env.has_flatpak);
@@ -1243,6 +1333,37 @@ fn parse_dnf_search(
             source: "official".to_string(),
             version: installed_map.get(pkg).cloned().unwrap_or_default(),
             summary: rhs.to_string(),
+            installed: installed_map.contains_key(pkg),
+        });
+    }
+    hits
+}
+
+fn parse_apt_cache_search(
+    output: &str,
+    installed_map: &BTreeMap<String, String>,
+    limit: usize,
+) -> Vec<SearchHit> {
+    let mut hits = Vec::new();
+    let mut seen = BTreeSet::new();
+    for line in output.lines() {
+        if hits.len() >= limit {
+            break;
+        }
+        let trimmed = line.trim();
+        let Some((pkg_raw, desc_raw)) = trimmed.split_once(" - ") else {
+            continue;
+        };
+        let pkg = pkg_raw.trim();
+        if pkg.is_empty() || !seen.insert(pkg.to_string()) {
+            continue;
+        }
+        hits.push(SearchHit {
+            name: pkg.to_string(),
+            pkg: pkg.to_string(),
+            source: "official".to_string(),
+            version: installed_map.get(pkg).cloned().unwrap_or_default(),
+            summary: desc_raw.trim().to_string(),
             installed: installed_map.contains_key(pkg),
         });
     }
@@ -1512,6 +1633,11 @@ fn cmd_search(args: &[String]) -> Result<(), String> {
                     hits.extend(parse_dnf_search(&out, &native_installed, 36));
                 }
             }
+            "debian" => {
+                if let Some(out) = run_stdout("apt-cache", &["search", "--", &query]) {
+                    hits.extend(parse_apt_cache_search(&out, &native_installed, 36));
+                }
+            }
             "gentoo" => {
                 hits.extend(gentoo_search_repos(
                     &query.to_ascii_lowercase(),
@@ -1671,6 +1797,45 @@ fn cmd_installed(args: &[String]) -> Result<(), String> {
                 }
             }
         }
+        "debian" => {
+            let manual: BTreeSet<String> = run_stdout("apt-mark", &["showmanual"])
+                .map(|out| {
+                    out.lines()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty())
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(out) = run_stdout(
+                "dpkg-query",
+                &[
+                    "-W",
+                    "-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${binary:Summary}\n",
+                ],
+            ) {
+                for line in out.lines() {
+                    let cols: Vec<&str> = line.splitn(4, '\t').collect();
+                    let status = cols.first().map(|s| s.trim()).unwrap_or("");
+                    if !status.starts_with("ii") {
+                        continue;
+                    }
+                    let pkg = cols.get(1).map(|s| s.trim()).unwrap_or("");
+                    if pkg.is_empty() || (!manual.is_empty() && !manual.contains(pkg)) {
+                        continue;
+                    }
+                    let ver = cols.get(2).map(|s| s.trim()).unwrap_or("");
+                    let summary = cols.get(3).map(|s| s.trim()).unwrap_or("");
+                    rows.push((
+                        pkg.to_string(),
+                        pkg.to_string(),
+                        "official".to_string(),
+                        ver.to_string(),
+                        summary.to_string(),
+                    ));
+                }
+            }
+        }
         "gentoo" => {
             let installed = collect_installed_native_fast("gentoo");
             let world_txt = fs::read_to_string("/var/lib/portage/world").unwrap_or_default();
@@ -1803,6 +1968,50 @@ fn parse_pacman_updates(output: &str, source: &str) -> Vec<UpdateHit> {
     items
 }
 
+fn parse_apt_upgradable(output: &str) -> Vec<UpdateHit> {
+    let mut items = Vec::new();
+    for raw in output.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with("Listing") {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(pkg_suite) = parts.next() else {
+            continue;
+        };
+        let Some((pkg, _suite)) = pkg_suite.split_once('/') else {
+            continue;
+        };
+        let Some(new_ver) = parts.next() else {
+            continue;
+        };
+        if pkg.is_empty() || new_ver.is_empty() {
+            continue;
+        }
+        let old_ver = line
+            .split("[upgradable from: ")
+            .nth(1)
+            .and_then(|rest| rest.split(']').next())
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        let summary = if old_ver.is_empty() {
+            format!("Available {new_ver}")
+        } else {
+            format!("{old_ver} -> {new_ver}")
+        };
+        items.push(UpdateHit {
+            name: pkg.to_string(),
+            pkg: pkg.to_string(),
+            source: "official".to_string(),
+            old_version: old_ver,
+            new_version: new_ver.to_string(),
+            summary,
+        });
+    }
+    items
+}
+
 fn cmd_updates() -> Result<(), String> {
     let env = detect_store_env();
     let mut items: Vec<UpdateHit> = Vec::new();
@@ -1863,6 +2072,20 @@ fn cmd_updates() -> Result<(), String> {
                                 });
                             }
                         }
+                    }
+                }
+            }
+        }
+        "debian" => {
+            if which("apt").is_some() {
+                if let Ok(out) = Command::new("apt")
+                    .env("LC_ALL", "C")
+                    .args(["list", "--upgradable"])
+                    .output()
+                {
+                    if out.status.success() {
+                        let txt = String::from_utf8_lossy(&out.stdout);
+                        items.extend(parse_apt_upgradable(&txt));
                     }
                 }
             }
@@ -1955,6 +2178,7 @@ fn build_update_all_cmd(env: &StoreEnv) -> String {
             }
         }
         "fedora" => parts.push(format!("sudo {} upgrade --refresh", env.native_manager)),
+        "debian" => parts.push("sudo apt update && sudo apt upgrade".to_string()),
         "gentoo" => parts.push("sudo emaint sync -a && sudo emerge -avuDN @world".to_string()),
         "nixos" => parts.push(
             "nix --extra-experimental-features \"nix-command flakes\" profile upgrade --all"
@@ -2032,6 +2256,7 @@ fn build_plan_for_env(
                     }
                 }
                 "fedora" => parts.push(format!("sudo {native_manager} upgrade --refresh")),
+                "debian" => parts.push("sudo apt update && sudo apt upgrade".to_string()),
                 "gentoo" => {
                     parts.push("sudo emaint sync -a && sudo emerge -avuDN @world".to_string())
                 }
@@ -2125,6 +2350,7 @@ fn build_plan_for_env(
             let cmd = match family {
                 "arch" => format!("sudo pacman -S --needed {joined}"),
                 "fedora" => format!("sudo {native_manager} install {joined}"),
+                "debian" => format!("sudo apt update && sudo apt install {joined}"),
                 "gentoo" => format!("sudo emerge -av {GENTOO_AUTOUNMASK_FLAGS} {joined}"),
                 "nixos" => {
                     let nix_refs = pkgs
@@ -2150,6 +2376,7 @@ fn build_plan_for_env(
             let cmd = match family {
                 "arch" => format!("sudo pacman -Rns {joined}"),
                 "fedora" => format!("sudo {native_manager} remove {joined}"),
+                "debian" => format!("sudo apt remove {joined}"),
                 "gentoo" => format!("sudo emerge -av --depclean {joined}"),
                 "nixos" => {
                     let elem_names = pkgs
@@ -2178,6 +2405,7 @@ fn build_plan_for_env(
                 }
                 "arch" => format!("sudo pacman -S {joined}"),
                 "fedora" => format!("sudo {native_manager} upgrade {joined}"),
+                "debian" => format!("sudo apt update && sudo apt install --only-upgrade {joined}"),
                 "gentoo" => format!("sudo emerge -avu1 {GENTOO_AUTOUNMASK_FLAGS} {joined}"),
                 "nixos" => {
                     let elem_names = pkgs
@@ -2460,5 +2688,83 @@ Matched fields: name, summary
         assert_eq!(hits.len(), 2);
         assert!(hits.iter().any(|h| h.pkg == "firefox" && h.installed));
         assert!(hits.iter().any(|h| h.pkg == "neovim" && !h.installed));
+    }
+
+    #[test]
+    fn parses_debian_apt_and_builds_debian_plans() {
+        let status_raw = "\
+Package: firefox
+Status: install ok installed
+Version: 135.0
+
+Package: oldpkg
+Status: deinstall ok config-files
+Version: 1.0
+
+Package: curl
+Status: install ok installed
+Version: 8.5.0-2ubuntu10
+";
+        let installed = parse_dpkg_status_installed(status_raw);
+        assert_eq!(installed.len(), 2);
+        assert_eq!(installed.get("firefox").map(String::as_str), Some("135.0"));
+        assert!(!installed.contains_key("oldpkg"));
+
+        let search_raw = "\
+firefox - Safe and easy web browser from Mozilla
+curl - command line tool for transferring data
+neovim - heavily refactored vim fork
+";
+        let hits = parse_apt_cache_search(search_raw, &installed, 10);
+        assert_eq!(hits.len(), 3);
+        assert!(hits.iter().any(|h| h.pkg == "firefox" && h.installed));
+        assert!(hits.iter().any(|h| h.pkg == "curl" && h.installed));
+        assert!(hits.iter().any(|h| h.pkg == "neovim" && !h.installed));
+
+        let upgradable_raw = "\
+Listing... Done
+firefox/noble-updates 136.0 amd64 [upgradable from: 135.0]
+libfoo/noble-security 2.0 amd64
+";
+        let updates = parse_apt_upgradable(upgradable_raw);
+        assert_eq!(updates.len(), 2);
+        assert_eq!(updates[0].pkg, "firefox");
+        assert_eq!(updates[0].old_version, "135.0");
+        assert_eq!(updates[0].new_version, "136.0");
+        assert_eq!(updates[0].summary, "135.0 -> 136.0");
+        assert_eq!(updates[1].pkg, "libfoo");
+        assert_eq!(updates[1].old_version, "");
+        assert_eq!(updates[1].new_version, "2.0");
+
+        let deb_pkgs = vec!["firefox".to_string(), "neovim".to_string()];
+        let (_, _, d_install, d_root, _) =
+            build_plan_for_env("debian", "apt", "", true, "install", "official", &deb_pkgs)
+                .unwrap();
+        assert!(d_root);
+        assert_eq!(
+            d_install,
+            "sudo apt update && sudo apt install firefox neovim"
+        );
+
+        let (_, _, d_remove, d_rm_root, _) =
+            build_plan_for_env("debian", "apt", "", true, "remove", "official", &deb_pkgs).unwrap();
+        assert!(d_rm_root);
+        assert_eq!(d_remove, "sudo apt remove firefox neovim");
+
+        let (_, _, d_upd, d_upd_root, _) =
+            build_plan_for_env("debian", "apt", "", true, "update", "official", &deb_pkgs).unwrap();
+        assert!(d_upd_root);
+        assert_eq!(
+            d_upd,
+            "sudo apt update && sudo apt install --only-upgrade firefox neovim"
+        );
+
+        let (_, _, d_upd_all, d_all_root, _) =
+            build_plan_for_env("debian", "apt", "", true, "update-all", "official", &[]).unwrap();
+        assert!(d_all_root);
+        assert_eq!(
+            d_upd_all,
+            "sudo apt update && sudo apt upgrade && flatpak update -y"
+        );
     }
 }

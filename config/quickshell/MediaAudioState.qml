@@ -146,7 +146,8 @@ Singleton {
     Process {
         id: spectrumProc
         command: [
-            Quickshell.shellPath("bin/aurora-backend"),
+            Quickshell.shellPath("scripts/run-bin.sh"),
+            "aurora-backend",
             "spectrum",
             "--bars", String(Math.max(8, Math.min(28, ShellState.audioSpectrumBars))),
             "--fps", "30"

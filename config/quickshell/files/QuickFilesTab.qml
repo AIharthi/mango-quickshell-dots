@@ -91,7 +91,7 @@ RowLayout {
                 trashProc.running = true;
             return;
         }
-        const args = [Quickshell.shellPath("bin/aurora-fm"), "list", root.currentPath, "--sort", ShellState.fmSortBy];
+        const args = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-fm", "list", root.currentPath, "--sort", ShellState.fmSortBy];
         if (ShellState.fmShowHidden) args.push("--hidden");
         if (ShellState.fmSortDesc) args.push("--desc");
         if (!ShellState.fmDirsFirst) args.push("--no-dirs-first");
@@ -131,7 +131,7 @@ RowLayout {
 
     Process {
         id: placesProc
-        command: [Quickshell.shellPath("bin/aurora-fm"), "places"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-fm", "places"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -163,7 +163,7 @@ RowLayout {
 
     Process {
         id: trashProc
-        command: [Quickshell.shellPath("bin/aurora-fm"), "trash-list"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-fm", "trash-list"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -596,7 +596,7 @@ RowLayout {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            Quickshell.execDetached([Quickshell.shellPath("bin/aurora-fm"), "terminal", root.currentPath, ShellState.defaultTerminal]);
+                            Quickshell.execDetached([Quickshell.shellPath("scripts/run-bin.sh"), "aurora-fm", "terminal", root.currentPath, ShellState.defaultTerminal]);
                             root.showToast("Terminal opened");
                         }
                     }
@@ -861,7 +861,7 @@ RowLayout {
                                 if (qRow.isDir)
                                     root.navigateTo(qRow.itemPath);
                                 else {
-                                    Quickshell.execDetached([Quickshell.shellPath("bin/aurora-fm"), "open", qRow.itemPath]);
+                                    Quickshell.execDetached([Quickshell.shellPath("scripts/run-bin.sh"), "aurora-fm", "open", qRow.itemPath]);
                                     root.showToast("Opening " + String(qRow.modelData.name || ""));
                                 }
                             }

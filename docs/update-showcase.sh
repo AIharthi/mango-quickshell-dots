@@ -10,6 +10,9 @@ ASSETS_DIR="$SCRIPT_DIR/assets"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 QS_DIR="$CONFIG_DIR/quickshell"
 BACKEND_BIN="$QS_DIR/bin/aurora-backend"
+if [[ ! -x "$BACKEND_BIN" ]]; then
+    BACKEND_BIN="$(command -v aurora-backend 2>/dev/null || true)"
+fi
 
 if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
     echo "ERROR: WAYLAND_DISPLAY is not set. Run inside an active MangoWC session." >&2
@@ -168,7 +171,11 @@ for candidate in foot kitty alacritty wezterm; do
 done
 
 if [[ -n "$TERM_BIN" ]]; then
-    DEMO_CMD="printf '\\033[1mAurora Backend\\033[0m\\n'; \"$BACKEND_BIN\" version 2>/dev/null || true; printf '\\n\\033[1mDistro & Packages\\033[0m\\n'; \"$BACKEND_BIN\" distro 2>/dev/null || cat /etc/os-release; printf '\\n\\033[1mAurora Doctor\\033[0m\\n'; \"$BACKEND_BIN\" doctor 2>/dev/null | head -n 20 || true; sleep 8"
+    if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
+        DEMO_CMD="printf '\\033[1mAurora Backend\\033[0m\\n'; \"$BACKEND_BIN\" version 2>/dev/null || true; printf '\\n\\033[1mDistro & Packages\\033[0m\\n'; \"$BACKEND_BIN\" distro 2>/dev/null || cat /etc/os-release; printf '\\n\\033[1mAurora Doctor\\033[0m\\n'; \"$BACKEND_BIN\" doctor 2>/dev/null | head -n 20 || true; sleep 8"
+    else
+        DEMO_CMD="printf '\\033[1mDistro & Packages\\033[0m\\n'; cat /etc/os-release 2>/dev/null || true; sleep 8"
+    fi
     if [[ "$TERM_BIN" == "foot" || "$TERM_BIN" == "kitty" ]]; then
         "$TERM_BIN" bash -c "$DEMO_CMD" >/dev/null 2>&1 &
     else

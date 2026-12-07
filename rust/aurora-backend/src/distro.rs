@@ -48,6 +48,21 @@ pub fn parse_os_release(txt: &str) -> (&'static str, String) {
         .any(|tok| matches!(tok, "gentoo" | "funtoo"))
     {
         "gentoo"
+    } else if combined.split_whitespace().any(|tok| {
+        matches!(
+            tok,
+            "debian"
+                | "ubuntu"
+                | "linuxmint"
+                | "pop"
+                | "elementary"
+                | "kali"
+                | "zorin"
+                | "raspbian"
+                | "neon"
+        )
+    }) {
+        "debian"
     } else if combined.split_whitespace().any(|tok| tok == "nixos") {
         "nixos"
     } else {
@@ -214,6 +229,153 @@ fn fedora_enabled_repos(repos_dir: &Path) -> Vec<String> {
     repos.sort();
     repos.dedup();
     repos
+}
+
+pub(crate) fn debian_dpkg_installed_count(status_txt: &str) -> u64 {
+    let mut count = 0u64;
+    let mut is_installed = false;
+    for line in status_txt.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if is_installed {
+                count += 1;
+                is_installed = false;
+            }
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("Status:") {
+            is_installed = rest.trim() == "install ok installed";
+        }
+    }
+    if is_installed {
+        count += 1;
+    }
+    count
+}
+
+fn parse_apt_list_line(line: &str) -> Option<String> {
+    let mut s = line.trim();
+    if s.is_empty() || s.starts_with('#') {
+        return None;
+    }
+    if let Some(rest) = s.strip_prefix("deb-src") {
+        if rest.starts_with(char::is_whitespace) || rest.starts_with('[') {
+            return None;
+        }
+    }
+    s = s.strip_prefix("deb")?;
+    if !(s.starts_with(char::is_whitespace) || s.starts_with('[')) {
+        return None;
+    }
+    s = s.trim_start();
+    while s.starts_with('[') {
+        let end = s.find(']')?;
+        s = s[end + 1..].trim_start();
+    }
+    let mut parts = s.split_whitespace();
+    let uri = parts.next()?;
+    if uri.starts_with('#') {
+        return None;
+    }
+    let suite = parts.next()?;
+    if suite.is_empty() || suite.starts_with('#') {
+        return None;
+    }
+    Some(suite.to_string())
+}
+
+pub fn debian_apt_repos_from_sources(list_txts: &[String], deb822_txts: &[String]) -> Vec<String> {
+    let mut repos = Vec::new();
+    for txt in list_txts {
+        for line in txt.lines() {
+            if let Some(suite) = parse_apt_list_line(line) {
+                repos.push(suite);
+            }
+        }
+    }
+    for txt in deb822_txts {
+        let mut enabled = true;
+        let mut suites: Vec<String> = Vec::new();
+        let mut in_suites = false;
+        let flush = |enabled: bool, suites: &mut Vec<String>, repos: &mut Vec<String>| {
+            if enabled && !suites.is_empty() {
+                repos.append(suites);
+            } else {
+                suites.clear();
+            }
+        };
+        for raw_line in txt.lines() {
+            let trimmed = raw_line.trim();
+            if trimmed.is_empty() {
+                flush(enabled, &mut suites, &mut repos);
+                enabled = true;
+                in_suites = false;
+                continue;
+            }
+            if trimmed.starts_with('#') {
+                in_suites = false;
+                continue;
+            }
+            if raw_line.starts_with(' ') || raw_line.starts_with('\t') {
+                if in_suites {
+                    for tok in trimmed.split_whitespace() {
+                        if !tok.starts_with('#') {
+                            suites.push(tok.to_string());
+                        }
+                    }
+                }
+                continue;
+            }
+            in_suites = false;
+            if let Some((k, v)) = trimmed.split_once(':') {
+                let key = k.trim();
+                let val = v.trim();
+                if key.eq_ignore_ascii_case("Enabled") {
+                    enabled = !(val.eq_ignore_ascii_case("no")
+                        || val.eq_ignore_ascii_case("false")
+                        || val == "0");
+                } else if key.eq_ignore_ascii_case("Suites") {
+                    in_suites = true;
+                    for tok in val.split_whitespace() {
+                        if !tok.starts_with('#') {
+                            suites.push(tok.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        flush(enabled, &mut suites, &mut repos);
+    }
+    repos.sort();
+    repos.dedup();
+    repos
+}
+
+fn debian_apt_repos() -> Vec<String> {
+    let mut list_txts = Vec::new();
+    let mut deb822_txts = Vec::new();
+    if let Ok(main_list) = fs::read_to_string("/etc/apt/sources.list") {
+        list_txts.push(main_list);
+    }
+    if let Ok(rd) = fs::read_dir("/etc/apt/sources.list.d") {
+        for ent in rd.flatten() {
+            let path = ent.path();
+            match path.extension().and_then(|e| e.to_str()) {
+                Some("list") => {
+                    if let Ok(txt) = fs::read_to_string(&path) {
+                        list_txts.push(txt);
+                    }
+                }
+                Some("sources") => {
+                    if let Ok(txt) = fs::read_to_string(&path) {
+                        deb822_txts.push(txt);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    debian_apt_repos_from_sources(&list_txts, &deb822_txts)
 }
 
 struct DistroStatus {
@@ -440,6 +602,57 @@ fn gather_status() -> DistroStatus {
                 update_cmd: "sudo dnf upgrade --refresh".to_string(),
             }
         }
+        "debian" => {
+            let status_txt = fs::read_to_string("/var/lib/dpkg/status").unwrap_or_default();
+            let installed_count = debian_dpkg_installed_count(&status_txt);
+            let repos = debian_apt_repos();
+            let mut updates_checked = false;
+            let mut pending_count = 0u64;
+            if which("apt").is_some() {
+                if let Ok(out) = Command::new("apt")
+                    .env("LC_ALL", "C")
+                    .args(["list", "--upgradable"])
+                    .output()
+                {
+                    if out.status.success() {
+                        updates_checked = true;
+                        let s = String::from_utf8_lossy(&out.stdout);
+                        pending_count = s
+                            .lines()
+                            .filter(|l| l.contains("[upgradable from:"))
+                            .count() as u64;
+                    }
+                }
+            }
+            let sync_status = if updates_checked {
+                if pending_count == 0 {
+                    "Up to date".to_string()
+                } else {
+                    format!("{pending_count} updates pending")
+                }
+            } else {
+                "Run apt update to check".to_string()
+            };
+            DistroStatus {
+                family,
+                pretty_name,
+                init_system,
+                seat_manager,
+                has_openrc_user,
+                package_manager: "apt (dpkg)",
+                installed_count,
+                world_count: 0,
+                repos,
+                sync_status,
+                updates_checked,
+                pending_count,
+                db_locked: false,
+                preserved_rebuild: false,
+                aur_helper: String::new(),
+                flatpak_count,
+                update_cmd: "sudo apt update && sudo apt upgrade".to_string(),
+            }
+        }
         "nixos" => {
             let installed_count = if let Some(out) = run_stdout(
                 "nix-store",
@@ -642,6 +855,15 @@ mod tests {
             parse_os_release("NAME=NixOS\nID=nixos\nPRETTY_NAME=\"NixOS 25.05 (Warbler)\"\n");
         assert_eq!(f5, "nixos");
         assert!(p5.contains("NixOS"));
+
+        let (f6, p6) = parse_os_release(
+            "NAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n",
+        );
+        assert_eq!(f6, "debian");
+        assert!(p6.contains("Ubuntu"));
+
+        let (f7, _) = parse_os_release("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n");
+        assert_eq!(f7, "debian");
     }
 
     #[test]
@@ -661,5 +883,32 @@ mod tests {
         let fed = fedora_enabled_repos(&base);
         assert_eq!(fed, vec!["fedora"]);
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn parses_debian_dpkg_and_apt_sources() {
+        let status = "\
+Package: bash
+Status: install ok installed
+Version: 5.2.21-2ubuntu4
+
+Package: old-removed
+Status: deinstall ok config-files
+Version: 1.0
+
+Package: apt
+Status: install ok installed
+Version: 2.7.14
+";
+        assert_eq!(debian_dpkg_installed_count(status), 2);
+
+        let lists = vec![
+            "# comment\ndeb [arch=amd64 signed-by=/usr/share/keyrings/foo.gpg] http://archive.ubuntu.com/ubuntu noble main restricted\ndeb-src http://archive.ubuntu.com/ubuntu noble main\n".to_string(),
+        ];
+        let deb822 = vec![
+            "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: noble-updates noble-security\nComponents: main universe\n\nTypes: deb\nEnabled: no\nSuites: disabled-suite\n".to_string(),
+        ];
+        let repos = debian_apt_repos_from_sources(&lists, &deb822);
+        assert_eq!(repos, vec!["noble", "noble-security", "noble-updates"]);
     }
 }

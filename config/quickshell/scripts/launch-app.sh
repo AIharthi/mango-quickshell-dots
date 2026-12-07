@@ -39,7 +39,7 @@ def desktop_search_dirs():
             seen.add(p)
             dirs.append(p)
     add_dir(os.path.join(data_base, "applications"))
-    for entry in os.environ.get("XDG_DATA_DIRS", "").split(":"):
+    for entry in (os.environ.get("XDG_DATA_DIRS") or "").split(":"):
         if entry:
             add_dir(os.path.join(entry, "applications"))
     add_dir("/run/current-system/sw/share/applications")

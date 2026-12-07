@@ -28,7 +28,7 @@ import json, os, sys
 sddm_dir, sddm_conf, dropin, theme_name = sys.argv[1:5]
 installed = os.path.isdir(sddm_dir) and os.path.isfile(os.path.join(sddm_dir, "Main.qml"))
 real_dir = os.path.realpath(sddm_dir) if os.path.exists(sddm_dir) else sddm_dir
-nix_store = sddm_dir.startswith("/run/current-system/") or real_dir.startswith("/nix/store/")
+nix_store = sddm_dir.startswith("/run/current-system/") or real_dir.startswith("/nix/store/") or os.path.isfile("/etc/NIXOS")
 writable = installed and (not nix_store) and (os.access(sddm_dir, os.W_OK) or (os.path.exists(sddm_conf) and os.access(sddm_conf, os.W_OK)))
 active = False
 for p in (dropin, "/etc/sddm.conf.d/99-aurora-shell.conf", "/etc/sddm.conf.d/99-mango-island.conf", "/etc/sddm.conf.d/mango.conf", "/etc/sddm.conf"):
@@ -48,6 +48,11 @@ print(json.dumps({
     "nixStore": nix_store,
 }))
 PY
+    exit 0
+fi
+
+if [[ -f /etc/NIXOS ]]; then
+    echo "NixOS detected (/etc/NIXOS): configure services.displayManager.sddm.theme = \"aurora-island\" declaratively instead of runtime sync." >&2
     exit 0
 fi
 
