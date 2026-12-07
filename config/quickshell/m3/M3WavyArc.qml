@@ -26,10 +26,10 @@ Item {
     }
 
     Timer {
-        interval: 50
+        interval: 33
         repeat: true
         running: wa.visible && wa.opacity > 0.01 && wa.moving && wa.wavy && !Theme.reducedMotion
-        onTriggered: wa.phase = (Date.now() % 2200) / 2200 * Math.PI * 2
+        onTriggered: wa.phase = (wa.phase + 0.095) % (Math.PI * 2)
     }
 
     onVisibleChanged: {
@@ -66,10 +66,12 @@ Item {
             c.lineCap = "round";
             c.lineWidth = t;
 
-            if (f < 0.99) {
+            const trackStart = s + len + 0.22;
+            const trackEnd = s + Math.PI * 2 - 0.22;
+            if (trackStart < trackEnd) {
                 c.strokeStyle = wa.track;
                 c.beginPath();
-                c.arc(cx, cy, r, s + len + 0.22, s + Math.PI * 2 - 0.22);
+                c.arc(cx, cy, r, trackStart, trackEnd);
                 c.stroke();
             }
 

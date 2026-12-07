@@ -609,7 +609,7 @@ ColumnLayout {
                     border.width: 0
                     scale: runDocMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: runDocLbl
@@ -641,7 +641,7 @@ ColumnLayout {
                     border.color: Theme.success
                     scale: copyDocMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: copyDocLbl
@@ -1763,7 +1763,7 @@ ColumnLayout {
                     scale: diskRowMouse.pressed ? 0.99 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     ColumnLayout {
                         id: diskInner
@@ -1823,7 +1823,7 @@ ColumnLayout {
 
                                 Behavior on width {
                                     enabled: !Theme.reducedMotion
-                                    NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                                    NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
                                 }
                             }
                         }
@@ -2491,11 +2491,11 @@ ColumnLayout {
 
                 Behavior on color {
                     enabled: !Theme.reducedMotion
-                    ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                    ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                 }
                 Behavior on scale {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                 }
 
                 Text {
@@ -2530,11 +2530,11 @@ ColumnLayout {
 
                 Behavior on color {
                     enabled: !Theme.reducedMotion
-                    ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                    ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                 }
                 Behavior on scale {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                 }
 
                 Text {
@@ -2669,7 +2669,7 @@ ColumnLayout {
                     color: bkpMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                     scale: bkpMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text { id: bkpLbl; anchors.centerIn: parent; text: "Export Backup"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.fgPrimary }
                     MouseArea { id: bkpMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.exportBackup() }
@@ -2698,7 +2698,7 @@ ColumnLayout {
                         border.color: bkpItem.confirming ? Theme.warning : (bkpItemMouse.containsMouse ? Theme.primary : Theme.cardBorder)
                         scale: bkpItemMouse.pressed ? 0.95 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: bkpItemRow
@@ -2757,7 +2757,7 @@ ColumnLayout {
                     border.color: root.confirmResetApp ? Theme.warning : Theme.cardBorder
                     scale: rstSysAppMouse.pressed ? 0.96 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -2798,7 +2798,7 @@ ColumnLayout {
                     border.color: root.confirmResetBar ? Theme.secondary : Theme.cardBorder
                     scale: rstSysBarMouse.pressed ? 0.96 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -2839,7 +2839,7 @@ ColumnLayout {
                     border.color: root.confirmFactoryAll ? Theme.error : Theme.withAlpha(Theme.error, 0.45)
                     scale: rstFactoryMouse.pressed ? 0.96 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent

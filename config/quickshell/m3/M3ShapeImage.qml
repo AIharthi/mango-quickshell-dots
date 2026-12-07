@@ -18,8 +18,8 @@ Item {
     property string held: ""
 
     RotationAnimation on rotation {
-        from: 0
-        to: 360
+        from: si.rotation
+        to: si.rotation + 360
         duration: si.spinDurationMs
         loops: Animation.Infinite
         running: si.spinning && si.visible && !Theme.reducedMotion && !Theme.isSimple

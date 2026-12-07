@@ -74,6 +74,9 @@ RowLayout {
             calSlideAnim.stop();
             root.calSlideX = delta > 0 ? 12 : -12;
             calSlideAnim.start();
+        } else {
+            calSlideAnim.stop();
+            root.calSlideX = 0;
         }
     }
 
@@ -86,6 +89,9 @@ RowLayout {
             calSlideAnim.stop();
             root.calSlideX = -10;
             calSlideAnim.start();
+        } else {
+            calSlideAnim.stop();
+            root.calSlideX = 0;
         }
     }
 

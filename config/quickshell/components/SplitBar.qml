@@ -155,9 +155,9 @@ Item {
                 color: spMenuMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
                 scale: spMenuMouse.pressed ? 0.92 : 1.0
 
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Theme.m3Springy } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100 } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 Text {
                     anchors.centerIn: parent

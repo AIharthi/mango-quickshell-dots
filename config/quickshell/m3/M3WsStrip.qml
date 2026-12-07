@@ -87,7 +87,7 @@ Item {
                 Behavior on width {
                     enabled: !Theme.reducedMotion
                     NumberAnimation {
-                        duration: 240
+                        duration: Theme.animSlow
                         easing.type: Theme.m3Springy
                         easing.overshoot: 1.4
                     }
@@ -114,7 +114,7 @@ Item {
 
                     Behavior on height {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 220; easing.type: Theme.m3Springy; easing.overshoot: 1.4 }
+                        NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy; easing.overshoot: 1.4 }
                     }
                     Behavior on color {
                         enabled: !Theme.reducedMotion

@@ -332,6 +332,8 @@ ClippingRectangle {
                     onTextChanged: {
                         if (!Theme.reducedMotion && visible)
                             cardLyricPulse.restart();
+                        else
+                            opacity = 1.0;
                     }
 
                     NumberAnimation {
@@ -340,7 +342,7 @@ ClippingRectangle {
                         property: "opacity"
                         from: 0.45
                         to: 1.0
-                        duration: 150
+                        duration: Theme.animNormal
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -454,10 +456,10 @@ ClippingRectangle {
 
                         Behavior on radius {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 240; easing.type: Theme.m3Springy; easing.overshoot: 1.5 }
+                            NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy; easing.overshoot: 1.5 }
                         }
-                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 130 } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                         Text {
                             anchors.centerIn: parent

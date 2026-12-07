@@ -81,15 +81,15 @@ Rectangle {
 
                 Behavior on color {
                     enabled: !Theme.reducedMotion
-                    ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                    ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                 }
                 Behavior on radius {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 150 }
+                    NumberAnimation { duration: Theme.animNormal }
                 }
                 Behavior on scale {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 90 }
+                    NumberAnimation { duration: Theme.animFast }
                 }
 
                 RowLayout {

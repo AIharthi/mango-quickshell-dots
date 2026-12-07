@@ -32,14 +32,14 @@ Row {
             color: on ? Theme.m3Primary : (segMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
             scale: segMouse.pressed ? 0.96 : 1.0
 
-            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 160 } }
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
             Behavior on radius {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 240; easing.type: Theme.m3Springy; easing.overshoot: 1.4 }
+                NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy; easing.overshoot: 1.4 }
             }
             Behavior on width {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 260; easing.type: Theme.m3Springy; easing.overshoot: 1.3 }
+                NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy; easing.overshoot: 1.3 }
             }
             Behavior on scale {
                 enabled: !Theme.reducedMotion

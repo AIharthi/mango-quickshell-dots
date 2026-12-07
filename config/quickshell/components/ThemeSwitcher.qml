@@ -113,9 +113,9 @@ ColumnLayout {
                                 : (modeMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
                             scale: modeMouse.pressed ? 0.95 : 1.0
 
-                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 id: modeContent
@@ -169,8 +169,8 @@ ColumnLayout {
                 scale: rndMouse.pressed ? 0.96 : 1.0
 
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 Text {
                     id: rndLbl
@@ -201,8 +201,8 @@ ColumnLayout {
                 scale: stuMouse.pressed ? 0.96 : 1.0
 
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 Text {
                     id: stuLbl
@@ -253,8 +253,8 @@ ColumnLayout {
                 scale: schemeArea.pressed ? 0.96 : 1.0
 
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 RowLayout {
                     id: schemeRow
@@ -303,8 +303,8 @@ ColumnLayout {
                 scale: rndMouseNarrow.pressed ? 0.96 : 1.0
 
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 Text {
                     id: rndLblNarrow
@@ -333,8 +333,8 @@ ColumnLayout {
                 scale: stuMouseNarrow.pressed ? 0.96 : 1.0
 
                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 Text {
                     id: stuLblNarrow
@@ -419,9 +419,9 @@ ColumnLayout {
                             : (presetMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                         scale: presetMouse.pressed ? 0.96 : 1.0
 
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: presetChipRow
@@ -504,9 +504,9 @@ ColumnLayout {
                             : (custMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                         scale: custMouse.pressed ? 0.96 : 1.0
 
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: custChipRow
@@ -640,8 +640,8 @@ ColumnLayout {
                         border.color: accChip.isSelected ? Theme.m3Ink : Theme.m3Line
                         scale: accChip.isSelected ? 1.12 : (accMouse.containsMouse ? 1.08 : 1.0)
 
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100 } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                         Text {
                             anchors.centerIn: parent
@@ -730,7 +730,7 @@ ColumnLayout {
 
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                     }
 
                     ClippingRectangle {

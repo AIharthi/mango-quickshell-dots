@@ -173,19 +173,19 @@ PanelWindow {
 
         Behavior on scale {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
         Behavior on radius {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on color {
             enabled: !Theme.reducedMotion
-            ColorAnimation { duration: 140 }
+            ColorAnimation { duration: Theme.animNormal }
         }
         Behavior on border.color {
             enabled: !Theme.reducedMotion
-            ColorAnimation { duration: 140 }
+            ColorAnimation { duration: Theme.animNormal }
         }
 
         // Bottom active indicator pill (replaces AI wireframe outline)
@@ -231,9 +231,20 @@ PanelWindow {
                     }
                 }
 
-                NumberAnimation on width {
+                Connections {
+                    target: Theme
+                    function onReducedMotionChanged(): void {
+                        if (Theme.reducedMotion && confirmShrinkAnim.running) {
+                            confirmShrinkAnim.stop();
+                            confirmFill.width = confirmTrack.width;
+                        }
+                    }
+                }
+
+                NumberAnimation {
                     id: confirmShrinkAnim
-                    running: false
+                    target: confirmFill
+                    property: "width"
                     to: 0
                     duration: 4000
                     easing.type: Easing.Linear
@@ -252,7 +263,7 @@ PanelWindow {
 
             Behavior on color {
                 enabled: !Theme.reducedMotion
-                ColorAnimation { duration: 140 }
+                ColorAnimation { duration: Theme.animNormal }
             }
 
             Text {
@@ -265,7 +276,7 @@ PanelWindow {
 
                 Behavior on color {
                     enabled: !Theme.reducedMotion
-                    ColorAnimation { duration: 140 }
+                    ColorAnimation { duration: Theme.animNormal }
                 }
             }
         }
@@ -290,7 +301,7 @@ PanelWindow {
 
                 Behavior on color {
                     enabled: !Theme.reducedMotion
-                    ColorAnimation { duration: 140 }
+                    ColorAnimation { duration: Theme.animNormal }
                 }
                 Behavior on scale {
                     enabled: !Theme.reducedMotion
@@ -312,7 +323,7 @@ PanelWindow {
 
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 140 }
+                        ColorAnimation { duration: Theme.animNormal }
                     }
                 }
             }
@@ -385,7 +396,7 @@ PanelWindow {
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
             }
 
             MouseArea {
@@ -414,7 +425,7 @@ PanelWindow {
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
             }
             Behavior on scale {
                 enabled: !Theme.reducedMotion

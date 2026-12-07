@@ -507,11 +507,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         RowLayout {
@@ -630,7 +630,7 @@ ColumnLayout {
                     border.color: root.confirmResetTheme ? Theme.warning : Theme.cardBorder
                     scale: rstThmMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: rstThmLbl
@@ -672,7 +672,7 @@ ColumnLayout {
 
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                     }
 
                     RowLayout {
@@ -735,7 +735,7 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
 
                         Text {
@@ -835,7 +835,7 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
 
                         RowLayout {
@@ -964,7 +964,7 @@ ColumnLayout {
 
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         MouseArea {
@@ -1048,7 +1048,7 @@ ColumnLayout {
                     color: genMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                     scale: genMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: genLbl
@@ -1084,7 +1084,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: solidUseMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: solidUseLbl
@@ -1174,7 +1174,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: rndMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: rndLbl
@@ -1205,7 +1205,7 @@ ColumnLayout {
                     color: reExtMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                     scale: reExtMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: reExtLbl
@@ -1290,7 +1290,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: setDirMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: setDirLbl
@@ -1349,7 +1349,7 @@ ColumnLayout {
                             border.width: 1
                             border.color: Theme.hairlineBorder
                             scale: solidSwatchMouse.pressed ? 0.88 : (solidSwatchMouse.containsMouse ? 1.12 : 1.0)
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1429,7 +1429,7 @@ ColumnLayout {
                         color: wpClrMouse.containsMouse ? Theme.hoverBg : "transparent"
                         scale: wpClrMouse.pressed ? 0.90 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.fgSurfaceVariant }
                         MouseArea {
@@ -1487,7 +1487,7 @@ ColumnLayout {
                         border.color: Theme.primary
                         scale: wpTileMouse.pressed ? 0.96 : (wpTileMouse.containsMouse ? 1.02 : 1.0)
                         Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Image {
                             anchors.fill: parent
@@ -1948,7 +1948,7 @@ ColumnLayout {
                     color: saveThemeMouse.containsMouse ? Qt.lighter(Theme.secondary, 1.08) : Theme.secondary
                     scale: saveThemeMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: saveThemeLbl
@@ -2033,7 +2033,7 @@ ColumnLayout {
                             color: cApMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                             scale: cApMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: cApLbl
@@ -2066,7 +2066,7 @@ ColumnLayout {
                             border.color: Theme.cardBorder
                             scale: cExMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: cExLbl
@@ -2095,7 +2095,7 @@ ColumnLayout {
                             border.color: custItem.confirmingDel ? Theme.error : Theme.cardBorder
                             scale: cDelMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: cDelLbl
@@ -2190,7 +2190,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: impMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: impLbl
@@ -2257,7 +2257,7 @@ ColumnLayout {
                     color: applyWmMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                     scale: applyWmMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: applyWmLbl
@@ -2364,7 +2364,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: fSetMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: fSetLbl
@@ -2407,7 +2407,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: fClrMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: fClrLbl
@@ -2517,7 +2517,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: bSetMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: bSetLbl
@@ -2560,7 +2560,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: bClrMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: bClrLbl

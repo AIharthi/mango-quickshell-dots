@@ -312,11 +312,11 @@ ColumnLayout {
 
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                     }
 
                     Text {
@@ -383,11 +383,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         RowLayout {
@@ -586,7 +586,7 @@ ColumnLayout {
                             : (shapeMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                         border.width: shapeTile.isSel ? 2 : 0
                         border.color: Theme.m3Primary
-                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 130 } }
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
                         Column {
                             anchors.centerIn: parent
@@ -1227,11 +1227,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         Text {
@@ -1404,11 +1404,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         RowLayout {
@@ -1477,11 +1477,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         Text {
@@ -1542,11 +1542,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         Text {
@@ -1824,11 +1824,11 @@ ColumnLayout {
 
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                     }
 
                     Text {
@@ -1902,11 +1902,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         Text {
@@ -1963,11 +1963,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         Text {
@@ -2027,11 +2027,11 @@ ColumnLayout {
 
                         Behavior on color {
                             enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                         }
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         Text {

@@ -261,7 +261,7 @@ PanelWindow {
             opacity: visible ? 1.0 : 0.0
             z: 20
 
-            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 120 } }
+            Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
             Rectangle {
                 implicitWidth: 22
@@ -503,7 +503,7 @@ PanelWindow {
 
                 Behavior on width {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
                 }
             }
         }
@@ -545,7 +545,7 @@ PanelWindow {
                     height: width
                     radius: width / 2
                     color: Theme.withAlpha(Theme.m3Primary, MediaAudioState.isPlaying ? (0.14 + MediaAudioState.energy * 0.24) : 0.04)
-                    Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                    Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
                 }
 
                 Item {
@@ -789,7 +789,7 @@ PanelWindow {
                         scale: wgPlayMouse.pressed ? 0.92 : 1.0
                         opacity: (MediaAudioState.hasPlayer && mediaFrame.player.canTogglePlaying) ? 1.0 : 0.45
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 180; easing.type: Theme.m3Springy } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
                         Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: mediaFrame.isPlaying ? "󰏤" : "󰐊"; font.family: Theme.iconFont; font.pixelSize: 15; color: Theme.m3OnPrimary }
                         MouseArea { id: wgPlayMouse; anchors.fill: parent; hoverEnabled: true; enabled: MediaAudioState.hasPlayer && mediaFrame.player.canTogglePlaying; cursorShape: Qt.PointingHandCursor; onClicked: mediaFrame.player.togglePlaying() }
@@ -980,7 +980,7 @@ PanelWindow {
                             radius: 1.5
                             color: Number(histCol.modelData) > 85 ? Theme.m3Error : Theme.m3Primary
                             opacity: 0.35 + (Number(histCol.modelData) / 100.0) * 0.65
-                            Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                            Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic } }
                         }
                     }
                 }

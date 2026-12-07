@@ -13,19 +13,53 @@ PanelWindow {
     property bool isOpen: true
     property string initialPath: "~"
     property bool _entered: false
+    property bool _closing: false
     readonly property bool shown: root.isOpen && root._entered
 
     signal closeRequested()
     signal openSettingsRequested(string page)
 
-    Component.onCompleted: Qt.callLater(() => { root._entered = true; })
+    visible: root.isOpen || root._closing
+
+    Timer {
+        id: hideWinTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen) {
+                root._closing = false;
+                root._entered = false;
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (Theme.reducedMotion)
+            root._entered = root.isOpen;
+        else
+            Qt.callLater(() => { if (root.isOpen) root._entered = true; });
+    }
     onIsOpenChanged: {
-        if (!isOpen) {
+        if (isOpen) {
+            hideWinTimer.stop();
+            root._closing = false;
+            if (Theme.reducedMotion)
+                root._entered = true;
+            else if (!root._entered)
+                Qt.callLater(() => { if (root.isOpen) root._entered = true; });
+        } else {
             customizeOpen = false;
             contextOpen = false;
             promptOpen = false;
             pathEditOpen = false;
             lightboxPath = "";
+            if (!Theme.reducedMotion) {
+                root._closing = true;
+                hideWinTimer.restart();
+            } else {
+                root._closing = false;
+                root._entered = false;
+            }
         }
     }
 
@@ -1444,7 +1478,7 @@ PanelWindow {
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
 
             MouseArea {
@@ -1575,7 +1609,7 @@ PanelWindow {
                                         ? Theme.m3Primary
                                         : (tcMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150 } }
+                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
 
                                     RowLayout {
                                         id: tabInner
@@ -1639,7 +1673,7 @@ PanelWindow {
                                 color: newTabMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                                 scale: newTabMouse.pressed ? 0.94 : 1.0
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                 Text { anchors.centerIn: parent; text: "󰐕"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(12); color: Theme.m3Ink }
                                 MouseArea {
                                     id: newTabMouse
@@ -1676,7 +1710,7 @@ PanelWindow {
                                     scale: qvmMouse.pressed ? 0.94 : 1.0
                                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                     Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                     Text { anchors.centerIn: parent; text: qvmBtn.modelData.icon; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: qvmBtn.sel ? Theme.m3OnPrimary : Theme.m3InkDim }
                                     MouseArea { id: qvmMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmViewMode", qvmBtn.modelData.id) }
                                 }
@@ -1692,7 +1726,7 @@ PanelWindow {
                             scale: dpMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰤼"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: ShellState.fmDualPane ? Theme.m3OnPrimary : Theme.m3InkDim }
                             MouseArea { id: dpMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmDualPane", !ShellState.fmDualPane) }
                         }
@@ -1706,7 +1740,7 @@ PanelWindow {
                             scale: pvMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰈙"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: ShellState.fmPreviewVisible ? Theme.m3OnPrimary : Theme.m3InkDim }
                             MouseArea { id: pvMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmPreviewVisible", !ShellState.fmPreviewVisible) }
                         }
@@ -1720,7 +1754,7 @@ PanelWindow {
                             scale: custMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: custLbl
@@ -1748,7 +1782,7 @@ PanelWindow {
                             color: stgMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                             scale: stgMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3InkDim }
                             MouseArea {
                                 id: stgMouse
@@ -1770,7 +1804,7 @@ PanelWindow {
                             color: clsWinMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceHigh
                             scale: clsWinMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: clsWinMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.m3InkDim }
                             MouseArea { id: clsWinMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.closeRequested() }
                         }
@@ -1793,7 +1827,7 @@ PanelWindow {
                         scale: bkMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰁍"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: bkMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.goBack() }
                     }
@@ -1806,7 +1840,7 @@ PanelWindow {
                         scale: fwMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰁔"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: fwMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.goForward() }
                     }
@@ -1819,7 +1853,7 @@ PanelWindow {
                         scale: upBtnMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰁝"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: upBtnMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.goUp() }
                     }
@@ -1883,7 +1917,7 @@ PanelWindow {
                                                 color: cbMouse.containsMouse ? Theme.hoverBg : "transparent"
                                                 scale: cbMouse.pressed ? 0.96 : 1.0
                                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                                 RowLayout {
                                                     id: cbRow
@@ -1925,7 +1959,7 @@ PanelWindow {
                                 color: edPathMouse.containsMouse ? Theme.hoverBg : "transparent"
                                 scale: edPathMouse.pressed ? 0.94 : 1.0
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                 Text { anchors.centerIn: parent; text: "󰑕"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: Theme.fgSurfaceVariant }
                                 MouseArea {
                                     id: edPathMouse
@@ -2025,7 +2059,7 @@ PanelWindow {
                                 border.color: fstyle.accent
                                 scale: recMouse.pressed ? 0.94 : 1.0
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     id: recLbl
@@ -2062,7 +2096,7 @@ PanelWindow {
                         scale: mkdMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰉖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: mkdMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openPrompt("mkdir", "New Folder Name", "New Folder", null) }
                     }
@@ -2074,7 +2108,7 @@ PanelWindow {
                         scale: mkfMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰈤"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea { id: mkfMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openPrompt("touch", "New File Name", "notes.txt", null) }
                     }
@@ -2087,7 +2121,7 @@ PanelWindow {
                         scale: srtMouse.pressed ? 0.95 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: sortLbl
@@ -2127,7 +2161,7 @@ PanelWindow {
                         scale: hidMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: ShellState.fmShowHidden ? "󰈈" : "󰈉"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: ShellState.fmShowHidden ? Theme.m3OnPrimary : Theme.m3InkDim }
                         MouseArea { id: hidMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setPref("fmShowHidden", !ShellState.fmShowHidden) }
                     }
@@ -2139,7 +2173,7 @@ PanelWindow {
                         scale: trmMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { anchors.centerIn: parent; text: "󰆍"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: Theme.m3Ink }
                         MouseArea {
                             id: trmMouse
@@ -2319,7 +2353,7 @@ PanelWindow {
                                         color: pinBmMouse.containsMouse ? Theme.hoverBg : "transparent"
                                         scale: pinBmMouse.pressed ? 0.92 : 1.0
                                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                         Text { anchors.centerIn: parent; text: "󰐕"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: fstyle.accent }
                                         MouseArea {
                                             id: pinBmMouse
@@ -2392,7 +2426,7 @@ PanelWindow {
                                                 scale: upBmMouse.pressed ? 0.90 : 1.0
                                                 z: 2
                                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                                 Text { anchors.centerIn: parent; text: "󰅃"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.fgSurfaceVariant }
                                                 MouseArea {
                                                     id: upBmMouse
@@ -2413,7 +2447,7 @@ PanelWindow {
                                                 scale: dnBmMouse.pressed ? 0.90 : 1.0
                                                 z: 2
                                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                                 Text { anchors.centerIn: parent; text: "󰅀"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.fgSurfaceVariant }
                                                 MouseArea {
                                                     id: dnBmMouse
@@ -2434,7 +2468,7 @@ PanelWindow {
                                                 scale: rmBmMouse.pressed ? 0.90 : 1.0
                                                 z: 2
                                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                                 Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(9); color: Theme.error }
                                                 MouseArea {
                                                     id: rmBmMouse
@@ -2699,7 +2733,7 @@ PanelWindow {
                                     color: cpOtherMouse.containsMouse ? fstyle.accent : Theme.withAlpha(fstyle.accent, 0.20)
                                     scale: cpOtherMouse.pressed ? 0.94 : 1.0
                                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                     Text { id: cpOtherLbl; anchors.centerIn: parent; text: "F5 Copy to Other Pane"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: cpOtherMouse.containsMouse ? fstyle.onAccent : fstyle.accent }
                                     MouseArea { id: cpOtherMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.transferToOtherPane(false) }
                                 }
@@ -2710,7 +2744,7 @@ PanelWindow {
                                     border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
                                     scale: mvOtherMouse.pressed ? 0.94 : 1.0
                                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                     Text { id: mvOtherLbl; anchors.centerIn: parent; text: "F6 Move to Other Pane"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.fgSurface }
                                     MouseArea { id: mvOtherMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.transferToOtherPane(true) }
                                 }
@@ -2972,7 +3006,7 @@ PanelWindow {
                             scale: undoBtnMouse.pressed ? 0.94 : 1.0
 
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: undoLbl
@@ -3233,7 +3267,7 @@ PanelWindow {
 
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -3266,7 +3300,7 @@ PanelWindow {
                             border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
                             scale: prCancelMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
                             MouseArea { id: prCancelMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.promptOpen = false }
                         }
@@ -3276,7 +3310,7 @@ PanelWindow {
                             readonly property bool danger: root.promptKind === "delete" || root.promptKind === "empty_trash"
                             color: danger ? Theme.error : fstyle.accent
                             scale: prApplyMouse.pressed ? 0.95 : 1.0
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: parent.danger ? "Confirm" : "Apply"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: parent.danger ? Theme.fgError : fstyle.onAccent }
                             MouseArea { id: prApplyMouse; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.submitPrompt() }
                         }
@@ -3345,7 +3379,7 @@ PanelWindow {
                             color: brClsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.subCardBg
                             scale: brClsMouse.pressed ? 0.92 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: brClsMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.fgSurfaceVariant }
                             MouseArea { id: brClsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchRenameOpen = false }
                         }
@@ -3474,7 +3508,7 @@ PanelWindow {
                                 color: brNumDec.containsMouse ? Theme.hoverBg : Theme.subCardBg
                                 scale: brNumDec.pressed ? 0.92 : 1.0
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
                                 Text { anchors.centerIn: parent; text: "-"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.fgSurface }
                                 MouseArea { id: brNumDec; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchStartNum = Math.max(0, root.batchStartNum - 1) }
                             }
@@ -3489,7 +3523,7 @@ PanelWindow {
                                 color: brNumInc.containsMouse ? Theme.hoverBg : Theme.subCardBg
                                 scale: brNumInc.pressed ? 0.92 : 1.0
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
                                 Text { anchors.centerIn: parent; text: "+"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.fgSurface }
                                 MouseArea { id: brNumInc; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchStartNum = root.batchStartNum + 1 }
                             }
@@ -3523,7 +3557,7 @@ PanelWindow {
                                 scale: caseMouse.pressed ? 0.95 : 1.0
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                 Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                 Text {
                                     anchors.centerIn: parent
                                     text: caseChip.modelData.label
@@ -3626,7 +3660,7 @@ PanelWindow {
                             border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
                             scale: brCanMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
                             MouseArea { id: brCanMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.batchRenameOpen = false }
                         }
@@ -3638,7 +3672,7 @@ PanelWindow {
                             opacity: canApply ? 1.0 : 0.45
                             scale: brAppMouse.pressed && canApply ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "Apply Rename"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: parent.canApply ? fstyle.onAccent : Theme.fgSurfaceVariant }
                             MouseArea { id: brAppMouse; anchors.fill: parent; enabled: parent.canApply; hoverEnabled: true; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: root.applyBatchRename() }
                         }
@@ -3719,7 +3753,7 @@ PanelWindow {
                             color: prpClsMouse.containsMouse ? Theme.m3ErrorContainer : Theme.subCardBg
                             scale: prpClsMouse.pressed ? 0.92 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(11); color: prpClsMouse.containsMouse ? Theme.m3OnErrorContainer : Theme.fgSurfaceVariant }
                             MouseArea { id: prpClsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.propsModalOpen = false }
                         }
@@ -3836,7 +3870,7 @@ PanelWindow {
                                             scale: chmBitMouse.pressed ? 0.94 : 1.0
                                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: chmBitBtn.modelData.lbl
@@ -3959,7 +3993,7 @@ PanelWindow {
                             border.width: 1; border.color: Theme.cardBorder
                             scale: prpCpMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
                             Text { anchors.centerIn: parent; text: "Copy Path"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
                             MouseArea {
                                 id: prpCpMouse
@@ -3983,7 +4017,7 @@ PanelWindow {
                             border.width: Theme.activeControlBorderWidth; border.color: Theme.cardBorder
                             scale: prpCanMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
                             Text { anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurface }
                             MouseArea { id: prpCanMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.propsModalOpen = false }
                         }
@@ -3993,7 +4027,7 @@ PanelWindow {
                             color: prpAppMouse.containsMouse ? Qt.lighter(fstyle.accent, 1.08) : fstyle.accent
                             scale: prpAppMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
                             Text { anchors.centerIn: parent; text: "Apply Chmod"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: fstyle.onAccent }
                             MouseArea { id: prpAppMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.applyPropertiesChmod() }
                         }
@@ -4058,7 +4092,7 @@ PanelWindow {
 
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent

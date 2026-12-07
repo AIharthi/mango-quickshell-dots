@@ -176,7 +176,7 @@ Item {
 
                 Behavior on width {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
                 }
             }
         }
@@ -299,7 +299,7 @@ Item {
                                 return "transparent";
                             }
                             scale: spMouse.pressed ? 0.92 : 1.0
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                             RowLayout {
                                 anchors.centerIn: parent
@@ -492,9 +492,9 @@ Item {
                             clip: true
                             scale: ccMouse.pressed ? 0.96 : 1.0
 
-                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 200; easing.type: Theme.m3Springy } }
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy } }
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -890,7 +890,7 @@ Item {
                             implicitWidth: 52; implicitHeight: 36; radius: Theme.isSimple ? 0 : Theme.r(stPlayMouse.pressed ? 11 : (root.isPlaying ? 14 : 18))
                             color: Theme.m3Primary
                             opacity: (root.hasPlayer && root.player.canTogglePlaying) ? 1.0 : 0.45
-                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 220; easing.type: Theme.m3Springy } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy } }
                             Text { anchors.centerIn: parent; text: root.isPlaying ? "󰏤" : "󰐊"; font.family: Theme.iconFont; font.pixelSize: 18; color: Theme.m3OnPrimary }
                             MouseArea { id: stPlayMouse; anchors.fill: parent; hoverEnabled: true; enabled: root.hasPlayer && root.player.canTogglePlaying; cursorShape: Qt.PointingHandCursor; onClicked: root.player.togglePlaying() }
                         }

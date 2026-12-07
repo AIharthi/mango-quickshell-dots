@@ -267,7 +267,7 @@ ColumnLayout {
 
                                     Behavior on width {
                                         enabled: !Theme.reducedMotion
-                                        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                                        NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
                                     }
                                 }
                             }
@@ -335,7 +335,7 @@ ColumnLayout {
                         border.color: Theme.primary
                         scale: sortMouse.pressed ? 0.95 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: sortTxt
@@ -567,7 +567,7 @@ ColumnLayout {
                         border.color: Theme.secondary
                         scale: svcFiltMouse.pressed ? 0.95 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: svcFiltTxt

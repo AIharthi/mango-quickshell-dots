@@ -34,6 +34,9 @@ ColumnLayout {
             calSlideAnim.stop();
             ov.calSlideX = delta > 0 ? 12 : -12;
             calSlideAnim.start();
+        } else {
+            calSlideAnim.stop();
+            ov.calSlideX = 0;
         }
     }
 
@@ -46,6 +49,9 @@ ColumnLayout {
             calSlideAnim.stop();
             ov.calSlideX = -10;
             calSlideAnim.start();
+        } else {
+            calSlideAnim.stop();
+            ov.calSlideX = 0;
         }
     }
 

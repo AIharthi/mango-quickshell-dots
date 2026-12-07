@@ -480,9 +480,9 @@ ColumnLayout {
                             ? Theme.m3Primary
                             : (profMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                         scale: profMouse.pressed ? 0.95 : 1.0
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150 } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: profRow
@@ -691,9 +691,9 @@ ColumnLayout {
                         ? Theme.m3Primary
                         : (subTabMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
                     scale: subTabMouse.pressed ? 0.96 : 1.0
-                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150 } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     RowLayout {
                         anchors.centerIn: parent

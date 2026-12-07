@@ -15,15 +15,22 @@ PanelWindow {
     signal closeRequested()
     signal openSettingsRequested(string page)
 
-    Component.onCompleted: Qt.callLater(() => { root._entered = true; })
+    Component.onCompleted: {
+        if (Theme.reducedMotion)
+            root._entered = root.isOpen;
+        else
+            Qt.callLater(() => { if (root.isOpen) root._entered = true; });
+    }
 
     Timer {
         id: hideWinTimer
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.isOpen)
+            if (!root.isOpen) {
                 root._closing = false;
+                root._entered = false;
+            }
         }
     }
 
@@ -31,11 +38,16 @@ PanelWindow {
         if (root.isOpen) {
             hideWinTimer.stop();
             root._closing = false;
+            if (Theme.reducedMotion)
+                root._entered = true;
+            else if (!root._entered)
+                Qt.callLater(() => { if (root.isOpen) root._entered = true; });
         } else if (!Theme.reducedMotion) {
             root._closing = true;
             hideWinTimer.restart();
         } else {
             root._closing = false;
+            root._entered = false;
         }
     }
 

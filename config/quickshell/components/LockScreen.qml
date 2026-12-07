@@ -602,7 +602,7 @@ Item {
 
                 Behavior on opacity {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
                 }
                 Behavior on scale {
                     enabled: !Theme.reducedMotion
@@ -668,7 +668,7 @@ Item {
 
                 Behavior on opacity {
                     enabled: !Theme.reducedMotion
-                    NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
                 }
             }
 
@@ -681,7 +681,7 @@ Item {
                 opacity: lockSurf.cardVisible ? 1.0 : 0.0
                 scale: Theme.reducedMotion ? 1.0 : (root._unlocking ? 1.04 : (root._revealed ? 1.0 : 0.94))
 
-                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
 
                 // --- Card 1: Month & Today Calendar ---
@@ -1370,8 +1370,8 @@ Item {
 
                 Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy; easing.overshoot: 1.15 } }
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140 } }
-                Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140 } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
+                Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
 
                 Text {
                     id: errTxt
@@ -1396,7 +1396,7 @@ Item {
                     y: Theme.reducedMotion ? 0 : (lockSurf.cardVisible ? 0 : 24)
                     Behavior on y { enabled: !Theme.reducedMotion; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
                 }
-                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic } }
 
                 // Left Info Pill (Battery + Keyboard Layout + Focus Timer + Privacy-Safe Unread + DND)
                 Rectangle {
@@ -1596,8 +1596,8 @@ Item {
                         ? Theme.m3Error
                         : (pwdInput.activeFocus ? Theme.m3Primary : Theme.m3Line)
 
-                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
-                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
+                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
 
                     transform: Translate {
                         id: pwdShake
@@ -1631,8 +1631,8 @@ Item {
                                     ? Theme.m3OnErrorContainer
                                     : (pwdInput.activeFocus ? Theme.m3Primary : Theme.m3InkDim))
 
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Theme.m3Springy; easing.overshoot: 1.25 } }
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140 } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy; easing.overshoot: 1.25 } }
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
 
                             RotationAnimation on rotation {
                                 from: 0

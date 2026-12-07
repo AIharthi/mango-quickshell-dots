@@ -37,7 +37,7 @@ Item {
 
         Behavior on width {
             enabled: !sl.dragging && !Theme.reducedMotion
-            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
     }
 
@@ -52,7 +52,7 @@ Item {
 
         Behavior on x {
             enabled: !sl.dragging && !Theme.reducedMotion
-            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
@@ -78,11 +78,11 @@ Item {
 
         Behavior on x {
             enabled: !sl.dragging && !Theme.reducedMotion
-            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on height {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 110 }
+            NumberAnimation { duration: Theme.animFast }
         }
 
         Rectangle {

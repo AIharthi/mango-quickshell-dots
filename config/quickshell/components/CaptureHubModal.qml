@@ -45,8 +45,10 @@ PanelWindow {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.isOpen)
+            if (!root.isOpen) {
                 root._closing = false;
+                root._entered = false;
+            }
         }
     }
 
@@ -243,18 +245,25 @@ PanelWindow {
         capGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
     }
 
-    Component.onCompleted: Qt.callLater(() => {
-        root._entered = true;
+    Component.onCompleted: {
+        if (Theme.reducedMotion)
+            root._entered = root.isOpen;
+        else
+            Qt.callLater(() => { if (root.isOpen) root._entered = true; });
         if (root.isOpen) {
             refresh();
             focusTimer.restart();
         }
-    })
+    }
 
     onIsOpenChanged: {
         if (isOpen) {
             hideWinTimer.stop();
             root._closing = false;
+            if (Theme.reducedMotion)
+                root._entered = true;
+            else if (!root._entered)
+                Qt.callLater(() => { if (root.isOpen) root._entered = true; });
             searchInput.text = "";
             root.query = "";
             root.kindFilter = "all";
@@ -271,6 +280,7 @@ PanelWindow {
                 hideWinTimer.restart();
             } else {
                 root._closing = false;
+                root._entered = false;
             }
         }
     }
@@ -625,7 +635,7 @@ PanelWindow {
                         implicitWidth: snipPhotoRow.implicitWidth + 20
                         radius: Theme.r(snipPhotoMouse.pressed ? 11 : 17)
                         color: snipPhotoMouse.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
 
                         RowLayout {
                             id: snipPhotoRow
@@ -664,7 +674,7 @@ PanelWindow {
                         color: ShellState.recordingActive
                             ? Theme.m3Error
                             : (recMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
-                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
+                        Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
 
                         RowLayout {
                             id: recActRow
@@ -710,7 +720,7 @@ PanelWindow {
                             implicitWidth: actRow.implicitWidth + 18
                             radius: Theme.r(actMouse.pressed ? 11 : 17)
                             color: actMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
-                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
+                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
 
                             RowLayout {
                                 id: actRow
@@ -818,7 +828,7 @@ PanelWindow {
                                     : (fltMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent")
                                 scale: fltMouse.pressed ? 0.96 : 1.0
 
-                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                                 Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 

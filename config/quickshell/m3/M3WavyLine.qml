@@ -40,10 +40,10 @@ Item {
     implicitHeight: 18
 
     Timer {
-        interval: 50
+        interval: 33
         repeat: true
         running: wl.visible && wl.opacity > 0.01 && wl.moving && wl.wavy && !Theme.reducedMotion
-        onTriggered: wl.phase = (Date.now() % 1600) / 1600 * Math.PI * 2
+        onTriggered: wl.phase = (wl.phase + 0.13) % (Math.PI * 2)
     }
 
     onVisibleChanged: {
@@ -58,6 +58,7 @@ Item {
     onColorChanged: cv.requestPaint()
     onTrackChanged: cv.requestPaint()
     onWidthChanged: cv.requestPaint()
+    onHeightChanged: cv.requestPaint()
 
     Canvas {
         id: cv
@@ -92,7 +93,7 @@ Item {
             }
 
             // Active wavy (or flat) segment
-            const amp = wl.wavy ? Math.min(Math.max(0.5, mid - t / 2 - 1), 2.2 + t * 0.45) * Math.sin(Math.PI * f) : 0;
+            const amp = wl.wavy ? Math.min(Math.max(0.5, mid - t / 2 - 1), 2.2 + t * 0.45) * Math.min(1.0, f * 6.0) : 0;
             const wlen = 20 + t * 2.5;
             const endX = hx - (wl.handle ? gap : 0);
             if (endX > t / 2) {

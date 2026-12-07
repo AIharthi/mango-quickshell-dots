@@ -95,15 +95,15 @@ Rectangle {
 
                     Behavior on radius {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 240; easing.type: Theme.m3Springy; easing.overshoot: 1.5 }
+                        NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy; easing.overshoot: 1.5 }
                     }
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                     }
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 150 }
+                        ColorAnimation { duration: Theme.animNormal }
                     }
 
                     color: {
@@ -188,7 +188,7 @@ Rectangle {
                 color: ovMouse.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHigh
                 scale: ovMouse.pressed ? 0.92 : 1.0
 
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                 Column {
                     anchors.centerIn: parent

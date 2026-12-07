@@ -47,11 +47,11 @@ Item {
 
             Behavior on width {
                 enabled: ln._sized && !lm.pressed && !Theme.reducedMotion
-                NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
             }
             Behavior on color {
                 enabled: !Theme.reducedMotion
-                ColorAnimation { duration: 140 }
+                ColorAnimation { duration: Theme.animNormal }
             }
         }
     }

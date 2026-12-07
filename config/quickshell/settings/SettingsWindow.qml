@@ -463,7 +463,7 @@ PanelWindow {
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
 
             MouseArea {
@@ -561,7 +561,7 @@ PanelWindow {
                         implicitWidth: 36
                         implicitHeight: 36
                         scale: emblemMouse.pressed ? 0.92 : (emblemMouse.containsMouse ? 1.06 : 1.0)
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
 
                         M3Blob {
                             anchors.fill: parent
@@ -637,8 +637,8 @@ PanelWindow {
                     color: searchInput.activeFocus ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                     border.width: searchInput.activeFocus ? 1.5 : 1
                     border.color: searchInput.activeFocus ? Theme.m3Primary : Theme.m3Line
-                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
-                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
+                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
 
                     Text {
                         anchors.left: parent.left
@@ -820,8 +820,8 @@ PanelWindow {
                                         scale: navMouse.pressed ? 0.97 : 1.0
 
                                         Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
-                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140 } }
-                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
+                                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -834,7 +834,7 @@ PanelWindow {
                                                 font.family: Theme.iconFont
                                                 font.pixelSize: Theme.fs(15)
                                                 color: navRow.on ? Theme.m3Primary : (navMouse.containsMouse ? Theme.m3Ink : Theme.m3InkDim)
-                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140 } }
+                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
                                             }
 
                                             Text {
@@ -845,7 +845,7 @@ PanelWindow {
                                                 font.pixelSize: Theme.fs(11)
                                                 font.weight: navRow.on ? Font.Bold : Font.Medium
                                                 color: navRow.on ? Theme.m3OnSecondaryContainer : Theme.m3Ink
-                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140 } }
+                                                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
                                             }
 
                                             Rectangle {
@@ -902,9 +902,9 @@ PanelWindow {
                     border.width: 1
                     border.color: root.resetMenuOpen ? Theme.m3Error : Theme.m3Line
                     scale: railRstMouse.pressed ? 0.97 : 1.0
-                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160 } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     RowLayout {
                         anchors.centerIn: parent
@@ -1224,9 +1224,9 @@ PanelWindow {
                                     color: bkm.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh
                                     opacity: (root.pageHistory.length === 0 && root.resolvedPage === "appearance") ? 0.35 : 1.0
                                     scale: bkm.pressed ? 0.92 : 1.0
-                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 130 } }
-                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100 } }
+                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -1310,9 +1310,9 @@ PanelWindow {
                                     radius: Theme.r(closeBtnMouse.pressed ? 12 : 18)
                                     color: closeBtnMouse.containsMouse ? Theme.m3ErrorContainer : Theme.m3SurfaceHigh
                                     scale: closeBtnMouse.pressed ? 0.92 : 1.0
-                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 130 } }
-                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100 } }
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -1363,8 +1363,8 @@ PanelWindow {
                                                 : (subTabMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
                                             border.width: 1
                                             border.color: subTabPill.isSel ? Theme.m3Primary : Theme.m3Line
-                                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 140 } }
+                                            Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
 
                                             Row {
                                                 id: subTabInner

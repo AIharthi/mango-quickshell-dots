@@ -21,7 +21,7 @@ Rectangle {
 
     Behavior on color {
         enabled: !Theme.reducedMotion
-        ColorAnimation { duration: 160; easing.type: Easing.OutCubic }
+        ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
     }
 
     Rectangle {
@@ -37,22 +37,22 @@ Rectangle {
         Behavior on x {
             enabled: !Theme.reducedMotion
             NumberAnimation {
-                duration: 280
-                easing.type: Easing.OutBack
+                duration: Theme.animSlow
+                easing.type: Theme.m3Springy
                 easing.overshoot: 1.5
             }
         }
         Behavior on width {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on height {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on color {
             enabled: !Theme.reducedMotion
-            ColorAnimation { duration: 160; easing.type: Easing.OutCubic }
+            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
 
         Text {

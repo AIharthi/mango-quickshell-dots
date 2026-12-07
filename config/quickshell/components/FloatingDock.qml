@@ -296,8 +296,10 @@ PanelWindow {
     function launchNewInstance(item: var): void {
         if (!item)
             return;
-        root._bouncingKey = item.key;
-        bounceResetTimer.restart();
+        if (!Theme.reducedMotion) {
+            root._bouncingKey = item.key;
+            bounceResetTimer.restart();
+        }
         if (item.itemType === "aurora") {
             if (item.key === "aurora:launcher") root.openLauncherRequested();
             else if (item.key === "aurora:files") root.openFilesRequested("");
@@ -536,10 +538,10 @@ PanelWindow {
             return Math.max(12, Math.min(root.height - height - 12, Math.round(anchorY - height * 0.5)));
         }
 
-        Behavior on x { enabled: !Theme.reducedMotion && tooltipPill.opacity > 0.05; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: !Theme.reducedMotion && tooltipPill.opacity > 0.05; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 120; easing.type: Theme.m3Springy } }
-        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100 } }
+        Behavior on x { enabled: !Theme.reducedMotion && tooltipPill.opacity > 0.05; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: !Theme.reducedMotion && tooltipPill.opacity > 0.05; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Theme.m3Springy } }
+        Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
         Text {
             id: ttTxt
@@ -650,7 +652,7 @@ PanelWindow {
                         if (itemDist === 2) return 1.05;
                         return 1.0;
                     }
-                    readonly property bool isBouncing: !isSep && root._bouncingKey === slotItem.modelData.key
+                    readonly property bool isBouncing: !isSep && !Theme.reducedMotion && root._bouncingKey === slotItem.modelData.key
                     readonly property int winCount: isSep ? 0 : ((slotItem.modelData.windows || []).length)
                     readonly property bool hasFocus: !isSep && !!slotItem.modelData.hasFocused
 
@@ -681,13 +683,13 @@ PanelWindow {
 
                             Behavior on liftAmount {
                                 enabled: !Theme.reducedMotion
-                                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                             }
                         }
 
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
-                            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                         }
 
                         Rectangle {
@@ -709,9 +711,9 @@ PanelWindow {
                             border.width: slotItem.hasFocus ? 1.5 : 1
                             border.color: slotItem.hasFocus ? Theme.m3Primary : Theme.m3Line
 
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
-                            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 120 } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Rectangle {
                                 anchors.fill: parent
@@ -754,8 +756,8 @@ PanelWindow {
                                 height: (root.isVertical && slotItem.hasFocus) ? 10 : 4
                                 radius: 2
                                 color: slotItem.hasFocus ? Theme.m3Primary : Theme.m3InkDim
-                                Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
-                                Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: 140 } }
+                                Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
+                                Behavior on height { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal } }
                             }
 
                             Rectangle {
@@ -906,8 +908,8 @@ PanelWindow {
                     radius: Theme.r(10)
                     color: ctxWinMouse.containsMouse ? Theme.m3SurfaceHigh : Theme.m3SurfaceC
                     scale: ctxWinMouse.pressed ? 0.97 : 1.0
-                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -981,8 +983,8 @@ PanelWindow {
                 radius: Theme.r(10)
                 color: newWinMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
                 scale: newWinMouse.pressed ? 0.97 : 1.0
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1014,8 +1016,8 @@ PanelWindow {
                 radius: Theme.r(10)
                 color: pinMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
                 scale: pinMouse.pressed ? 0.97 : 1.0
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 readonly property bool isPinnedNow: root.contextItem ? ShellState.isDockPinned(root.contextItem.key) : false
 
                 RowLayout {
@@ -1048,8 +1050,8 @@ PanelWindow {
                 radius: Theme.r(10)
                 color: closeAllMouse.containsMouse ? Theme.m3ErrorContainer : "transparent"
                 scale: closeAllMouse.pressed ? 0.97 : 1.0
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1081,8 +1083,8 @@ PanelWindow {
                 radius: Theme.r(10)
                 color: dockSetMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
                 scale: dockSetMouse.pressed ? 0.97 : 1.0
-                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 110 } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent

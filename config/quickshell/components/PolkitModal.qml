@@ -14,8 +14,33 @@ Item {
         id: agent
     }
 
+    readonly property bool authActive: agent.isActive && agent.flow !== null
+    property bool _closing: false
+
+    Timer {
+        id: polkitHideTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.authActive)
+                root._closing = false;
+        }
+    }
+
+    onAuthActiveChanged: {
+        if (root.authActive) {
+            polkitHideTimer.stop();
+            root._closing = false;
+        } else if (!Theme.reducedMotion) {
+            root._closing = true;
+            polkitHideTimer.restart();
+        } else {
+            root._closing = false;
+        }
+    }
+
     LazyLoader {
-        active: agent.isActive && agent.flow !== null
+        active: root.authActive || root._closing
 
         PanelWindow {
             id: polkitWin
@@ -23,7 +48,7 @@ Item {
             property bool revealPwd: false
             property bool submitting: false
             property real shakeOffset: 0
-            readonly property bool shown: agent.isActive && agent.flow !== null && polkitWin._entered
+            readonly property bool shown: root.authActive && polkitWin._entered
             color: "transparent"
 
             anchors {
@@ -35,7 +60,7 @@ Item {
 
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.namespace: "quickshell-polkit"
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: root.authActive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             function submitFlow(): void {
                 if (!agent.flow || polkitWin.submitting)
@@ -64,6 +89,21 @@ Item {
             }
 
             Connections {
+                target: root
+                function onAuthActiveChanged(): void {
+                    if (root.authActive) {
+                        if (Theme.reducedMotion)
+                            polkitWin._entered = true;
+                        else
+                            Qt.callLater(() => { if (root.authActive) polkitWin._entered = true; });
+                        focusTimer.restart();
+                    } else if (Theme.reducedMotion) {
+                        polkitWin._entered = false;
+                    }
+                }
+            }
+
+            Connections {
                 target: agent.flow
                 ignoreUnknownSignals: true
                 function onIsResponseRequiredChanged(): void {
@@ -82,8 +122,12 @@ Item {
             }
 
             Component.onCompleted: {
-                Qt.callLater(() => { polkitWin._entered = true; });
-                focusTimer.restart();
+                if (Theme.reducedMotion)
+                    polkitWin._entered = root.authActive;
+                else
+                    Qt.callLater(() => { if (root.authActive) polkitWin._entered = true; });
+                if (root.authActive)
+                    focusTimer.restart();
             }
 
             Timer {
@@ -104,12 +148,13 @@ Item {
                 anchors.fill: parent
                 color: Qt.rgba(0, 0, 0, 0.52)
                 opacity: polkitWin.shown ? 1.0 : 0.0
-                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: root.authActive ? Easing.OutCubic : Easing.InCubic } }
 
                 Keys.onEscapePressed: polkitWin.cancelFlow()
 
                 MouseArea {
                     anchors.fill: parent
+                    enabled: root.authActive
                     onClicked: {}
                 }
             }
@@ -131,8 +176,8 @@ Item {
                 opacity: polkitWin.shown ? 1.0 : 0.0
                 scale: polkitWin.shown ? 1.0 : (Theme.reducedMotion ? 1.0 : 0.94)
                 transform: Translate { x: polkitWin.shakeOffset }
-                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Theme.m3Springy } }
+                Behavior on opacity { enabled: !Theme.reducedMotion; NumberAnimation { duration: root.authActive ? Theme.animNormal : Theme.animFast; easing.type: root.authActive ? Easing.OutCubic : Easing.InCubic } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: root.authActive ? Theme.animNormal : Theme.animFast; easing.type: root.authActive ? Theme.m3Springy : Easing.InCubic } }
                 Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
 
                 Rectangle {

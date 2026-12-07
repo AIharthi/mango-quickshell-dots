@@ -555,7 +555,7 @@ ColumnLayout {
                                 border.width: defPill.sel ? 0 : 1
                                 border.color: Theme.m3Line
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                                 Text {
                                     id: defPillTxt
@@ -679,7 +679,7 @@ ColumnLayout {
                                 border.width: zpBtn.sel ? Theme.activeControlBorderWidth : 0
                                 border.color: Theme.primary
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                                 Text {
                                     id: zpTxt
@@ -737,7 +737,7 @@ ColumnLayout {
                                 border.width: zgBtn.sel ? Theme.activeControlBorderWidth : 0
                                 border.color: Theme.primary
                                 Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
-                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+                                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
                                 Text {
                                     id: zgTxt
@@ -968,7 +968,7 @@ ColumnLayout {
                             border.color: Theme.primary
                             scale: fCurMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: fCurTxt
@@ -1043,7 +1043,7 @@ ColumnLayout {
                             border.color: Theme.primary
                             scale: fScrMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: fScrTxt
@@ -1160,7 +1160,7 @@ ColumnLayout {
                             border.color: Theme.primary
                             scale: kCurMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: kCurTxt
@@ -1255,7 +1255,7 @@ ColumnLayout {
                             border.color: Theme.primary
                             scale: kScrMouse.pressed ? 0.95 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: kScrTxt

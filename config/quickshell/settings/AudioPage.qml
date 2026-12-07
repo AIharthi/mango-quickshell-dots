@@ -284,7 +284,7 @@ ColumnLayout {
             border.color: Theme.cardBorder
             scale: pavuMouse.pressed ? 0.95 : 1.0
             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: pavuRow
@@ -324,7 +324,7 @@ ColumnLayout {
             border.color: Theme.cardBorder
             scale: refMouse.pressed ? 0.95 : 1.0
             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 id: refRow
@@ -392,7 +392,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: outMuteMouse.pressed ? 0.92 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -432,7 +432,7 @@ ColumnLayout {
 
                             Behavior on width {
                                 enabled: !root._dragging && !Theme.reducedMotion
-                                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                             }
                         }
                     }
@@ -519,7 +519,7 @@ ColumnLayout {
                         border.color: Theme.cardBorder
                         scale: tstMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: tstTxt
@@ -574,11 +574,11 @@ ColumnLayout {
 
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                     }
 
                     RowLayout {
@@ -653,7 +653,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: inMuteMouse.pressed ? 0.92 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -691,7 +691,7 @@ ColumnLayout {
 
                             Behavior on width {
                                 enabled: !root._dragging && !Theme.reducedMotion
-                                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                             }
                         }
                     }
@@ -764,11 +764,11 @@ ColumnLayout {
 
                     Behavior on color {
                         enabled: !Theme.reducedMotion
-                        ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
                     }
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
-                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
                     }
 
                     RowLayout {
@@ -852,7 +852,7 @@ ColumnLayout {
                     border.color: Theme.cardBorder
                     scale: mixRefMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: mixRefLbl
@@ -903,7 +903,7 @@ ColumnLayout {
                             color: streamRow.modelData.mute ? Theme.withAlpha(Theme.error, 0.18) : Theme.withAlpha(Theme.primary, 0.16)
                             scale: stMuteMouse.pressed ? 0.92 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1086,7 +1086,7 @@ ColumnLayout {
                                     border.color: Theme.primary
                                     scale: profMouse.pressed ? 0.94 : 1.0
                                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                                     Text {
                                         id: profTxt

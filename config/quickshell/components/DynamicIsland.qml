@@ -540,7 +540,7 @@ Item {
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
 
@@ -563,7 +563,7 @@ Item {
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
 

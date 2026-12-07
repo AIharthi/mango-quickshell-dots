@@ -292,7 +292,7 @@ ColumnLayout {
                             color: clrSearchMouse.containsMouse ? Theme.hoverBg : "transparent"
                             scale: clrSearchMouse.pressed ? 0.90 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -344,7 +344,7 @@ ColumnLayout {
                     border.color: Theme.primary
                     scale: addToggleMouse.pressed ? 0.95 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: addToggleLbl
@@ -394,7 +394,7 @@ ColumnLayout {
                             border.color: Theme.primary
                             scale: modPickMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { id: modPickTxt; anchors.centerIn: parent; text: modPick.modelData; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: modPick.selected ? Font.Bold : Font.Normal; color: modPick.selected ? Theme.fgPrimary : Theme.fgSurface }
                             MouseArea { id: modPickMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMod(modPick.modelData) }
                         }
@@ -414,7 +414,7 @@ ColumnLayout {
                             border.color: Theme.secondary
                             scale: actPickMouse.pressed ? 0.94 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text { id: actPickTxt; anchors.centerIn: parent; text: actPick.modelData; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: actPick.selected ? Font.Bold : Font.Normal; color: actPick.selected ? Theme.contrastInk(Theme.secondary) : Theme.fgSurface }
                             MouseArea { id: actPickMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.newAction = actPick.modelData }
                         }
@@ -494,7 +494,7 @@ ColumnLayout {
                         border.width: Theme.subBorderWidth; border.color: Theme.cardBorder
                         scale: cancelEditMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { id: cancelEditLbl; anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurfaceVariant }
                         MouseArea { id: cancelEditMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.cancelEditBind() }
                     }
@@ -504,7 +504,7 @@ ColumnLayout {
                         color: saveBindMouse.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                         scale: saveBindMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         Text { id: saveBindLbl; anchors.centerIn: parent; text: root.editingOldRaw.length > 0 ? "Save Rebind" : "Save Bind"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.fgPrimary }
                         MouseArea {
                             id: saveBindMouse
@@ -549,7 +549,7 @@ ColumnLayout {
                     border.color: Theme.secondary
                     scale: onlyCustMouse.pressed ? 0.94 : 1.0
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: onlyCustTxt
@@ -588,7 +588,7 @@ ColumnLayout {
                         border.color: Theme.primary
                         scale: catMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: catTxt
@@ -648,7 +648,7 @@ ColumnLayout {
                             color: cbRow.confirmingDel ? Theme.error : (delCbMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.22) : "transparent")
                             scale: delCbMouse.pressed ? 0.92 : 1.0
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             Text {
                                 id: cbDelConfTxt
                                 anchors.centerIn: parent
@@ -794,7 +794,7 @@ ColumnLayout {
                         border.color: editBindMouse.containsMouse ? Theme.primary : Theme.cardBorder
                         scale: editBindMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: editBindLbl
@@ -825,7 +825,7 @@ ColumnLayout {
                         border.color: (bindRow.confirmingDel || delBindMouse.containsMouse) ? Theme.error : Theme.cardBorder
                         scale: delBindMouse.pressed ? 0.94 : 1.0
                         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                         Text {
                             id: delBindConfTxt

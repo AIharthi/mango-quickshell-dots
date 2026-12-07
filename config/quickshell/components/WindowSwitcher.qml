@@ -44,8 +44,10 @@ PanelWindow {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.isOpen)
+            if (!root.isOpen) {
                 root._closing = false;
+                root._entered = false;
+            }
         }
     }
 
@@ -140,18 +142,25 @@ PanelWindow {
         onTriggered: root.sessionStatus = ""
     }
 
-    Component.onCompleted: Qt.callLater(() => {
-        root._entered = true;
+    Component.onCompleted: {
+        if (Theme.reducedMotion)
+            root._entered = root.isOpen;
+        else
+            Qt.callLater(() => { if (root.isOpen) root._entered = true; });
         if (root.isOpen) {
             refresh();
             focusTimer.restart();
         }
-    })
+    }
 
     onIsOpenChanged: {
         if (isOpen) {
             hideWinTimer.stop();
             root._closing = false;
+            if (Theme.reducedMotion)
+                root._entered = true;
+            else if (!root._entered)
+                Qt.callLater(() => { if (root.isOpen) root._entered = true; });
             root._needsDefaultPick = true;
             searchInput.text = "";
             root.query = "";
@@ -173,6 +182,7 @@ PanelWindow {
                 hideWinTimer.restart();
             } else {
                 root._closing = false;
+                root._entered = false;
             }
         }
     }

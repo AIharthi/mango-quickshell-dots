@@ -29,15 +29,15 @@ Rectangle {
 
     Behavior on radius {
         enabled: !Theme.reducedMotion
-        NumberAnimation { duration: 260; easing.type: Theme.m3Springy; easing.overshoot: 1.8 }
+        NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy; easing.overshoot: 1.8 }
     }
     Behavior on color {
         enabled: !Theme.reducedMotion
-        ColorAnimation { duration: 150 }
+        ColorAnimation { duration: Theme.animNormal }
     }
     Behavior on scale {
         enabled: !Theme.reducedMotion
-        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
     }
 
     readonly property color inkCol: tl.active ? Theme.contrastInk(tl.accentColor) : Theme.m3Ink

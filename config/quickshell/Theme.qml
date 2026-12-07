@@ -365,40 +365,40 @@ Singleton {
 
     Timer {
         id: paletteAnimTimer
-        interval: 180
+        interval: Math.max(40, root.animNormal + 40)
         repeat: false
         onTriggered: root._paletteAnimating = false
     }
 
-    Behavior on primary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgPrimary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on primaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgPrimaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on secondary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgSecondary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on secondaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgSecondaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on tertiary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgTertiary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on background { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgBackground { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surface { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surfaceDim { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surfaceBright { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surfaceContainerLowest { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surfaceContainerLow { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surfaceContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surfaceContainerHigh { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on surfaceContainerHighest { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgSurface { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgSurfaceVariant { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on outline { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on outlineVariant { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on error { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on fgError { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on success { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on warning { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on info { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    Behavior on primary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgPrimary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on primaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgPrimaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on secondary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgSecondary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on secondaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgSecondaryContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on tertiary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgTertiary { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on background { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgBackground { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surface { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surfaceDim { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surfaceBright { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surfaceContainerLowest { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surfaceContainerLow { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surfaceContainer { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surfaceContainerHigh { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on surfaceContainerHighest { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgSurface { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgSurfaceVariant { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on outline { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on outlineVariant { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on error { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on fgError { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on success { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on warning { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on info { enabled: root._paletteAnimating && !root.reducedMotion; ColorAnimation { duration: root.animNormal; easing.type: Easing.OutCubic } }
 
     function withAlpha(col: color, alpha: real): color {
         return Qt.rgba(col.r, col.g, col.b, alpha);

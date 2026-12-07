@@ -30,9 +30,9 @@ Rectangle {
     border.width: Theme.isSimple ? 1 : 0
     border.color: Theme.m3Line
 
-    Behavior on topLeftRadius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-    Behavior on bottomLeftRadius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
+    Behavior on topLeftRadius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on bottomLeftRadius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
 
     HoverHandler { id: hov }
 
@@ -55,11 +55,11 @@ Rectangle {
 
             Behavior on radius {
                 enabled: !Theme.reducedMotion
-                NumberAnimation { duration: 280; easing.type: Theme.m3Springy; easing.overshoot: 1.5 }
+                NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy; easing.overshoot: 1.5 }
             }
             Behavior on color {
                 enabled: !Theme.reducedMotion
-                ColorAnimation { duration: 180 }
+                ColorAnimation { duration: Theme.animNormal }
             }
 
             Text {

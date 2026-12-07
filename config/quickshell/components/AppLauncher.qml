@@ -2075,7 +2075,7 @@ ColumnLayout {
         border.width: 1
         border.color: Theme.m3Line
 
-        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 150 } }
+        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animNormal } }
 
         RowLayout {
             anchors.fill: parent
@@ -2097,7 +2097,7 @@ ColumnLayout {
                 font.pixelSize: 21
                 color: Theme.m3Primary
                 rotation: searchInput.text.length > 0 ? -12 : 0
-                Behavior on rotation { enabled: !Theme.reducedMotion; NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
+                Behavior on rotation { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animSlow; easing.type: Theme.m3Springy } }
             }
 
             Item {
@@ -2692,8 +2692,8 @@ ColumnLayout {
                     scale: qMouse.pressed ? 0.93 : 1.0
                     color: qMouse.containsMouse ? Theme.m3SurfaceHigh : "transparent"
 
-                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 120 } }
-                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 120 } }
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
                     Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     Rectangle {

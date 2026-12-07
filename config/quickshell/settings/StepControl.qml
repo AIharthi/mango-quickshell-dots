@@ -40,15 +40,15 @@ RowLayout {
 
         Behavior on color {
             enabled: !Theme.reducedMotion
-            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on radius {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on scale {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
 
         Text {
@@ -79,7 +79,7 @@ RowLayout {
 
         Behavior on color {
             enabled: !Theme.reducedMotion
-            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
 
         Text {
@@ -104,15 +104,15 @@ RowLayout {
 
         Behavior on color {
             enabled: !Theme.reducedMotion
-            ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+            ColorAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on radius {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
         Behavior on scale {
             enabled: !Theme.reducedMotion
-            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
 
         Text {

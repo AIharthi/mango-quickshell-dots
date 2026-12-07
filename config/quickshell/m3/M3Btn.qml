@@ -40,9 +40,9 @@ Rectangle {
         : Theme.m3Outline
     scale: m.pressed ? 0.97 : 1.0
 
-    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 120 } }
-    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: 90 } }
+    Behavior on radius { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+    Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast } }
 
     Row {
         id: btnRow
