@@ -32,7 +32,6 @@ Singleton {
     property bool hasClipboard: false
     property bool hasSpeakerTest: false
     property bool hasFoot: false
-    property bool hasKitty: false
     property bool hasSatty: false
     property bool hasSwappy: false
     property bool hasWfRecorder: false
@@ -132,7 +131,6 @@ Singleton {
                     root.hasClipboard = !!data.hasClipboard;
                     root.hasSpeakerTest = !!data.hasSpeakerTest;
                     root.hasFoot = !!data.hasFoot;
-                    root.hasKitty = !!data.hasKitty;
                     root.hasSatty = !!data.hasSatty;
                     root.hasSwappy = !!data.hasSwappy;
                     root.hasWfRecorder = !!data.hasWfRecorder;

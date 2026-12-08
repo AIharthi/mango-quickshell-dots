@@ -56,34 +56,49 @@ fn check_mango() -> CheckItem {
 fn check_bins(qs_dir: &Path) -> CheckItem {
     let fm = qs_dir.join("bin/aurora-fm").exists() || which("aurora-fm").is_some();
     let be = qs_dir.join("bin/aurora-backend").exists() || which("aurora-backend").is_some();
+    let ed = qs_dir.join("bin/aurora-editor").exists() || which("aurora-editor").is_some();
+    let pl = qs_dir.join("bin/aurora-player").exists() || which("aurora-player").is_some();
     let pd = qs_dir.join("bin/aurora-powerd").exists()
         || Path::new("/usr/local/bin/aurora-powerd").exists()
         || which("aurora-powerd").is_some();
-    match (fm, be, pd) {
-        (true, true, true) => CheckItem {
+
+    let mut present = Vec::new();
+    let mut missing = Vec::new();
+    for (name, ok) in [
+        ("aurora-fm", fm),
+        ("aurora-backend", be),
+        ("aurora-powerd", pd),
+        ("aurora-editor", ed),
+        ("aurora-player", pl),
+    ] {
+        if ok {
+            present.push(name);
+        } else {
+            missing.push(name);
+        }
+    }
+
+    if missing.is_empty() {
+        CheckItem {
             id: "aurora-bins",
             label: "Aurora Rust Backends",
             status: "ok",
-            detail: "aurora-fm, aurora-backend, and aurora-powerd installed".to_string(),
-        },
-        (true, true, false) => CheckItem {
-            id: "aurora-bins",
-            label: "Aurora Rust Backends",
-            status: "ok",
-            detail: "aurora-fm and aurora-backend installed".to_string(),
-        },
-        _ if fm || be => CheckItem {
+            detail: "All 5 Rust backends & apps installed".to_string(),
+        }
+    } else if !present.is_empty() {
+        CheckItem {
             id: "aurora-bins",
             label: "Aurora Rust Backends",
             status: "warn",
-            detail: "Partial Rust binaries installed; run ./install.sh".to_string(),
-        },
-        _ => CheckItem {
+            detail: format!("Missing {}; run ./install.sh", missing.join(", ")),
+        }
+    } else {
+        CheckItem {
             id: "aurora-bins",
             label: "Aurora Rust Backends",
             status: "warn",
             detail: "Missing compiled binaries in quickshell/bin; run ./install.sh".to_string(),
-        },
+        }
     }
 }
 

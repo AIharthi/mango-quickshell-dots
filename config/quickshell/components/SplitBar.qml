@@ -491,6 +491,26 @@ Item {
 
             Rectangle {
                 Layout.alignment: Qt.AlignVCenter
+                visible: ShellState.sleepTimerActive
+                implicitHeight: Math.max(20, root.podHeight - 10)
+                implicitWidth: spStRow.implicitWidth + 12
+                radius: Theme.isSimple ? 0 : Math.round(implicitHeight / 2)
+                color: spStMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+                scale: spStMouse.pressed ? 0.94 : 1.0
+                Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                RowLayout {
+                    id: spStRow
+                    anchors.centerIn: parent
+                    spacing: 4
+                    Text { text: "󰐥"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3Primary }
+                    Text { text: ShellState.formatSleepTimer(ShellState.sleepTimerRemainingSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.m3OnPrimaryContainer }
+                }
+                MouseArea { id: spStMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["qs", "ipc", "call", "island", "togglePowerOverlay"]) }
+            }
+
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
                 visible: ShellState.stopwatchActive
                 implicitHeight: Math.max(20, root.podHeight - 10)
                 implicitWidth: spSwRow.implicitWidth + 12

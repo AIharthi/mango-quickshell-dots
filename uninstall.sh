@@ -16,7 +16,7 @@ KEEP_FONTS=0
 DRY_RUN=0
 ASSUME_YES=0
 
-DIRS=(mango quickshell matugen foot kitty fastfetch xdg-desktop-portal zsh)
+DIRS=(mango quickshell matugen foot fastfetch xdg-desktop-portal zsh)
 
 usage() {
     cat <<'EOF'
@@ -177,6 +177,16 @@ done
 if [[ -e "$CONFIG_DIR/starship.toml" || -L "$CONFIG_DIR/starship.toml" ]]; then
     run_cmd rm -f "$CONFIG_DIR/starship.toml"
 fi
+for bin_name in aurora-fm aurora-editor aurora-player; do
+    if [[ -e "$HOME/.local/bin/$bin_name" || -L "$HOME/.local/bin/$bin_name" ]]; then
+        run_cmd rm -f "$HOME/.local/bin/$bin_name"
+    fi
+done
+for app_name in aurora-files aurora-editor aurora-player; do
+    if [[ -e "$DATA_DIR/applications/${app_name}.desktop" || -L "$DATA_DIR/applications/${app_name}.desktop" ]]; then
+        run_cmd rm -f "$DATA_DIR/applications/${app_name}.desktop"
+    fi
+done
 if [[ -f "$HOME/.zshenv" ]] && grep -qF "# >>> aurora-zsh >>>" "$HOME/.zshenv" 2>/dev/null; then
     if [[ "$DRY_RUN" -eq 1 ]]; then
         echo "  [dry-run] strip # >>> aurora-zsh >>> block from $HOME/.zshenv"

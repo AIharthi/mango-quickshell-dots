@@ -1618,8 +1618,14 @@ ColumnLayout {
         { id: "keybinds",    title: "Keybind Cheat Sheet",          sub: "Show all MangoWC & shell shortcuts", icon: "󰌌", kw: "keybinds shortcuts help" },
         { id: "win-switch",  title: "Window Switcher",              sub: "Jump to or close any open window",   icon: "󰖯", kw: "windows switcher focus alt tab" },
         { id: "power-menu",  title: "Power & Session Overlay",      sub: "Lock, suspend, hibernate, reboot",   icon: "󰐥", kw: "power shutdown reboot suspend logout" },
+        { id: "sleep-30",    title: "Sleep Timer: Power Off in 30m",sub: "Auto shutdown countdown with audio fade", icon: "󰔟", kw: "sleep timer shutdown poweroff 30 minutes off" },
+        { id: "sleep-60",    title: "Sleep Timer: Power Off in 60m",sub: "Auto shutdown countdown with audio fade", icon: "󰔟", kw: "sleep timer shutdown poweroff 1 hour 60 minutes" },
+        { id: "sleep-cancel",title: "Cancel Active Sleep Timer",    sub: "Stop scheduled shutdown countdown",  icon: "󰜺", kw: "sleep timer cancel stop abort shutdown" },
         { id: "game-mode",   title: "Toggle Game Mode",             sub: "Simple bar + DND + Keep Awake",      icon: "󰊴", kw: "game mode performance dnd" },
         { id: "sync-sddm",   title: "Sync SDDM Login Theme",        sub: "Push palette & wallpaper to SDDM",   icon: "󰍹", kw: "sddm login greeter sync theme" },
+        { id: "open-sddm",   title: "Settings: SDDM Login Screen",  sub: "Switch SDDM theme, layout & auto-login", icon: "󰍂", kw: "sddm login greeter theme switch preview autologin" },
+        { id: "writer",      title: "Open Aurora Writer (Editor)",  sub: "School/Jobs Markdown, Citations & PDF", icon: "󰈙", kw: "editor writer text markdown essay resume citation pdf apa mla" },
+        { id: "player",      title: "Open Aurora Video Player",     sub: "Cinema player with subtitles & sleep timer", icon: "󰕧", kw: "video player movie mp4 mkv subtitle lecture mpv" },
         { id: "refresh-wx",  title: "Refresh Weather Forecast",     sub: "Fetch latest conditions (wttr.in)",  icon: "󰖐", kw: "weather forecast temp refresh" },
         { id: "store",       title: "Open Aurora App Store",        sub: "Install & update Arch, AUR, Fedora, Nix & Flatpak apps", icon: "󰏖", kw: "store app software install pacman aur paru yay dnf rpm nix nixos flatpak updates" },
         { id: "debloat",     title: "Open CachyOS & Fedora Debloater", sub: "Remove bloatware, disable services & clean caches", icon: "󰃢", kw: "debloat cachyos fedora arch remove bloat cleanup orphans dnf5" },
@@ -1662,6 +1668,8 @@ ColumnLayout {
     ]
 
     function cmdStatusInfo(cmdId: string): var {
+        if (cmdId === "sleep-30" || cmdId === "sleep-60" || cmdId === "sleep-cancel")
+            return { has: ShellState.sleepTimerActive, active: ShellState.sleepTimerActive, label: ShellState.sleepTimerActive ? ShellState.formatSleepTimer(ShellState.sleepTimerRemainingSec) : "" };
         if (cmdId === "dnd")
             return { has: true, active: ShellState.dnd, label: ShellState.dnd ? "ON" : "OFF" };
         if (cmdId === "awake")
@@ -1943,10 +1951,22 @@ ColumnLayout {
             Quickshell.execDetached(["qs", "ipc", "call", "island", "toggleWindowSwitcher"]);
         } else if (cmdId === "power-menu") {
             Quickshell.execDetached(["qs", "ipc", "call", "island", "togglePowerOverlay"]);
+        } else if (cmdId === "sleep-30") {
+            ShellState.startSleepTimer(30, "poweroff", true);
+        } else if (cmdId === "sleep-60") {
+            ShellState.startSleepTimer(60, "poweroff", true);
+        } else if (cmdId === "sleep-cancel") {
+            ShellState.cancelSleepTimer();
         } else if (cmdId === "game-mode") {
             ShellState.toggleGameMode();
         } else if (cmdId === "sync-sddm") {
             Quickshell.execDetached([Quickshell.shellPath("scripts/sync-sddm-theme.sh")]);
+        } else if (cmdId === "open-sddm") {
+            root.openSettingsRequested("sddm");
+        } else if (cmdId === "writer") {
+            Quickshell.execDetached(["qs", "ipc", "call", "island", "toggleEditor"]);
+        } else if (cmdId === "player") {
+            Quickshell.execDetached(["qs", "ipc", "call", "island", "togglePlayer"]);
         } else if (cmdId === "refresh-wx") {
             ShellState.refreshWeather(true);
         } else if (cmdId === "store") {

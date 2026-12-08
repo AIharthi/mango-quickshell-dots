@@ -578,6 +578,126 @@ PanelWindow {
                     }
                 }
 
+                // Device Sleep Timer Strip
+                Rectangle {
+                    id: overlaySleepBox
+                    property string sleepAction: "poweroff"
+                    Layout.fillWidth: true
+                    implicitHeight: overlaySleepCol.implicitHeight + 16
+                    radius: Theme.r(14)
+                    color: ShellState.sleepTimerActive ? Theme.withAlpha(Theme.primary, 0.14) : Theme.subCardBg
+                    border.width: 1
+                    border.color: ShellState.sleepTimerActive ? Theme.primary : Theme.cardBorder
+
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+
+                    ColumnLayout {
+                        id: overlaySleepCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Text { text: "󰔟"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(13); color: ShellState.sleepTimerActive ? Theme.primary : Theme.secondary }
+                            Text {
+                                Layout.fillWidth: true
+                                text: ShellState.sleepTimerActive
+                                    ? ((ShellState.sleepTimerAction === "suspend" ? "Suspending in " : (ShellState.sleepTimerAction === "hibernate" ? "Hibernating in " : "Powering off in ")) + ShellState.formatSleepTimer(ShellState.sleepTimerRemainingSec))
+                                    : "Sleep Timer"
+                                font.family: ShellState.sleepTimerActive ? Theme.monoFont : Theme.fontFamily
+                                font.pixelSize: Theme.fs(11)
+                                font.weight: Font.Bold
+                                color: Theme.fgSurface
+                            }
+
+                            Repeater {
+                                model: [
+                                    { id: "poweroff", label: "Off" },
+                                    { id: "suspend",  label: "Sleep" },
+                                    { id: "hibernate",label: "Hib" }
+                                ]
+                                delegate: Rectangle {
+                                    id: oaChip
+                                    required property var modelData
+                                    visible: !ShellState.sleepTimerActive
+                                    readonly property bool sel: overlaySleepBox.sleepAction === oaChip.modelData.id
+                                    implicitHeight: 22
+                                    implicitWidth: oaLbl.implicitWidth + 10
+                                    radius: Theme.r(6)
+                                    color: oaChip.sel ? Theme.primary : Theme.m3SurfaceHigh
+                                    Text { id: oaLbl; anchors.centerIn: parent; text: oaChip.modelData.label; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: oaChip.sel ? Theme.fgPrimary : Theme.fgSurfaceVariant }
+                                    MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: overlaySleepBox.sleepAction = oaChip.modelData.id }
+                                }
+                            }
+
+                            Rectangle {
+                                visible: ShellState.sleepTimerActive
+                                implicitHeight: 24
+                                implicitWidth: oExtLbl.implicitWidth + 12
+                                radius: Theme.r(7)
+                                color: oExtMouse.containsMouse ? Theme.hoverBg : Theme.m3SurfaceHigh
+                                Text { id: oExtLbl; anchors.centerIn: parent; text: "+15m"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: Theme.fgSurface }
+                                MouseArea { id: oExtMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.extendSleepTimer(15) }
+                            }
+
+                            Rectangle {
+                                visible: ShellState.sleepTimerActive
+                                implicitHeight: 24
+                                implicitWidth: oCanLbl.implicitWidth + 12
+                                radius: Theme.r(7)
+                                color: oCanMouse.containsMouse ? Theme.error : Theme.m3ErrorContainer
+                                Text { id: oCanLbl; anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(9); font.weight: Font.Bold; color: oCanMouse.containsMouse ? Theme.fgError : Theme.m3OnErrorContainer }
+                                MouseArea { id: oCanMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.cancelSleepTimer() }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { min: 15,  label: "15m" },
+                                    { min: 30,  label: "30m" },
+                                    { min: 45,  label: "45m" },
+                                    { min: 60,  label: "1h" },
+                                    { min: 120, label: "2h" }
+                                ]
+                                delegate: Rectangle {
+                                    id: opPill
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: 26
+                                    radius: Theme.r(8)
+                                    color: opMouse.containsMouse ? Theme.primary : Theme.m3SurfaceHigh
+                                    border.width: Theme.subBorderWidth
+                                    border.color: Theme.cardBorder
+                                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: opPill.modelData.label
+                                        font.family: Theme.monoFont
+                                        font.pixelSize: Theme.fs(10)
+                                        font.weight: Font.Bold
+                                        color: opMouse.containsMouse ? Theme.fgPrimary : Theme.fgSurface
+                                    }
+                                    MouseArea {
+                                        id: opMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.startSleepTimer(opPill.modelData.min, overlaySleepBox.sleepAction, true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: "Press L/S/H/E/R/P or arrow keys + Enter · Esc to cancel"

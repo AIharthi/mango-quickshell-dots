@@ -60,7 +60,7 @@ _aurora_copy_buffer() {
 zle -N _aurora_copy_buffer
 bindkey '^O' _aurora_copy_buffer
 
-# Universal terminfo & Wayland terminal escape sequences (Foot / Kitty / Alacritty / xterm)
+# Universal terminfo & Wayland terminal escape sequences (Foot / Alacritty / xterm)
 [[ -n "${terminfo[kcuu1]:-}" ]] && bindkey "${terminfo[kcuu1]}" up-line-or-beginning-search
 [[ -n "${terminfo[kcud1]:-}" ]] && bindkey "${terminfo[kcud1]}" down-line-or-beginning-search
 bindkey '^[[A'   up-line-or-beginning-search

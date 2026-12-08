@@ -107,7 +107,6 @@ pub fn cmd_probe() {
     let has_clipboard = which("wl-copy").is_some();
     let has_speaker_test = which("speaker-test").is_some() || which("paplay").is_some();
     let has_foot = which("foot").is_some() || cfg.join("foot/foot.ini").exists();
-    let has_kitty = which("kitty").is_some() || cfg.join("kitty/kitty.conf").exists();
     let has_satty = which("satty").is_some();
     let has_swappy = which("swappy").is_some();
     let recorder_cmd = ["wf-recorder", "wl-screenrec", "gpu-screen-recorder"]
@@ -181,7 +180,6 @@ pub fn cmd_probe() {
     o.kv_bool("hasClipboard", has_clipboard);
     o.kv_bool("hasSpeakerTest", has_speaker_test);
     o.kv_bool("hasFoot", has_foot);
-    o.kv_bool("hasKitty", has_kitty);
     o.kv_bool("hasSatty", has_satty);
     o.kv_bool("hasSwappy", has_swappy);
     o.kv_bool("hasWfRecorder", has_wf_recorder);

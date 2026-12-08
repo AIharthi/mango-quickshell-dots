@@ -8,6 +8,8 @@ import Quickshell.Services.Mpris
 import "components"
 import "settings"
 import "files"
+import "editor"
+import "player"
 
 ShellRoot {
     id: root
@@ -25,6 +27,14 @@ ShellRoot {
     property bool filesOpen: false
     property bool _filesLoaded: false
     property string filesStartPath: ""
+
+    property bool editorOpen: false
+    property bool _editorLoaded: false
+    property string editorStartPath: ""
+
+    property bool playerOpen: false
+    property bool _playerLoaded: false
+    property string playerStartPath: ""
 
     property bool keybindsOpen: false
     property bool _keybindsLoaded: false
@@ -157,6 +167,8 @@ ShellRoot {
         if (keep !== "settings") root.closeSettings();
         if (keep !== "store") root.closeStore();
         if (keep !== "files") root.closeFiles();
+        if (keep !== "editor") root.closeEditor();
+        if (keep !== "player") root.closePlayer();
         if (keep !== "keybinds") root.closeKeybinds();
         if (keep !== "switcher") root.closeWindowSwitcher();
         if (keep !== "power") root.closePowerOverlay();
@@ -229,6 +241,48 @@ ShellRoot {
             root.closeFiles();
         else
             root.openFiles("");
+    }
+
+    function openEditor(startPath: string): void {
+        root._closeOtherModals("editor");
+        root.editorStartPath = (startPath && startPath.length > 0) ? startPath : "";
+        editorUnloadTimer.stop();
+        root._editorLoaded = true;
+        root.editorOpen = true;
+    }
+
+    function closeEditor(): void {
+        root.editorOpen = false;
+        if (root._editorLoaded)
+            editorUnloadTimer.restart();
+    }
+
+    function toggleEditor(): void {
+        if (root.editorOpen)
+            root.closeEditor();
+        else
+            root.openEditor("");
+    }
+
+    function openPlayer(startPath: string): void {
+        root._closeOtherModals("player");
+        root.playerStartPath = (startPath && startPath.length > 0) ? startPath : "";
+        playerUnloadTimer.stop();
+        root._playerLoaded = true;
+        root.playerOpen = true;
+    }
+
+    function closePlayer(): void {
+        root.playerOpen = false;
+        if (root._playerLoaded)
+            playerUnloadTimer.restart();
+    }
+
+    function togglePlayer(): void {
+        if (root.playerOpen)
+            root.closePlayer();
+        else
+            root.openPlayer("");
     }
 
     function openKeybinds(): void {
@@ -654,6 +708,26 @@ ShellRoot {
         onTriggered: {
             if (!root.filesOpen)
                 root._filesLoaded = false;
+        }
+    }
+
+    Timer {
+        id: editorUnloadTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.editorOpen)
+                root._editorLoaded = false;
+        }
+    }
+
+    Timer {
+        id: playerUnloadTimer
+        interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
+        repeat: false
+        onTriggered: {
+            if (!root.playerOpen)
+                root._playerLoaded = false;
         }
     }
 
@@ -1168,6 +1242,30 @@ ShellRoot {
         }
     }
 
+    // Rust-Backed School & Jobs Text/Document Editor (Aurora Writer)
+    LazyLoader {
+        id: editorLoader
+        active: root._editorLoaded
+
+        EditorWindow {
+            isOpen: root.editorOpen
+            initialPath: root.editorStartPath
+            onCloseRequested: root.closeEditor()
+        }
+    }
+
+    // Rust-Backed Video Player (Aurora Video Player)
+    LazyLoader {
+        id: playerLoader
+        active: root._playerLoaded
+
+        PlayerWindow {
+            isOpen: root.playerOpen
+            initialPath: root.playerStartPath
+            onCloseRequested: root.closePlayer()
+        }
+    }
+
     // Keybind Cheat Sheet Modal
     LazyLoader {
         id: keybindsLoader
@@ -1308,6 +1406,15 @@ ShellRoot {
         function closeFiles(): void { root.closeFiles(); }
         function toggleFilesTab(): void { root.dispatchFilesTab(); }
         function resetFiles(): void { ShellState.resetFiles(); }
+        function openEditor(path: string): void { root.openEditor(path); }
+        function toggleEditor(): void { root.toggleEditor(); }
+        function closeEditor(): void { root.closeEditor(); }
+        function openPlayer(path: string): void { root.openPlayer(path); }
+        function togglePlayer(): void { root.togglePlayer(); }
+        function closePlayer(): void { root.closePlayer(); }
+        function setSleepTimer(minutes: int, action: string): void { ShellState.startSleepTimer(minutes, action, true); }
+        function extendSleepTimer(deltaMin: int): void { ShellState.extendSleepTimer(deltaMin); }
+        function cancelSleepTimer(): void { ShellState.cancelSleepTimer(); }
         function toggleDnd(): void { ShellState.toggleDnd(); }
         function toggleKeepAwake(): void { ShellState.toggleKeepAwake(); }
         function clearClipboard(): void { Quickshell.execDetached([Quickshell.shellPath("scripts/manage-system.sh"), "clear-clipboard"]); }
@@ -1397,6 +1504,15 @@ ShellRoot {
         function closeFiles(): void { root.closeFiles(); }
         function toggleFilesTab(): void { root.dispatchFilesTab(); }
         function resetFiles(): void { ShellState.resetFiles(); }
+        function openEditor(path: string): void { root.openEditor(path); }
+        function toggleEditor(): void { root.toggleEditor(); }
+        function closeEditor(): void { root.closeEditor(); }
+        function openPlayer(path: string): void { root.openPlayer(path); }
+        function togglePlayer(): void { root.togglePlayer(); }
+        function closePlayer(): void { root.closePlayer(); }
+        function setSleepTimer(minutes: int, action: string): void { ShellState.startSleepTimer(minutes, action, true); }
+        function extendSleepTimer(deltaMin: int): void { ShellState.extendSleepTimer(deltaMin); }
+        function cancelSleepTimer(): void { ShellState.cancelSleepTimer(); }
         function toggleDnd(): void { ShellState.toggleDnd(); }
         function toggleKeepAwake(): void { ShellState.toggleKeepAwake(); }
         function clearClipboard(): void { Quickshell.execDetached([Quickshell.shellPath("scripts/manage-system.sh"), "clear-clipboard"]); }

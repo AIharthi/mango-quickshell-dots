@@ -32,6 +32,8 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + Shift + D` | Toggle Do Not Disturb (`toggleDnd`) |
 | `Super + Shift + E` | Toggle Dynamic File Manager (`aurora-fm`) |
 | `Super + Alt + E` | Toggle Dynamic Island Quick Files Tab |
+| `Super + Shift + W` | Toggle Aurora Writer (`aurora-editor`: Markdown, APA/MLA Citations, PDF/RTF/HTML Export) |
+| `Super + Shift + V` | Toggle Aurora Video Player (`aurora-player`: Cinema Playback, SRT/VTT Subtitles, Sleep Timer) |
 | `Super + Alt + B` | Toggle Floating Auto-Hiding App Dock (`toggleDock`) |
 | `Super + Alt + G` | Toggle Interactive Desktop Widgets Layer (`toggleWidgets`) |
 | `Super + Alt + V` | Toggle Live Audio Spectrum Visualizer (`toggleSpectrum`) |
@@ -186,7 +188,7 @@ qs ipc call aurora syncRecordingState
 qs ipc call aurora cycleMediaPlayer
 qs ipc call aurora toggleNightLight
 qs ipc call aurora toggleSettings
-qs ipc call aurora openSettings <appearance|themes|island|split|sequoia|showcase|shell|windows|input|shortcuts|notifications|apps|audio|displays|network|bluetooth|terminals|privacy|monitor|store|debloat|system>
+qs ipc call aurora openSettings <appearance|themes|island|split|sequoia|showcase|shell|windows|input|shortcuts|notifications|apps|audio|displays|network|bluetooth|terminals|privacy|sddm|monitor|store|debloat|system>
 qs ipc call aurora openDoctor
 qs ipc call aurora closeSettings
 qs ipc call aurora toggleStore
@@ -197,6 +199,15 @@ qs ipc call aurora openFiles <path>
 qs ipc call aurora closeFiles
 qs ipc call aurora toggleFilesTab
 qs ipc call aurora resetFiles
+qs ipc call aurora openEditor <path>
+qs ipc call aurora toggleEditor
+qs ipc call aurora closeEditor
+qs ipc call aurora openPlayer <path>
+qs ipc call aurora togglePlayer
+qs ipc call aurora closePlayer
+qs ipc call aurora setSleepTimer <minutes> <poweroff|suspend|hibernate>
+qs ipc call aurora extendSleepTimer <deltaMin>
+qs ipc call aurora cancelSleepTimer
 
 # Bar UI Styles, Hub Layouts & Visual Modes
 qs ipc call aurora setBarUiStyle <apple|split|menubar|classic>

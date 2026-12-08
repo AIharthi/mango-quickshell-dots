@@ -39,7 +39,7 @@ Plus live per-panel customization for **Surface Finish** (`Inherit`, `Glass`, `S
 
 ### Desktop & Shell Integrations
 
-- **Direct Shell Actions**: 1-click **Set Wallpaper / Extract Matugen Theme** on images and 1-click **Import as Shell Theme** on `.json` theme files.
+- **Direct Shell Actions**: 1-click **Set Wallpaper / Extract Matugen Theme** on images, 1-click **Import as Shell Theme** on `.json` theme files, **Open in Aurora Writer** for Markdown/text/code files, and **Play in Aurora Player** for video files.
 - **Inspector Utilities**: 1-click **Compute SHA-256** checksums on files (click digest to copy) and **Calculate Folder Size** on directories directly in the preview pane.
 - **Mounted Storage & Bookmarks**: Reads `/proc/mounts` + `df` usage bars and saves custom sidebar bookmarks atomically to `~/.config/quickshell/fm-bookmarks.json`.
 - **Async Progress Pill**: Long copy, move, compress, and extract operations stream live progress into the Dynamic Island pill.

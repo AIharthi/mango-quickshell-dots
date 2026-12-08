@@ -83,10 +83,25 @@ Singleton {
     property bool wallpaperSlideshowEnabled: false
     property int wallpaperSlideshowMinutes: 15
 
-    // --- Session Focus Timer, Pomodoro, Stopwatch, Weather, Game Mode & Screen Recording ---
+    // --- Session Focus Timer, Pomodoro, Sleep Timer, Stopwatch, Weather, Game Mode & Screen Recording ---
     property bool timerActive: false
     property int timerDurationSec: 1500
     property int timerRemainingSec: 1500
+    property bool sleepTimerActive: false
+    property int sleepTimerDurationSec: 0
+    property int sleepTimerRemainingSec: 0
+    property string sleepTimerAction: "poweroff" // "poweroff" | "suspend" | "hibernate"
+    property bool sleepTimerFadeAudio: true
+    property bool sddmAutoSync: true
+    property string sddmLayout: "island"         // "island" | "split" | "minimal"
+    property string sddmBgMode: "wallpaper"      // "wallpaper" | "solid" | "custom"
+    property string sddmCustomBg: ""
+    property real sddmScrimOpacity: 0.68
+    property real sddmCardOpacity: 0.84
+    property bool sddmShowClock: true
+    property bool sddmShowDate: true
+    property bool sddmShowGreeting: true
+    property string sddmCustomGreeting: ""
     property bool pomodoroEnabled: false
     property string pomodoroPhase: "work"        // "work" | "shortBreak" | "longBreak"
     property int pomodoroSession: 1              // 1..4
@@ -598,6 +613,24 @@ Singleton {
             if (d.pomodoroWorkMin !== undefined) root.pomodoroWorkMin = Math.max(5, Math.min(120, Number(d.pomodoroWorkMin)));
             if (d.pomodoroShortBreakMin !== undefined) root.pomodoroShortBreakMin = Math.max(1, Math.min(45, Number(d.pomodoroShortBreakMin)));
             if (d.pomodoroLongBreakMin !== undefined) root.pomodoroLongBreakMin = Math.max(5, Math.min(60, Number(d.pomodoroLongBreakMin)));
+            if (d.sddmAutoSync !== undefined) root.sddmAutoSync = !!d.sddmAutoSync;
+            if (d.sddmLayout !== undefined) {
+                const sl = String(d.sddmLayout).trim().toLowerCase();
+                if (sl === "island" || sl === "split" || sl === "minimal")
+                    root.sddmLayout = sl;
+            }
+            if (d.sddmBgMode !== undefined) {
+                const sbm = String(d.sddmBgMode).trim().toLowerCase();
+                if (sbm === "wallpaper" || sbm === "solid" || sbm === "custom")
+                    root.sddmBgMode = sbm;
+            }
+            if (d.sddmCustomBg !== undefined) root.sddmCustomBg = String(d.sddmCustomBg);
+            if (d.sddmScrimOpacity !== undefined) root.sddmScrimOpacity = Math.max(0.0, Math.min(0.95, Number(d.sddmScrimOpacity)));
+            if (d.sddmCardOpacity !== undefined) root.sddmCardOpacity = Math.max(0.30, Math.min(1.0, Number(d.sddmCardOpacity)));
+            if (d.sddmShowClock !== undefined) root.sddmShowClock = !!d.sddmShowClock;
+            if (d.sddmShowDate !== undefined) root.sddmShowDate = !!d.sddmShowDate;
+            if (d.sddmShowGreeting !== undefined) root.sddmShowGreeting = !!d.sddmShowGreeting;
+            if (d.sddmCustomGreeting !== undefined) root.sddmCustomGreeting = String(d.sddmCustomGreeting);
             root.lastError = "";
         } catch (err) {
             prefsRetryTimer.restart();
@@ -893,6 +926,24 @@ Singleton {
         else if (key === "pomodoroWorkMin") root.pomodoroWorkMin = Math.max(5, Math.min(120, Number(value)));
         else if (key === "pomodoroShortBreakMin") root.pomodoroShortBreakMin = Math.max(1, Math.min(45, Number(value)));
         else if (key === "pomodoroLongBreakMin") root.pomodoroLongBreakMin = Math.max(5, Math.min(60, Number(value)));
+        else if (key === "sddmAutoSync") root.sddmAutoSync = !!value;
+        else if (key === "sddmLayout") {
+            const sl = String(value).trim().toLowerCase();
+            if (sl === "island" || sl === "split" || sl === "minimal")
+                root.sddmLayout = sl;
+        }
+        else if (key === "sddmBgMode") {
+            const sbm = String(value).trim().toLowerCase();
+            if (sbm === "wallpaper" || sbm === "solid" || sbm === "custom")
+                root.sddmBgMode = sbm;
+        }
+        else if (key === "sddmCustomBg") root.sddmCustomBg = String(value);
+        else if (key === "sddmScrimOpacity") root.sddmScrimOpacity = Math.max(0.0, Math.min(0.95, Number(value)));
+        else if (key === "sddmCardOpacity") root.sddmCardOpacity = Math.max(0.30, Math.min(1.0, Number(value)));
+        else if (key === "sddmShowClock") root.sddmShowClock = !!value;
+        else if (key === "sddmShowDate") root.sddmShowDate = !!value;
+        else if (key === "sddmShowGreeting") root.sddmShowGreeting = !!value;
+        else if (key === "sddmCustomGreeting") root.sddmCustomGreeting = String(value);
     }
 
     function setPref(key: string, value): void {
@@ -1770,6 +1821,82 @@ Singleton {
         root.timerRemainingSec = clamped;
     }
 
+    function formatSleepTimer(sec: int): string {
+        const s = Math.max(0, sec);
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        const mm = m < 10 ? ("0" + m) : String(m);
+        const rr = r < 10 ? ("0" + r) : String(r);
+        if (h > 0)
+            return h + ":" + mm + ":" + rr;
+        return mm + ":" + rr;
+    }
+
+    function applySleepTimerJson(raw: string): void {
+        const t = (raw || "").trim();
+        if (t.length === 0)
+            return;
+        try {
+            const d = JSON.parse(t);
+            if (!d || typeof d !== "object")
+                return;
+            root.sleepTimerActive = !!d.active;
+            root.sleepTimerRemainingSec = Math.max(0, Number(d.remainingSec || 0));
+            root.sleepTimerDurationSec = Math.max(0, Number(d.durationSec || 0));
+            if (d.action)
+                root.sleepTimerAction = String(d.action);
+            if (d.fadeAudio !== undefined)
+                root.sleepTimerFadeAudio = !!d.fadeAudio;
+        } catch (err) {}
+    }
+
+    function syncSleepTimer(): void {
+        if (sleepTimerProc.running)
+            return;
+        sleepTimerProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "sleep-timer", "status"];
+        sleepTimerProc.running = true;
+    }
+
+    function startSleepTimer(minutes: int, action: string, fadeAudio: bool): void {
+        const mins = Math.max(1, Math.min(1440, minutes));
+        const act = (action && action.length > 0) ? action : "poweroff";
+        const args = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "sleep-timer", "set", String(mins), act];
+        if (!fadeAudio)
+            args.push("--no-fade");
+        root.sleepTimerAction = act;
+        root.sleepTimerFadeAudio = !!fadeAudio;
+        root.sleepTimerDurationSec = mins * 60;
+        root.sleepTimerRemainingSec = mins * 60;
+        root.sleepTimerActive = true;
+        sleepTimerProc.running = false;
+        sleepTimerProc.command = args;
+        sleepTimerProc.running = true;
+    }
+
+    function extendSleepTimer(deltaMin: int): void {
+        if (!root.sleepTimerActive)
+            return;
+        sleepTimerProc.running = false;
+        sleepTimerProc.command = [
+            Quickshell.shellPath("scripts/run-bin.sh"),
+            "aurora-backend", "sleep-timer", "extend", String(deltaMin)
+        ];
+        sleepTimerProc.running = true;
+    }
+
+    function cancelSleepTimer(): void {
+        root.sleepTimerActive = false;
+        root.sleepTimerRemainingSec = 0;
+        root.sleepTimerDurationSec = 0;
+        sleepTimerProc.running = false;
+        sleepTimerProc.command = [
+            Quickshell.shellPath("scripts/run-bin.sh"),
+            "aurora-backend", "sleep-timer", "cancel"
+        ];
+        sleepTimerProc.running = true;
+    }
+
     function syncRecordingState(): void {
         if (!recStatusProc.running)
             recStatusProc.running = true;
@@ -1879,6 +2006,36 @@ Singleton {
         repeat: true
         running: root.dnd && root.dndSnoozeUntilMs > 0
         onTriggered: root._syncDndSnoozeLabel()
+    }
+
+    Timer {
+        id: sleepCountdownTimer
+        interval: 1000
+        repeat: true
+        running: root.sleepTimerActive
+        onTriggered: {
+            if (root.sleepTimerRemainingSec > 1) {
+                root.sleepTimerRemainingSec -= 1;
+            } else {
+                root.sleepTimerRemainingSec = 0;
+                root.syncSleepTimer();
+            }
+        }
+    }
+
+    Timer {
+        id: sleepSyncTimer
+        interval: 30000
+        repeat: true
+        running: true
+        onTriggered: root.syncSleepTimer()
+    }
+
+    Process {
+        id: sleepTimerProc
+        stdout: StdioCollector {
+            onStreamFinished: root.applySleepTimerJson(text)
+        }
     }
 
     Process {
@@ -2142,6 +2299,7 @@ Singleton {
         initProc.running = true;
         syncRecordingState();
         syncEthShareState();
+        syncSleepTimer();
     }
 
     Process {

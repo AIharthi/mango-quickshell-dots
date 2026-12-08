@@ -11,7 +11,9 @@ mod lyrics;
 mod pip;
 mod probe;
 mod proc_mon;
+mod sddm;
 mod services;
+mod sleep_timer;
 mod snippets;
 mod spectrum;
 mod store;
@@ -38,7 +40,7 @@ fn print_err_exit(msg: &str) -> ! {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
-        print_err_exit("Usage: aurora-backend <version|probe|battery|telemetry|hwmon|processes|clipboard|calc|doctor|captures|distro|store|debloat|services|service-action|kill-proc|power|snippets|spectrum|pip|workspaces|config-update|weather|lyrics>");
+        print_err_exit("Usage: aurora-backend <version|probe|battery|telemetry|hwmon|processes|clipboard|calc|doctor|captures|distro|store|debloat|services|service-action|kill-proc|power|sddm|sleep-timer|snippets|spectrum|pip|workspaces|config-update|weather|lyrics>");
     };
     let rest = &args[1..];
 
@@ -98,6 +100,16 @@ fn main() {
         }
         "power" => {
             if let Err(e) = services::cmd_power(rest) {
+                print_err_exit(&e);
+            }
+        }
+        "sddm" => {
+            if let Err(e) = sddm::cmd_sddm(rest) {
+                print_err_exit(&e);
+            }
+        }
+        "sleep-timer" => {
+            if let Err(e) = sleep_timer::cmd_sleep_timer(rest) {
                 print_err_exit(&e);
             }
         }

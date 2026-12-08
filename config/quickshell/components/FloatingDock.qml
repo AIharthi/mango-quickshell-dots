@@ -112,6 +112,10 @@ PanelWindow {
             return { key: vid, itemType: "aurora", label: "App Store", glyph: "󰏖", iconName: "", accent: Theme.tertiary };
         if (vid === "aurora:captures")
             return { key: vid, itemType: "aurora", label: "Capture Studio", glyph: "󰹑", iconName: "", accent: Theme.m3Primary };
+        if (vid === "aurora:editor")
+            return { key: vid, itemType: "aurora", label: "Aurora Writer", glyph: "󰈙", iconName: "", accent: Theme.primary };
+        if (vid === "aurora:player")
+            return { key: vid, itemType: "aurora", label: "Video Player", glyph: "󰕧", iconName: "", accent: Theme.secondary };
         if (vid === "aurora:settings")
             return { key: vid, itemType: "aurora", label: "Settings", glyph: "󰒓", iconName: "", accent: Theme.m3Ink };
         return null;
@@ -250,7 +254,7 @@ PanelWindow {
         }
 
         if (ShellState.dockShowUtilities) {
-            const utilIds = ["aurora:launcher", "aurora:files", "aurora:captures", "aurora:settings"];
+            const utilIds = ["aurora:launcher", "aurora:files", "aurora:editor", "aurora:player", "aurora:captures", "aurora:settings"];
             const extraUtils = utilIds.filter(u => !pinSeen[u]);
             if (extraUtils.length > 0) {
                 if (out.length > 0)
@@ -305,6 +309,8 @@ PanelWindow {
             else if (item.key === "aurora:files") root.openFilesRequested("");
             else if (item.key === "aurora:store") root.openStoreRequested();
             else if (item.key === "aurora:captures") root.openCaptureHubRequested();
+            else if (item.key === "aurora:editor") Quickshell.execDetached(["qs", "ipc", "call", "island", "toggleEditor"]);
+            else if (item.key === "aurora:player") Quickshell.execDetached(["qs", "ipc", "call", "island", "togglePlayer"]);
             else if (item.key === "aurora:settings") root.openSettingsRequested("appearance");
             return;
         }

@@ -969,6 +969,55 @@ Rectangle {
             color: Theme.outlineVariant
         }
 
+        // Sleep Timer Chip (Simple Mode)
+        Rectangle {
+            width: sbSleepRow.implicitWidth + 14
+            height: parent.height
+            radius: 0
+            visible: ShellState.sleepTimerActive
+            color: sbSleepMouse.containsMouse ? Theme.controlFillHover : "transparent"
+
+            Behavior on color {
+                enabled: !Theme.reducedMotion
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            Row {
+                id: sbSleepRow
+                anchors.centerIn: parent
+                spacing: 4
+
+                Text {
+                    text: "󰐥"
+                    font.family: Theme.iconFont
+                    font.pixelSize: Theme.fs(11)
+                    color: Theme.primary
+                }
+                Text {
+                    text: ShellState.formatSleepTimer(ShellState.sleepTimerRemainingSec)
+                    font.family: Theme.monoFont
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Bold
+                    color: Theme.fgSurface
+                }
+            }
+
+            MouseArea {
+                id: sbSleepMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Quickshell.execDetached(["qs", "ipc", "call", "island", "togglePowerOverlay"])
+            }
+        }
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            visible: ShellState.sleepTimerActive
+            color: Theme.outlineVariant
+        }
+
         // Unread Notifications Chip (Simple Mode)
         Rectangle {
             width: sbUnreadRow.implicitWidth + 12

@@ -46,6 +46,15 @@ Rectangle {
         return fallback;
     }
 
+    function cfgNum(key, fallback, minV, maxV) {
+        if (typeof config !== "undefined" && config && config[key] !== undefined) {
+            var n = parseFloat(String(config[key]));
+            if (!isNaN(n))
+                return Math.max(minV, Math.min(maxV, n));
+        }
+        return fallback;
+    }
+
     function withAlpha(hexStr, alpha) {
         var s = String(hexStr || "").trim();
         if (s.charAt(0) === "#")
@@ -62,7 +71,21 @@ Rectangle {
     readonly property bool clock24h: cfgBool("clock24h", true)
     readonly property bool reducedMotion: cfgBool("reducedMotion", false)
     readonly property int cardRadius: (function() { var r = parseInt(cfgStr("radius", "28"), 10); return isNaN(r) ? 28 : Math.max(0, Math.min(36, r)); })()
-    readonly property string bgSource: cfgStr("background", "")
+    readonly property string layoutMode: (function() {
+        var v = cfgStr("layout", "island").toLowerCase();
+        return (v === "split" || v === "minimal") ? v : "island";
+    })()
+    readonly property string bgMode: (function() {
+        var v = cfgStr("bgMode", "wallpaper").toLowerCase();
+        return (v === "solid" || v === "custom") ? v : "wallpaper";
+    })()
+    readonly property real scrimOpacity: cfgNum("scrimOpacity", 0.68, 0.0, 0.95)
+    readonly property real cardOpacity: cfgNum("cardOpacity", 0.84, 0.30, 1.0)
+    readonly property bool showClock: cfgBool("showClock", true)
+    readonly property bool showDate: cfgBool("showDate", true)
+    readonly property bool showGreeting: cfgBool("showGreeting", true)
+    readonly property string customGreeting: cfgStr("customGreeting", "")
+    readonly property string bgSource: bgMode === "solid" ? "" : cfgStr("background", "")
 
     readonly property color colPrimary: cfgStr("primary", "#cba6f7")
     readonly property color colOnPrimary: cfgStr("onPrimary", "#11111b")
@@ -73,8 +96,8 @@ Rectangle {
     readonly property color colCardBg: root.isDark ? withAlpha(rawCardHex, 0.54) : withAlpha(rawCardHex, 0.72)
     readonly property color colSubCardBg: root.isDark ? withAlpha(rawCardHex, 0.40) : withAlpha(rawCardHex, 0.58)
     readonly property color colNotchBg: root.isDark
-        ? withAlpha(cfgStr("surfaceLowest", "#11111b"), 0.84)
-        : withAlpha(cfgStr("surface", "#f4f4f8"), 0.88)
+        ? withAlpha(cfgStr("surfaceLowest", "#11111b"), root.cardOpacity)
+        : withAlpha(cfgStr("surface", "#f4f4f8"), Math.max(root.cardOpacity, 0.78))
     readonly property color colFg: cfgStr("fgSurface", "#cdd6f4")
     readonly property color colFgMuted: cfgStr("fgSurfaceVariant", "#a6adc8")
     readonly property color colOutline: cfgStr("outline", "#6c7086")
@@ -123,6 +146,8 @@ Rectangle {
     }
 
     function greetingText(dt) {
+        if (root.customGreeting.length > 0)
+            return root.customGreeting;
         var hr = dt ? dt.getHours() : (new Date()).getHours();
         var prefix = hr < 12 ? "Good Morning" : (hr < 18 ? "Good Afternoon" : "Good Evening");
         var usr = root.editingUser && userInput.text.length > 0 ? userInput.text : root.activeUser;
@@ -181,9 +206,15 @@ Rectangle {
         running: true
         onTriggered: {
             var now = new Date();
-            clockTxt.text = root.formatClock(now);
-            dateTxt.text = root.formatDateStr(now);
-            greetTxt.text = root.greetingText(now);
+            var cStr = root.formatClock(now);
+            var dStr = root.formatDateStr(now);
+            var gStr = root.greetingText(now);
+            clockTxt.text = cStr;
+            dateTxt.text = dStr;
+            greetTxt.text = gStr;
+            splitClockTxt.text = cStr;
+            splitDateTxt.text = dStr;
+            splitGreetTxt.text = gStr;
         }
     }
 
@@ -206,9 +237,15 @@ Rectangle {
 
     Component.onCompleted: {
         var now = new Date();
-        clockTxt.text = root.formatClock(now);
-        dateTxt.text = root.formatDateStr(now);
-        greetTxt.text = root.greetingText(now);
+        var cStr = root.formatClock(now);
+        var dStr = root.formatDateStr(now);
+        var gStr = root.greetingText(now);
+        clockTxt.text = cStr;
+        dateTxt.text = dStr;
+        greetTxt.text = gStr;
+        splitClockTxt.text = cStr;
+        splitDateTxt.text = dStr;
+        splitGreetTxt.text = gStr;
         if (root.reducedMotion)
             root._revealed = true;
         else
@@ -253,8 +290,8 @@ Rectangle {
         anchors.fill: parent
         opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
         color: root.isDark
-            ? Qt.rgba(0.03, 0.03, 0.06, 0.68)
-            : Qt.rgba(0.94, 0.94, 0.97, 0.65)
+            ? Qt.rgba(0.03, 0.03, 0.06, root.scrimOpacity)
+            : Qt.rgba(0.94, 0.94, 0.97, Math.min(0.95, root.scrimOpacity))
 
         Behavior on opacity {
             enabled: !root.reducedMotion
@@ -262,12 +299,66 @@ Rectangle {
         }
     }
 
-    // Main Centered Glass Card
+    // Left-Aligned Hero Clock & Date (Split layout mode)
+    ColumnLayout {
+        id: splitHero
+        visible: root.layoutMode === "split"
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: Math.max(48, root.width * 0.08)
+        width: Math.max(240, root.width * 0.42)
+        spacing: 6
+        opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
+
+        Behavior on opacity {
+            enabled: !root.reducedMotion
+            NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+        }
+
+        Text {
+            id: splitGreetTxt
+            visible: root.showGreeting
+            text: root.greetingText(new Date())
+            font.family: root.uiFont
+            font.pixelSize: 16
+            font.weight: Font.Medium
+            color: root.colPrimary
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+        }
+
+        Text {
+            id: splitClockTxt
+            visible: root.showClock
+            text: root.formatClock(new Date())
+            font.family: root.monoFont
+            font.pixelSize: Math.min(92, Math.max(54, Math.round(root.width * 0.055)))
+            font.weight: Font.Bold
+            color: root.colFg
+        }
+
+        Text {
+            id: splitDateTxt
+            visible: root.showDate
+            text: root.formatDateStr(new Date())
+            font.family: root.uiFont
+            font.pixelSize: 18
+            font.weight: Font.Medium
+            color: root.colFgMuted
+        }
+    }
+
+    // Main Glass Card (Centered in island/minimal, right-aligned in split)
     Rectangle {
         id: mainCard
-        anchors.centerIn: parent
-        width: Math.min(460, Math.max(320, root.width - 48))
-        implicitHeight: cardCol.implicitHeight + 52
+        anchors.centerIn: root.layoutMode === "split" ? undefined : parent
+        anchors.right: root.layoutMode === "split" ? parent.right : undefined
+        anchors.rightMargin: root.layoutMode === "split" ? Math.max(48, root.width * 0.08) : 0
+        anchors.verticalCenter: root.layoutMode === "split" ? parent.verticalCenter : undefined
+        width: root.layoutMode === "minimal"
+            ? Math.min(390, Math.max(300, root.width - 48))
+            : Math.min(460, Math.max(320, root.width - 48))
+        implicitHeight: cardCol.implicitHeight + (root.layoutMode === "minimal" ? 40 : 52)
         radius: root.cardRadius
         color: root.colNotchBg
         border.width: 1
@@ -299,6 +390,7 @@ Rectangle {
 
         // Top Specular Glass Sheen
         Rectangle {
+            visible: root.layoutMode !== "minimal"
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -331,16 +423,18 @@ Rectangle {
         ColumnLayout {
             id: cardCol
             anchors.fill: parent
-            anchors.margins: 26
-            spacing: 13
+            anchors.margins: root.layoutMode === "minimal" ? 20 : 26
+            spacing: root.layoutMode === "minimal" ? 10 : 13
 
-            // Greeting + Clock + Date
+            // Greeting + Clock + Date (inside card for island & minimal modes)
             ColumnLayout {
                 Layout.fillWidth: true
+                visible: root.layoutMode !== "split" && (root.showGreeting || root.showClock || root.showDate)
                 spacing: 2
 
                 Text {
                     id: greetTxt
+                    visible: root.showGreeting
                     Layout.alignment: Qt.AlignHCenter
                     text: root.greetingText(new Date())
                     font.family: root.uiFont
@@ -351,20 +445,22 @@ Rectangle {
 
                 Text {
                     id: clockTxt
+                    visible: root.showClock
                     Layout.alignment: Qt.AlignHCenter
                     text: root.formatClock(new Date())
                     font.family: root.monoFont
-                    font.pixelSize: 50
+                    font.pixelSize: root.layoutMode === "minimal" ? 36 : 50
                     font.weight: Font.Bold
                     color: root.colFg
                 }
 
                 Text {
                     id: dateTxt
+                    visible: root.showDate
                     Layout.alignment: Qt.AlignHCenter
                     text: root.formatDateStr(new Date())
                     font.family: root.uiFont
-                    font.pixelSize: 13
+                    font.pixelSize: root.layoutMode === "minimal" ? 12 : 13
                     font.weight: Font.Medium
                     color: root.colFgMuted
                 }

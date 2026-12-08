@@ -112,7 +112,6 @@ const PROTECTED_PACKAGES: &[&str] = &[
     "wireplumber",
     "pipewire-pulse",
     "foot",
-    "kitty",
     "matugen",
     "awww",
     "swww",
@@ -254,7 +253,7 @@ const CACHYOS_CATALOG: &[BloatPkg] = &[
         pkg: "alacritty",
         name: "Alacritty",
         category: "CachyOS Extras",
-        summary: "Secondary terminal redundant with Foot/Kitty in Aurora Shell",
+        summary: "Secondary terminal redundant with Foot in Aurora Shell",
         risk: "safe",
     },
     BloatPkg {
@@ -326,7 +325,7 @@ const CACHYOS_CATALOG: &[BloatPkg] = &[
         pkg: "konsole",
         name: "Konsole Terminal",
         category: "Desktop Apps",
-        summary: "KDE terminal emulator redundant with Foot or Kitty",
+        summary: "KDE terminal emulator redundant with Foot",
         risk: "safe",
     },
     BloatPkg {
@@ -681,7 +680,7 @@ const FEDORA_CATALOG: &[BloatPkg] = &[
         pkg: "ptyxis",
         name: "Ptyxis Terminal",
         category: "GNOME Workstation Apps",
-        summary: "Fedora Workstation container terminal redundant with Foot/Kitty",
+        summary: "Fedora Workstation container terminal redundant with Foot",
         risk: "safe",
     },
     BloatPkg {
@@ -689,7 +688,7 @@ const FEDORA_CATALOG: &[BloatPkg] = &[
         pkg: "gnome-terminal",
         name: "GNOME Terminal",
         category: "GNOME Workstation Apps",
-        summary: "Legacy GNOME terminal redundant with Foot/Kitty",
+        summary: "Legacy GNOME terminal redundant with Foot",
         risk: "safe",
     },
     BloatPkg {

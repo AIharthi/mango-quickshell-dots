@@ -797,7 +797,19 @@ PanelWindow {
         if (entry.isDir) {
             root.navigateTo(String(entry.path || ""), paneIdx);
         } else {
-            backend.openPath(String(entry.path || ""), (ok, data, err) => {
+            const p = String(entry.path || "");
+            const cat = String(entry.category || "");
+            if (cat === "video") {
+                Quickshell.execDetached(["qs", "ipc", "call", "island", "openPlayer", p]);
+                root.showToast("Playing " + String(entry.name || ""), false);
+                return;
+            }
+            if (cat === "doc" && /\.(md|markdown|txt|rst|csv|json|toml|yaml|yml|rs|py|js|ts|sh|conf|log)$/i.test(p)) {
+                Quickshell.execDetached(["qs", "ipc", "call", "island", "openEditor", p]);
+                root.showToast("Opening " + String(entry.name || "") + " in Writer", false);
+                return;
+            }
+            backend.openPath(p, (ok, data, err) => {
                 if (!ok && err) root.showToast(err, true);
                 else root.showToast("Opening " + String(entry.name || ""), false);
             });
@@ -3076,6 +3088,8 @@ PanelWindow {
                         const items = [];
                         if (e && !inTrash) {
                             items.push({ act: "open", label: e.isDir ? "Open Folder" : "Open File", icon: "󰏌" });
+                            if (!e.isDir && String(e.category || "") === "video") items.push({ act: "play_player", label: "Play in Aurora Player", icon: "󰕧" });
+                            if (!e.isDir) items.push({ act: "writer", label: "Open in Aurora Writer", icon: "󰈙" });
                             if (!e.isDir) items.push({ act: "edit", label: "Open in Editor", icon: "󰅩" });
                             if (e.isDir) items.push({ act: "term", label: "Open Terminal Here", icon: "󰆍" });
                             if (e.isDir) items.push({ act: "newtab", label: "Open in New Tab", icon: "󰐕" });
@@ -3141,6 +3155,8 @@ PanelWindow {
                                 const ap = root.activePane();
                                 root.contextOpen = false;
                                 if (act === "open") root.activateEntry(e, root.currentTab().activePane);
+                                else if (act === "play_player") Quickshell.execDetached(["qs", "ipc", "call", "island", "openPlayer", String(e.path)]);
+                                else if (act === "writer") Quickshell.execDetached(["qs", "ipc", "call", "island", "openEditor", String(e.path)]);
                                 else if (act === "edit") backend.openWith(String(e.path), ShellState.defaultEditor, null);
                                 else if (act === "term") backend.openTerminal(String(e.path), null);
                                 else if (act === "newtab") root.addTab(String(e.path));

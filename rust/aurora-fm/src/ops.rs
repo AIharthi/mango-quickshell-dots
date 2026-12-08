@@ -1191,7 +1191,6 @@ pub fn open_terminal(raw_dir: &str, preferred: Option<&str>) -> Result<String, S
     }
     for fb in [
         "foot",
-        "kitty",
         "alacritty",
         "wezterm",
         "ghostty",
@@ -1208,11 +1207,6 @@ pub fn open_terminal(raw_dir: &str, preferred: Option<&str>) -> Result<String, S
             "foot" => {
                 let mut c = Command::new("foot");
                 c.arg("-D").arg(&dir);
-                c
-            }
-            "kitty" => {
-                let mut c = Command::new("kitty");
-                c.arg("--directory").arg(&dir);
                 c
             }
             "alacritty" => {

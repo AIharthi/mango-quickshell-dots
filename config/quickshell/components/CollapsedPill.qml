@@ -432,6 +432,28 @@ Item {
 
         Rectangle {
             Layout.alignment: Qt.AlignVCenter
+            visible: ShellState.sleepTimerActive
+            implicitHeight: 19
+            implicitWidth: stRowC.implicitWidth + 8
+            radius: Theme.isSimple ? 0 : 10
+            color: stMouseC.containsMouse ? Theme.m3SurfaceHighest : Theme.m3PrimaryContainer
+            scale: stMouseC.pressed ? 0.94 : 1.0
+            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+            RowLayout {
+                id: stRowC
+                anchors.centerIn: parent
+                spacing: 4
+                Text { text: "󰐥"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(10); color: Theme.m3Primary }
+                Text { text: ShellState.formatSleepTimer(ShellState.sleepTimerRemainingSec); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); font.weight: Font.DemiBold; color: Theme.m3OnPrimaryContainer }
+            }
+
+            MouseArea { id: stMouseC; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["qs", "ipc", "call", "island", "togglePowerOverlay"]) }
+        }
+
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
             visible: ShellState.unreadCount > 0
             implicitHeight: 19
             implicitWidth: unrRowC.implicitWidth + 8

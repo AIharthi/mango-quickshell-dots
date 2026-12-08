@@ -2444,6 +2444,224 @@ ColumnLayout {
         }
     }
 
+    // --- 5B. Device Sleep Timer (Auto Power-Off / Suspend / Hibernate) ---
+    Rectangle {
+        visible: root.activeTab === "power"
+        Layout.fillWidth: true
+        implicitHeight: sleepCol.implicitHeight + 28
+        radius: Theme.r(20)
+        color: Theme.m3SurfaceC
+        border.width: 1
+        border.color: ShellState.sleepTimerActive ? Theme.primary : Theme.m3Line
+
+        Behavior on border.color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+
+        property string chosenAction: "poweroff"
+        property bool fadeAudio: true
+
+        ColumnLayout {
+            id: sleepCol
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text { text: "󰔟"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(16); color: ShellState.sleepTimerActive ? Theme.primary : Theme.secondary }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Text {
+                        text: "Device Sleep Timer"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(13)
+                        font.weight: Font.Bold
+                        color: Theme.fgSurface
+                    }
+                    Text {
+                        text: "Automatically power off, suspend, or hibernate after a countdown (fades audio before shutdown)"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurfaceVariant
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // Live Countdown Banner
+            Rectangle {
+                visible: ShellState.sleepTimerActive
+                Layout.fillWidth: true
+                implicitHeight: liveSleepRow.implicitHeight + 16
+                radius: Theme.r(12)
+                color: Theme.withAlpha(Theme.primary, 0.14)
+                border.width: 1
+                border.color: Theme.withAlpha(Theme.primary, 0.45)
+
+                RowLayout {
+                    id: liveSleepRow
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 8
+
+                    Text { text: "󰐥"; font.family: Theme.iconFont; font.pixelSize: Theme.fs(14); color: Theme.primary }
+                    Text {
+                        Layout.fillWidth: true
+                        text: (ShellState.sleepTimerAction === "suspend" ? "Suspending in " : (ShellState.sleepTimerAction === "hibernate" ? "Hibernating in " : "Powering off in "))
+                            + ShellState.formatSleepTimer(ShellState.sleepTimerRemainingSec)
+                        font.family: Theme.monoFont
+                        font.pixelSize: Theme.fs(11)
+                        font.weight: Font.Bold
+                        color: Theme.fgSurface
+                    }
+                    Rectangle {
+                        implicitHeight: 26
+                        implicitWidth: extLbl.implicitWidth + 14
+                        radius: Theme.r(8)
+                        color: extMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
+                        border.width: Theme.subBorderWidth
+                        border.color: Theme.cardBorder
+                        Text { id: extLbl; anchors.centerIn: parent; text: "+15m"; font.family: Theme.monoFont; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: Theme.fgSurface }
+                        MouseArea { id: extMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.extendSleepTimer(15) }
+                    }
+                    Rectangle {
+                        implicitHeight: 26
+                        implicitWidth: cnlLbl.implicitWidth + 14
+                        radius: Theme.r(8)
+                        color: cnlMouse.containsMouse ? Theme.error : Theme.m3ErrorContainer
+                        Text { id: cnlLbl; anchors.centerIn: parent; text: "Cancel"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: Font.Bold; color: cnlMouse.containsMouse ? Theme.fgError : Theme.m3OnErrorContainer }
+                        MouseArea { id: cnlMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.cancelSleepTimer() }
+                    }
+                }
+            }
+
+            // Action & Audio Fade
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Text { text: "Action:"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurfaceVariant }
+                Repeater {
+                    model: [
+                        { id: "poweroff",  label: "Power Off" },
+                        { id: "suspend",   label: "Suspend" },
+                        { id: "hibernate", label: "Hibernate" }
+                    ]
+                    delegate: Rectangle {
+                        id: actChip
+                        required property var modelData
+                        readonly property bool sel: sleepCard.chosenAction === actChip.modelData.id
+                        implicitHeight: 26
+                        implicitWidth: actTxt.implicitWidth + 14
+                        radius: Theme.r(8)
+                        color: actChip.sel ? Theme.primary : Theme.subCardBg
+                        border.width: actChip.sel ? 0 : Theme.subBorderWidth
+                        border.color: Theme.cardBorder
+                        Text { id: actTxt; anchors.centerIn: parent; text: actChip.modelData.label; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); font.weight: actChip.sel ? Font.Bold : Font.Medium; color: actChip.sel ? Theme.fgPrimary : Theme.fgSurface }
+                        MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sleepCard.chosenAction = actChip.modelData.id }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Text { text: "Fade Audio"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(10); color: Theme.fgSurfaceVariant }
+                ToggleSwitch { checked: sleepCard.fadeAudio; onToggled: sleepCard.fadeAudio = !sleepCard.fadeAudio }
+            }
+
+            // Preset Durations + Custom Minutes
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: [15, 30, 45, 60, 90, 120]
+                    delegate: Rectangle {
+                        id: minPill
+                        required property int modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 28
+                        radius: Theme.r(8)
+                        color: minMouse.containsMouse ? Theme.primary : Theme.subCardBg
+                        border.width: Theme.subBorderWidth
+                        border.color: Theme.cardBorder
+                        Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                        Text {
+                            anchors.centerIn: parent
+                            text: minPill.modelData >= 60 ? (minPill.modelData / 60) + "h" : (minPill.modelData + "m")
+                            font.family: Theme.monoFont
+                            font.pixelSize: Theme.fs(10)
+                            font.weight: Font.Bold
+                            color: minMouse.containsMouse ? Theme.fgPrimary : Theme.fgSurface
+                        }
+                        MouseArea {
+                            id: minMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.startSleepTimer(minPill.modelData, sleepCard.chosenAction, sleepCard.fadeAudio)
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 58
+                    implicitHeight: 28
+                    radius: Theme.r(8)
+                    color: Theme.m3SurfaceHigh
+                    border.width: 1
+                    border.color: customMinInput.activeFocus ? Theme.primary : Theme.m3Line
+                    TextInput {
+                        id: customMinInput
+                        anchors.fill: parent
+                        horizontalAlignment: TextInput.AlignHCenter
+                        verticalAlignment: TextInput.AlignVCenter
+                        text: "45"
+                        color: Theme.fgSurface
+                        font.family: Theme.monoFont
+                        font.pixelSize: Theme.fs(10)
+                        validator: IntValidator { bottom: 1; top: 1440 }
+                        Keys.onReturnPressed: {
+                            const m = parseInt(text, 10);
+                            if (m >= 1)
+                                ShellState.startSleepTimer(m, sleepCard.chosenAction, sleepCard.fadeAudio);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 28
+                    implicitWidth: startCustLbl.implicitWidth + 14
+                    radius: Theme.r(8)
+                    color: startCustMouse.containsMouse ? Theme.secondary : Theme.m3SecondaryContainer
+                    Text {
+                        id: startCustLbl
+                        anchors.centerIn: parent
+                        text: "Start (m)"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.Bold
+                        color: startCustMouse.containsMouse ? Theme.contrastInk(Theme.secondary) : Theme.m3OnSecondaryContainer
+                    }
+                    MouseArea {
+                        id: startCustMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const m = parseInt(customMinInput.text, 10);
+                            if (m >= 1)
+                                ShellState.startSleepTimer(m, sleepCard.chosenAction, sleepCard.fadeAudio);
+                        }
+                    }
+                }
+            }
+        }
+        id: sleepCard
+    }
+
     // --- 6. Per-Device MangoWC Overrides ---
     Rectangle {
         visible: root.activeTab === "doctor"

@@ -17,7 +17,6 @@
     "quickshell"
     "matugen"
     "foot"
-    "kitty"
     "fastfetch"
     "xdg-desktop-portal"
     "zsh"
@@ -36,8 +35,6 @@
     "quickshell/hidden-apps.json"
     "foot/colors.ini"
     "foot/foot.ini"
-    "kitty/colors.conf"
-    "kitty/kitty.conf"
     "zsh/local.zsh"
     "zsh/prefs.zsh"
     "zsh/theme.zsh"
@@ -113,6 +110,14 @@ in {
           };
           "quickshell/bin/aurora-powerd" = {
             source = "${auroraPkgs.aurora-powerd}/bin/aurora-powerd";
+            force = true;
+          };
+          "quickshell/bin/aurora-editor" = {
+            source = "${auroraPkgs.aurora-editor}/bin/aurora-editor";
+            force = true;
+          };
+          "quickshell/bin/aurora-player" = {
+            source = "${auroraPkgs.aurora-player}/bin/aurora-player";
             force = true;
           };
         }

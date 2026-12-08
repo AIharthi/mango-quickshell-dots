@@ -163,7 +163,7 @@ qs ipc call aurora setShellMode simple >/dev/null
 sleep 0.75
 
 TERM_BIN=""
-for candidate in foot kitty alacritty wezterm; do
+for candidate in foot alacritty wezterm; do
     if command -v "$candidate" >/dev/null 2>&1; then
         TERM_BIN="$candidate"
         break
@@ -176,7 +176,7 @@ if [[ -n "$TERM_BIN" ]]; then
     else
         DEMO_CMD="printf '\\033[1mDistro & Packages\\033[0m\\n'; cat /etc/os-release 2>/dev/null || true; sleep 8"
     fi
-    if [[ "$TERM_BIN" == "foot" || "$TERM_BIN" == "kitty" ]]; then
+    if [[ "$TERM_BIN" == "foot" ]]; then
         "$TERM_BIN" bash -c "$DEMO_CMD" >/dev/null 2>&1 &
     else
         "$TERM_BIN" -e bash -c "$DEMO_CMD" >/dev/null 2>&1 &

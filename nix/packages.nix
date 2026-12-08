@@ -44,6 +44,8 @@
   '';
   aurora-backend = mkAuroraCrate "aurora-backend" "";
   aurora-powerd = mkAuroraCrate "aurora-powerd" "";
+  aurora-editor = mkAuroraCrate "aurora-editor" "";
+  aurora-player = mkAuroraCrate "aurora-player" "";
 
   qtExtraModules = lib.filter (p: p != null) [
     (pkgs.qt6.qtsvg or null)
@@ -164,6 +166,9 @@ EOF
     (pkgs.rustc or null)
     (pkgs.cava or null)
     (pkgs.ffmpeg or null)
+    (pkgs.mpv or null)
+    (pkgs.hunspell or null)
+    (pkgs.hunspellDicts.en_US or (pkgs.hunspellDicts.en-us or null))
     (pkgs.jq or null)
     (pkgs.xdg-utils or null)
     (pkgs.procps or null)
@@ -179,6 +184,8 @@ EOF
         aurora-fm
         aurora-backend
         aurora-powerd
+        aurora-editor
+        aurora-player
         aurora-mango-session
         aurora-fonts
         pkgs.matugen
@@ -186,7 +193,6 @@ EOF
         pkgs.git
         pkgs.curl
         pkgs.foot
-        pkgs.kitty
         pkgs.wlr-randr
         pkgs.grim
         pkgs.slurp
@@ -238,6 +244,8 @@ in {
     aurora-fm
     aurora-backend
     aurora-powerd
+    aurora-editor
+    aurora-player
     aurora-quickshell
     aurora-mango-session
     aurora-fonts

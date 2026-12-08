@@ -183,7 +183,6 @@ has_systemd = (shutil.which("systemctl") is not None) and os.path.isdir("/run/sy
 has_clipboard = shutil.which("wl-copy") is not None
 has_speaker_test = (shutil.which("speaker-test") is not None) or (shutil.which("paplay") is not None)
 has_foot = (shutil.which("foot") is not None) or os.path.exists(os.path.join(config_dir, "foot", "foot.ini"))
-has_kitty = (shutil.which("kitty") is not None) or os.path.exists(os.path.join(config_dir, "kitty", "kitty.conf"))
 has_satty = shutil.which("satty") is not None
 has_swappy = shutil.which("swappy") is not None
 recorder_cmd = ""
@@ -243,7 +242,6 @@ payload = {
     "hasClipboard": has_clipboard,
     "hasSpeakerTest": has_speaker_test,
     "hasFoot": has_foot,
-    "hasKitty": has_kitty,
     "hasSatty": has_satty,
     "hasSwappy": has_swappy,
     "hasWfRecorder": has_wf_recorder,

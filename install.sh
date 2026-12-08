@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Aurora Shell 2.1 (MangoWC + Quickshell) Dotfiles Installer
-# Supports NixOS (Flakes / Home Manager), Arch Linux / CachyOS, Fedora, Debian / Ubuntu, and Gentoo (systemd and OpenRC + elogind).
+# Supports NixOS (Flakes / Home Manager), Arch Linux / CachyOS, Fedora, Debian / Ubuntu, Gentoo, openSUSE, and Void Linux.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -13,6 +13,7 @@ BACKUP_DIR="$HOME/.config-backup-aurora-$(date +%Y%m%d_%H%M%S)"
 INSTALL_SESSION=1
 INSTALL_SDDM="auto"
 INSTALL_POWERD=1
+INSTALL_DAEMONS=1
 INSTALL_DEPS=1
 DEFAULT_ZSH=0
 CHECK_ONLY=0
@@ -23,37 +24,40 @@ PROFILE_SURFACE=""
 NO_SYSTEM=0
 SKIP_BACKUP=0
 SKIP_BUILD=0
+SKIP_UPSTREAM_BUILD=0
 SKIP_FONTS=0
 DRY_RUN=0
 
-DIRS=(mango quickshell matugen foot kitty fastfetch xdg-desktop-portal zsh)
+DIRS=(mango quickshell matugen foot fastfetch xdg-desktop-portal zsh)
 
 usage() {
     cat <<'EOF'
 Usage: ./install.sh [OPTIONS]
 
 Options:
-  --check            Run read-only preflight check (distro, init, Rust & tools) and exit
-  --install-deps     Download & install missing dependencies automatically (default: enabled)
-  --skip-deps        Skip automatic package & Zsh plugin downloads
-  --profile <style>  Pre-configure bar profile: sequoia | split | island | simple
-  --interactive, -i  Run guided setup wizard to choose bar style, visual surface & system hooks
-  --reload           Reload live MangoWC config and restart qs -d after installing
-  --dry-run          Print planned actions without modifying files, building, or running sudo
-  --no-system        Skip root/system actions (pacman/dnf/apt/emerge/session/sddm/powerd/chsh)
-  --skip-build       Skip compiling rust/aurora-fm, rust/aurora-backend, and rust/aurora-powerd
-  --skip-fonts       Skip installing bundled fonts into ~/.local/share/fonts
-  --with-session     Install /usr/local/bin/mango-session and
-                     /usr/share/wayland-sessions/mango.desktop (default: enabled)
-  --skip-session     Skip Wayland session entry installation
-  --with-sddm        Force animated SDDM theme installation (/usr/share/sddm/themes/aurora-island;
-                     default: auto when SDDM is detected)
-  --skip-sddm        Skip SDDM theme installation
-  --with-powerd      Install and start the aurora-powerd system service (default: enabled)
-  --skip-powerd      Skip aurora-powerd system service installation
-  --default-zsh      Set Zsh as your default login shell instead of Bash (via chsh)
-  --no-backup        Overwrite existing updated files without creating a timestamped backup
-  -h, --help         Show this help message
+  --check               Run read-only preflight check (distro, init, Rust & tools) and exit
+  --install-deps        Download & install missing packages automatically (default: enabled)
+  --skip-deps           Skip automatic package & Zsh plugin downloads
+  --skip-upstream-build Skip compiling upstream Wayland stack when missing from distro repos
+  --profile <style>     Pre-configure bar profile: sequoia | split | island | simple
+  --interactive, -i     Run guided setup wizard to choose bar style, visual surface & system hooks
+  --reload              Reload live MangoWC config and restart qs -d after installing
+  --dry-run             Print planned actions without modifying files, building, or running sudo
+  --no-system           Skip root/system actions (package managers/daemons/session/sddm/powerd/chsh)
+  --skip-build          Skip compiling rust/aurora-{fm,backend,powerd,editor,player}
+  --skip-fonts          Skip installing bundled fonts into ~/.local/share/fonts
+  --skip-daemons        Skip enabling NetworkManager, bluetooth, upower, SDDM, PipeWire & Flathub
+  --with-session        Install /usr/local/bin/mango-session and
+                        /usr/share/wayland-sessions/mango.desktop (default: enabled)
+  --skip-session        Skip Wayland session entry installation
+  --with-sddm           Force animated SDDM theme installation (/usr/share/sddm/themes/aurora-island;
+                        default: auto when SDDM is detected)
+  --skip-sddm           Skip SDDM theme installation
+  --with-powerd         Install and start the aurora-powerd system service (default: enabled)
+  --skip-powerd         Skip aurora-powerd system service installation
+  --default-zsh         Set Zsh as your default login shell instead of Bash (via chsh)
+  --no-backup           Overwrite existing updated files without creating a timestamped backup
+  -h, --help            Show this help message
 EOF
 }
 
@@ -69,6 +73,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --skip-deps)
             INSTALL_DEPS=0
+            shift
+            ;;
+        --skip-upstream-build|--skip-upstream)
+            SKIP_UPSTREAM_BUILD=1
             shift
             ;;
         --profile)
@@ -101,6 +109,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --skip-fonts)
             SKIP_FONTS=1
+            shift
+            ;;
+        --skip-daemons)
+            INSTALL_DAEMONS=0
             shift
             ;;
         --with-session)
@@ -160,7 +172,7 @@ is_preserved_seed() {
         mango/mode.conf|mango/theme.conf|\
         quickshell/colors.json|quickshell/theme-state.json|quickshell/shell-mode.json|\
         quickshell/mode-prefs.json|quickshell/hidden-apps.json|\
-        foot/colors.ini|foot/foot.ini|kitty/colors.conf|kitty/kitty.conf|\
+        foot/colors.ini|foot/foot.ini|\
         zsh/local.zsh|zsh/prefs.zsh|zsh/theme.zsh)
             return 0
             ;;
@@ -208,6 +220,12 @@ detect_distro_family() {
             ;;
         *" fedora "*|*" nobara "*|*" ultramarine "*|*" rhel "*|*" centos "*)
             echo "fedora"
+            ;;
+        *" opensuse "*|*" suse "*|*" opensuse-tumbleweed "*|*" opensuse-leap "*)
+            echo "opensuse"
+            ;;
+        *" void "*)
+            echo "void"
             ;;
         *" debian "*|*" ubuntu "*|*" linuxmint "*|*" pop "*|*" elementary "*|*" kali "*|*" zorin "*|*" raspbian "*|*" neon "*)
             echo "debian"
@@ -343,6 +361,61 @@ install_zsh_plugins() {
     done
 }
 
+build_upstream_wayland_stack() {
+    local priv=()
+    if [[ "$EUID" -ne 0 ]]; then
+        priv=(sudo)
+    fi
+    if [[ "$NO_SYSTEM" -eq 1 || "$SKIP_UPSTREAM_BUILD" -eq 1 ]]; then
+        return 0
+    fi
+    if command -v mango >/dev/null 2>&1 && command -v qs >/dev/null 2>&1 \
+        && (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1); then
+        return 0
+    fi
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "  [dry-run] build missing upstream Wayland stack (scenefx/mangowm, quickshell, awww) into /usr/local"
+        return 0
+    fi
+    if ! command -v git >/dev/null 2>&1; then
+        echo "WARNING: 'git' unavailable; skipping upstream Wayland stack source build." >&2
+        return 0
+    fi
+
+    local work_dir=""
+    work_dir="$(mktemp -d)"
+
+    if ! command -v mango >/dev/null 2>&1 && command -v meson >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
+        echo "==> Building SceneFX + MangoWC from upstream source"
+        if git clone --depth=1 https://github.com/wlrfx/scenefx.git "$work_dir/scenefx" \
+            && (cd "$work_dir/scenefx" && meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
+            if git clone --depth=1 https://github.com/DreamMaoMao/mangowc.git "$work_dir/mangowc" \
+                && (cd "$work_dir/mangowc" && meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
+                "${priv[@]}" ldconfig >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+
+    if ! command -v qs >/dev/null 2>&1 && command -v cmake >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
+        echo "==> Building Quickshell from upstream source"
+        if git clone --depth=1 https://git.outfoxed.es/quickshell/quickshell.git "$work_dir/quickshell" \
+            && (cd "$work_dir/quickshell" && cmake -GNinja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local && cmake --build build && "${priv[@]}" cmake --install build); then
+            :
+        fi
+    fi
+
+    if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
+        echo "==> Building awww wallpaper daemon from upstream source"
+        if git clone --depth=1 https://codeberg.org/LGFae/awww.git "$work_dir/awww" \
+            && (cd "$work_dir/awww" && cargo build --release --locked && "${priv[@]}" install -Dm755 target/release/awww /usr/local/bin/awww && "${priv[@]}" install -Dm755 target/release/awww-daemon /usr/local/bin/awww-daemon); then
+            :
+        fi
+    fi
+
+    rm -rf "$work_dir"
+    refresh_user_path
+}
+
 install_system_deps() {
     if [[ "$INSTALL_DEPS" -eq 0 ]]; then
         return 0
@@ -381,10 +454,11 @@ install_system_deps() {
                         echo "WARNING: Flake install failed; attempting nixpkgs nix-env fallback for core utilities." >&2
                         if command -v nix-env >/dev/null 2>&1; then
                             run_cmd nix-env -iA \
-                                nixpkgs.python3 nixpkgs.git nixpkgs.curl nixpkgs.foot nixpkgs.kitty \
+                                nixpkgs.python3 nixpkgs.git nixpkgs.curl nixpkgs.foot \
                                 nixpkgs.wlr-randr nixpkgs.grim nixpkgs.slurp nixpkgs.wl-clipboard \
                                 nixpkgs.brightnessctl nixpkgs.libnotify nixpkgs.playerctl \
-                                nixpkgs.matugen nixpkgs.zsh nixpkgs.fzf nixpkgs.zoxide \
+                                nixpkgs.matugen nixpkgs.ffmpeg nixpkgs.mpv nixpkgs.hunspell \
+                                nixpkgs.zsh nixpkgs.fzf nixpkgs.zoxide \
                                 nixpkgs.eza nixpkgs.bat nixpkgs.fd nixpkgs.ripgrep nixpkgs.fastfetch || true
                         fi
                         echo "  Tip: For declarative NixOS setup, add this repo as a flake input and set programs.aurora-shell.enable = true;"
@@ -392,10 +466,11 @@ install_system_deps() {
                 fi
             elif command -v nix-env >/dev/null 2>&1; then
                 run_cmd nix-env -iA \
-                    nixpkgs.python3 nixpkgs.git nixpkgs.curl nixpkgs.foot nixpkgs.kitty \
+                    nixpkgs.python3 nixpkgs.git nixpkgs.curl nixpkgs.foot \
                     nixpkgs.wlr-randr nixpkgs.grim nixpkgs.slurp nixpkgs.wl-clipboard \
                     nixpkgs.brightnessctl nixpkgs.libnotify nixpkgs.playerctl \
-                    nixpkgs.matugen nixpkgs.zsh nixpkgs.fzf nixpkgs.zoxide \
+                    nixpkgs.matugen nixpkgs.ffmpeg nixpkgs.mpv nixpkgs.hunspell \
+                    nixpkgs.zsh nixpkgs.fzf nixpkgs.zoxide \
                     nixpkgs.eza nixpkgs.bat nixpkgs.fd nixpkgs.ripgrep nixpkgs.fastfetch || true
             else
                 echo "WARNING: 'nix' / 'nix-env' command not found on NixOS." >&2
@@ -411,13 +486,15 @@ install_system_deps() {
                 return 0
             fi
             local arch_pkgs=(
-                python git foot kitty curl wlr-randr grim slurp wl-clipboard
+                python git foot curl wlr-randr grim slurp wl-clipboard
                 brightnessctl libnotify pipewire wireplumber pipewire-pulse
                 playerctl xdg-desktop-portal xdg-desktop-portal-wlr
                 xdg-desktop-portal-gtk gnome-keyring polkit-gnome adw-gtk-theme rust
-                pacman-contrib fontconfig xdg-utils
-                qt6-svg qt6-imageformats qt6-multimedia qt6-5compat matugen
+                pacman-contrib fontconfig xdg-utils sddm networkmanager bluez bluez-utils upower
+                qt6-svg qt6-imageformats qt6-multimedia qt6-5compat gst-plugins-good gst-plugins-bad gst-libav
+                ffmpeg mpv hunspell hunspell-en_us flatpak matugen
                 wlsunset wf-recorder hyprpicker satty pavucontrol qt6ct swaylock zip unzip
+                ttf-ibm-plex ttf-jetbrains-mono ttf-nerd-fonts-symbols
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship yazi fastfetch
             )
             local repo_arch=() missing_aur=() pkg
@@ -512,14 +589,17 @@ install_system_deps() {
             fi
             local fed_pkgs=(
                 mangowc quickshell awww
-                python3 git foot kitty curl wlr-randr grim slurp wl-clipboard
+                python3 git foot curl wlr-randr grim slurp wl-clipboard
                 brightnessctl libnotify pipewire pipewire-pulseaudio wireplumber playerctl
                 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-                gnome-keyring polkit-gnome adw-gtk3-theme jetbrains-mono-fonts
+                gnome-keyring polkit-gnome adw-gtk3-theme jetbrains-mono-fonts ibm-plex-sans-fonts ibm-plex-mono-fonts
                 fontconfig xdg-utils wf-recorder starship eza
+                sddm NetworkManager bluez upower flatpak
+                ffmpeg mpv hunspell hunspell-en gstreamer1-plugins-good gstreamer1-plugins-bad-free
                 qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat cargo rust
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep fastfetch
                 wlsunset swappy hyprpicker pavucontrol qt6ct swaylock zip unzip
+                gcc gcc-c++ cmake meson ninja-build
             )
             local missing_fed=() pkg
             for pkg in "${fed_pkgs[@]}"; do
@@ -545,6 +625,7 @@ install_system_deps() {
                 echo "==> Installing matugen via cargo"
                 run_cmd cargo install --locked matugen || true
             fi
+            build_upstream_wayland_stack
             ;;
         debian)
             if [[ "$NO_SYSTEM" -eq 1 ]]; then
@@ -555,17 +636,21 @@ install_system_deps() {
             echo "==> Updating APT package metadata"
             run_cmd "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
             local deb_pkgs=(
-                python3 git curl foot kitty wlr-randr grim slurp wl-clipboard
+                python3 git curl foot wlr-randr grim slurp wl-clipboard
                 brightnessctl libnotify-bin pipewire wireplumber pipewire-pulse
                 pulseaudio-utils playerctl xdg-desktop-portal
                 xdg-desktop-portal-wlr xdg-desktop-portal-gtk gnome-keyring
                 polkit-kde-agent-1 policykit-1-gnome fontconfig xdg-utils
+                sddm network-manager bluez upower flatpak
+                ffmpeg mpv hunspell hunspell-en-us fonts-ibm-plex fonts-jetbrains-mono
+                gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
                 zip unzip pavucontrol qt6ct swaylock wlsunset wf-recorder swappy
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza
                 bat fd-find ripgrep fastfetch starship cargo rustc
-                build-essential pkg-config cmake meson ninja-build qt6-base-dev
-                qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev
-                qml6-module-qt5compat-graphicaleffects
+                build-essential pkg-config cmake meson ninja-build qt6-base-dev qt6-declarative-dev
+                qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev qml6-module-qtmultimedia
+                qml6-module-qt5compat-graphicaleffects libwayland-dev libwlroots-dev wayland-protocols
+                libdrm-dev libgbm-dev libxkbcommon-dev libpixman-1-dev libinput-dev
             )
             local missing_deb=() unavailable_deb=() pkg
             for pkg in "${deb_pkgs[@]}"; do
@@ -599,16 +684,7 @@ install_system_deps() {
                 echo "==> Installing matugen via cargo"
                 run_cmd cargo install --locked matugen || true
             fi
-            local missing_deb_compositor=()
-            command -v mango >/dev/null 2>&1 || missing_deb_compositor+=("mangowm (mango)")
-            command -v qs >/dev/null 2>&1 || missing_deb_compositor+=("quickshell (qs)")
-            if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1; then
-                missing_deb_compositor+=("awww (or swww)")
-            fi
-            if [[ "${#missing_deb_compositor[@]}" -gt 0 ]]; then
-                echo "NOTE: Upstream Wayland components not in standard Debian/Ubuntu APT repos: ${missing_deb_compositor[*]}" >&2
-                echo "      Build/install them from upstream (or via 'nix profile install .#aurora-deps') to run the full MangoWC + Quickshell session." >&2
-            fi
+            build_upstream_wayland_stack
             ;;
         gentoo)
             if [[ "$NO_SYSTEM" -eq 1 ]]; then
@@ -636,8 +712,18 @@ install_system_deps() {
                 "gui-libs/xdg-desktop-portal-wlr|"
                 "sys-apps/xdg-desktop-portal-gtk|"
                 "gnome-base/gnome-keyring|gnome-keyring-daemon"
+                "x11-misc/sddm|sddm"
+                "net-misc/networkmanager|nmcli"
+                "net-wireless/bluez|bluetoothctl"
+                "sys-power/upower|upower"
+                "media-video/ffmpeg|ffmpeg"
+                "media-video/mpv|mpv"
+                "app-text/hunspell|hunspell"
+                "app-dicts/myspell-en|"
+                "sys-apps/flatpak|flatpak"
                 "dev-lang/rust|cargo"
                 "dev-qt/qtsvg|"
+                "dev-qt/qtmultimedia|"
                 "app-shells/zsh|zsh"
                 "media-libs/fontconfig|fc-cache"
                 "x11-misc/xdg-utils|xdg-open"
@@ -682,6 +768,54 @@ install_system_deps() {
             else
                 echo "==> All core Gentoo dependencies are already installed"
             fi
+            ;;
+        opensuse)
+            if [[ "$NO_SYSTEM" -eq 1 ]]; then
+                echo "==> Skipping root zypper dependency installation (--no-system)"
+                install_zsh_plugins
+                return 0
+            fi
+            local suse_pkgs=(
+                python3 git curl foot wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify-tools pipewire pipewire-pulseaudio wireplumber playerctl
+                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
+                gnome-keyring polkit-gnome sddm NetworkManager bluez upower flatpak
+                ffmpeg mpv hunspell myspell-en_US
+                qt6-svg qt6-imageformats qt6-multimedia cargo rust
+                zsh fzf zoxide eza bat fd ripgrep starship fastfetch
+                pavucontrol qt6ct zip unzip gcc-c++ cmake meson ninja
+            )
+            echo "==> Installing Aurora dependencies for openSUSE via zypper"
+            run_cmd "${priv[@]}" zypper --non-interactive install --no-recommends "${suse_pkgs[@]}" || true
+            refresh_user_path
+            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
+                run_cmd cargo install --locked matugen || true
+            fi
+            build_upstream_wayland_stack
+            ;;
+        void)
+            if [[ "$NO_SYSTEM" -eq 1 ]]; then
+                echo "==> Skipping root xbps dependency installation (--no-system)"
+                install_zsh_plugins
+                return 0
+            fi
+            local void_pkgs=(
+                python3 git curl foot wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify pipewire wireplumber playerctl
+                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
+                gnome-keyring polkit-gnome sddm NetworkManager bluez upower flatpak
+                ffmpeg mpv hunspell hunspell-en_US
+                qt6-svg qt6-imageformats qt6-multimedia cargo rust
+                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship fastfetch
+                pavucontrol qt6ct zip unzip base-devel cmake meson ninja pkg-config
+            )
+            echo "==> Installing Aurora dependencies for Void Linux via xbps-install"
+            run_cmd "${priv[@]}" xbps-install -Sy "${void_pkgs[@]}" || true
+            refresh_user_path
+            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
+                run_cmd cargo install --locked matugen || true
+            fi
+            build_upstream_wayland_stack
             ;;
         *)
             echo "==> Automatic dependency install is not supported for this distro ($distro)."
@@ -744,15 +878,15 @@ check_dependencies() {
         return 0
     fi
 
-    if [[ "$SKIP_BUILD" -eq 0 && ( -f "$SCRIPT_DIR/rust/aurora-fm/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-backend/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-powerd/Cargo.toml" ) ]]; then
+    if [[ "$SKIP_BUILD" -eq 0 && ( -f "$SCRIPT_DIR/rust/aurora-fm/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-backend/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-powerd/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-editor/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-player/Cargo.toml" ) ]]; then
         if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
             if [[ "$distro" == "nixos" ]] && command -v aurora-backend >/dev/null 2>&1; then
                 echo "  Nix binaries detected on PATH; Rust toolchain not needed."
             elif [[ "$INSTALL_DEPS" -eq 1 ]] && command -v curl >/dev/null 2>&1; then
                 echo "==> Rust toolchain not yet installed; will bootstrap via rustup before building backends."
             else
-                echo "NOTE: Rust toolchain ('cargo'/'rustc') not found; aurora-fm/aurora-backend/aurora-powerd build will be skipped." >&2
-                echo "      NixOS: 'nix profile install .#aurora-deps' | Arch/CachyOS: 'sudo pacman -S rust' | Fedora: 'sudo dnf install cargo rust' | Debian/Ubuntu: 'sudo apt install cargo rustc' | Gentoo: 'sudo emerge dev-lang/rust'" >&2
+                echo "NOTE: Rust toolchain ('cargo'/'rustc') not found; aurora-{fm,backend,powerd,editor,player} builds will be skipped." >&2
+                echo "      NixOS: 'nix profile install .#aurora-deps' | Arch: 'sudo pacman -S rust' | Fedora: 'sudo dnf install cargo rust' | Debian/Ubuntu: 'sudo apt install cargo rustc' | openSUSE: 'sudo zypper in cargo rust' | Void: 'sudo xbps-install -S cargo rust' | Gentoo: 'sudo emerge dev-lang/rust'" >&2
             fi
         fi
     fi
@@ -1007,13 +1141,13 @@ ensure_rust_toolchain() {
     fi
     if [[ "$(detect_distro_family)" == "nixos" ]]; then
         local nix_found=0 crate nix_bin
-        for crate in aurora-fm aurora-backend aurora-powerd; do
+        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
             nix_bin="$(command -v "$crate" 2>/dev/null || true)"
             if [[ -n "$nix_bin" && ( "$nix_bin" == /nix/store/* || "$nix_bin" == *nix-profile* || "$nix_bin" == /run/current-system/* || "$nix_bin" == /etc/profiles/* ) ]]; then
                 nix_found=$((nix_found + 1))
             fi
         done
-        if [[ "$nix_found" -eq 3 ]]; then
+        if [[ "$nix_found" -eq 5 ]]; then
             return 0
         fi
     fi
@@ -1050,7 +1184,7 @@ build_rust_backends() {
     distro="$(detect_distro_family)"
     if [[ "$distro" == "nixos" ]]; then
         local nix_linked=0 crate nix_bin
-        for crate in aurora-fm aurora-backend aurora-powerd; do
+        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
             nix_bin="$(command -v "$crate" 2>/dev/null || true)"
             if [[ -n "$nix_bin" && ( "$nix_bin" == /nix/store/* || "$nix_bin" == *nix-profile* || "$nix_bin" == /run/current-system/* || "$nix_bin" == /etc/profiles/* ) ]]; then
                 if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -1063,7 +1197,7 @@ build_rust_backends() {
                 nix_linked=$((nix_linked + 1))
             fi
         done
-        if [[ "$nix_linked" -eq 3 ]]; then
+        if [[ "$nix_linked" -eq 5 ]]; then
             if [[ "$DRY_RUN" -eq 1 ]]; then
                 echo "  [dry-run] ln -sfn aurora-fm $CONFIG_DIR/quickshell/bin/mango-fm"
             elif [[ -e "$CONFIG_DIR/quickshell/bin/aurora-fm" ]]; then
@@ -1078,9 +1212,9 @@ build_rust_backends() {
         return 0
     fi
 
-    echo "==> Building zero-dependency Rust backends (aurora-fm, aurora-backend, aurora-powerd)"
+    echo "==> Building zero-dependency Rust binaries (aurora-fm, aurora-backend, aurora-powerd, aurora-editor, aurora-player)"
     local crate built_ok=() built_missing=()
-    for crate in aurora-fm aurora-backend aurora-powerd; do
+    for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
         if [[ "$distro" == "nixos" && -L "$CONFIG_DIR/quickshell/bin/$crate" ]]; then
             built_ok+=("$crate")
             continue
@@ -1097,27 +1231,114 @@ build_rust_backends() {
             install -Dm755 "$SCRIPT_DIR/rust/$crate/target/release/$crate" "$CONFIG_DIR/quickshell/bin/$crate"
             echo "==> Installed $CONFIG_DIR/quickshell/bin/$crate"
         else
-            echo "WARNING: Failed to compile rust/$crate; backend unavailable until rebuilt." >&2
+            echo "WARNING: Failed to compile rust/$crate; binary unavailable until rebuilt." >&2
         fi
     done
 
     if [[ "$DRY_RUN" -eq 1 ]]; then
         echo "  [dry-run] ln -sfn aurora-fm $CONFIG_DIR/quickshell/bin/mango-fm"
+        echo "  [dry-run] link aurora-fm aurora-editor aurora-player into $HOME/.local/bin"
     else
         if [[ -x "$CONFIG_DIR/quickshell/bin/aurora-fm" ]]; then
             ln -sfn aurora-fm "$CONFIG_DIR/quickshell/bin/mango-fm"
         fi
-        for crate in aurora-fm aurora-backend aurora-powerd; do
+        mkdir -p "$HOME/.local/bin"
+        local user_bin
+        for user_bin in aurora-fm aurora-editor aurora-player; do
+            if [[ -x "$CONFIG_DIR/quickshell/bin/$user_bin" ]]; then
+                ln -sfn "$CONFIG_DIR/quickshell/bin/$user_bin" "$HOME/.local/bin/$user_bin"
+            fi
+        done
+        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
             if [[ -x "$CONFIG_DIR/quickshell/bin/$crate" ]] || command -v "$crate" >/dev/null 2>&1; then
                 built_ok+=("$crate")
             else
                 built_missing+=("$crate")
             fi
         done
-        echo "==> Verified Rust backends (${#built_ok[@]}/3): ${built_ok[*]:-none}"
+        echo "==> Verified Rust binaries (${#built_ok[@]}/5): ${built_ok[*]:-none}"
         if [[ "${#built_missing[@]}" -gt 0 ]]; then
-            echo "WARNING: Missing Rust backends after build: ${built_missing[*]}" >&2
+            echo "WARNING: Missing Rust binaries after build: ${built_missing[*]}" >&2
         fi
+    fi
+}
+
+install_desktop_entries() {
+    local app_dir="$DATA_DIR/applications"
+    local bin_dir="$HOME/.local/bin"
+    echo "==> Installing Aurora desktop entries in $app_dir"
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "  [dry-run] write $app_dir/aurora-files.desktop, aurora-editor.desktop, aurora-player.desktop"
+        return 0
+    fi
+    mkdir -p "$app_dir"
+
+    printf '[Desktop Entry]\nType=Application\nName=Aurora Files\nComment=Aurora Shell Rust File Manager\nExec=%s/aurora-fm %%F\nIcon=system-file-manager\nCategories=System;FileManager;Utility;\nMimeType=inode/directory;\nStartupNotify=true\n' \
+        "$bin_dir" > "$app_dir/aurora-files.desktop"
+
+    printf '[Desktop Entry]\nType=Application\nName=Aurora Writer\nComment=School & Career Markdown Document Editor (APA/MLA Citations & PDF Export)\nExec=%s/aurora-editor %%F\nIcon=accessories-text-editor\nCategories=Office;WordProcessor;TextEditor;Education;\nMimeType=text/plain;text/markdown;text/x-markdown;text/csv;text/x-log;\nStartupNotify=true\n' \
+        "$bin_dir" > "$app_dir/aurora-editor.desktop"
+
+    printf '[Desktop Entry]\nType=Application\nName=Aurora Video Player\nComment=Aurora Shell Cinema Video Player with Subtitles & Sleep Timer\nExec=%s/aurora-player %%U\nIcon=multimedia-video-player\nCategories=AudioVideo;Video;Player;\nMimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;\nStartupNotify=true\n' \
+        "$bin_dir" > "$app_dir/aurora-player.desktop"
+
+    chmod 644 "$app_dir/aurora-files.desktop" "$app_dir/aurora-editor.desktop" "$app_dir/aurora-player.desktop"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$app_dir" >/dev/null 2>&1 || true
+    fi
+}
+
+enable_system_daemons() {
+    if [[ "$INSTALL_DAEMONS" -eq 0 ]]; then
+        return 0
+    fi
+    if [[ "$(detect_distro_family)" == "nixos" ]]; then
+        echo "==> NixOS detected: enable services.sddm / networking.networkmanager / hardware.bluetooth / services.pipewire declaratively in configuration.nix"
+        return 0
+    fi
+
+    if command -v flatpak >/dev/null 2>&1; then
+        echo "==> Ensuring Flathub repository for Flatpak apps"
+        run_cmd flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+    fi
+
+    if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+        if systemctl --user show-environment >/dev/null 2>&1; then
+            echo "==> Enabling user PipeWire / WirePlumber audio daemons"
+            run_cmd systemctl --user enable --now pipewire pipewire-pulse wireplumber >/dev/null 2>&1 || true
+        fi
+    fi
+
+    if [[ "$NO_SYSTEM" -eq 1 ]]; then
+        echo "==> Skipping root system daemon activation (--no-system)"
+        return 0
+    fi
+
+    local priv=()
+    if [[ "$EUID" -ne 0 ]]; then
+        priv=(sudo)
+    fi
+
+    if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
+        echo "==> Enabling core system daemons (NetworkManager, bluetooth, upower, sddm)"
+        local svc
+        for svc in NetworkManager bluetooth upower sddm; do
+            if systemctl list-unit-files "${svc}.service" >/dev/null 2>&1; then
+                if [[ "$svc" == "sddm" ]]; then
+                    run_cmd "${priv[@]}" systemctl enable "$svc" >/dev/null 2>&1 || true
+                else
+                    run_cmd "${priv[@]}" systemctl enable --now "$svc" >/dev/null 2>&1 || true
+                fi
+            fi
+        done
+    elif command -v rc-update >/dev/null 2>&1; then
+        echo "==> Enabling OpenRC core daemons (NetworkManager, bluetooth, sddm)"
+        local rcsvc
+        for rcsvc in NetworkManager bluetooth sddm; do
+            if [[ -x "/etc/init.d/${rcsvc}" ]]; then
+                run_cmd "${priv[@]}" rc-update add "$rcsvc" default >/dev/null 2>&1 || true
+            fi
+        done
     fi
 }
 
@@ -1440,11 +1661,13 @@ create_backups
 install_configs
 ensure_rust_toolchain
 build_rust_backends
+install_desktop_entries
 install_fonts
 init_state
 install_system_session
 install_system_sddm
 install_system_powerd
+enable_system_daemons
 apply_default_zsh
 reload_live_session
 
@@ -1454,22 +1677,22 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 else
     _rust_ready=()
     _rust_miss=()
-    for _rb in aurora-fm aurora-backend aurora-powerd; do
+    for _rb in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
         if [[ -x "$CONFIG_DIR/quickshell/bin/$_rb" ]] || command -v "$_rb" >/dev/null 2>&1; then
             _rust_ready+=("$_rb")
         else
             _rust_miss+=("$_rb")
         fi
     done
-    echo "Done! Welcome to Aurora Shell 2.1 (Arch/CachyOS, Fedora, Debian/Ubuntu, Gentoo & NixOS)."
-    echo "  Rust backends ready (${#_rust_ready[@]}/3): ${_rust_ready[*]:-none}"
+    echo "Done! Welcome to Aurora Shell 2.1 (Arch/CachyOS, Fedora, Debian/Ubuntu, Gentoo, openSUSE, Void & NixOS)."
+    echo "  Rust binaries ready (${#_rust_ready[@]}/5): ${_rust_ready[*]:-none}"
     if [[ "${#_rust_miss[@]}" -gt 0 ]]; then
-        echo "  Missing Rust backends: ${_rust_miss[*]}"
+        echo "  Missing Rust binaries: ${_rust_miss[*]}"
     fi
     echo "Next steps:"
     echo "  1. Drop wallpapers into $HOME/Pictures/Wallpapers/ for the Theme Switcher & Matugen."
-    echo "  2. Press Super+S for Aurora Settings (Split Islands, Sequoia Bar, App Store, Multi-Distro Debloater & Doctor)."
-    echo "  3. Press Super+Shift+B to cycle Bar Styles, Super+Alt+S for App Store, Super+Alt+D for Debloater."
+    echo "  2. Press Super+S for Aurora Settings (SDDM Login Manager, Sleep Timer, App Store, Debloater & Doctor)."
+    echo "  3. Press Super+Shift+B to cycle Bar Styles, Super+Shift+W for Aurora Writer, Super+Shift+V for Video Player."
     echo "  4. Press Super+Shift+E to open aurora-fm (Dynamic File Manager) or Super+Alt+E for Quick Files."
     echo "  5. Per-device overrides live in $CONFIG_DIR/mango/local.conf and preferences in $CONFIG_DIR/quickshell/shell-prefs.json."
     echo "  6. Log in to Aurora Shell (MangoWC), or press Super+R / run 'mmsg dispatch reload_config' if already running."

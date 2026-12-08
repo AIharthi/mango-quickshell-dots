@@ -380,95 +380,14 @@ def remove_ini_section_kv(path, target_section, key):
         atomic_write(path, "".join(out))
 
 
-def parse_kitty_conf(path):
-    res = {
-        "exists": os.path.isfile(path),
-        "opacity": 1.0,
-        "padding": 10,
-        "cursorShape": "block",
-        "cursorBlink": 0.5,
-        "scrollback": 2000,
-        "confirmClose": 0,
-    }
-    if not res["exists"]:
-        return res
-    try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            for raw in f:
-                s = raw.strip()
-                if not s or s.startswith("#"):
-                    continue
-                parts = s.split(None, 1)
-                if len(parts) < 2:
-                    continue
-                k, v = parts[0], parts[1].strip()
-                if k == "background_opacity":
-                    res["opacity"] = max(0.5, min(1.0, float(v)))
-                elif k == "window_padding_width":
-                    res["padding"] = int(float(v.split()[0]))
-                elif k == "cursor_shape" and v in ("block", "beam", "underline"):
-                    res["cursorShape"] = v
-                elif k == "cursor_blink_interval":
-                    res["cursorBlink"] = float(v)
-                elif k == "scrollback_lines":
-                    res["scrollback"] = int(float(v))
-                elif k == "confirm_os_window_close":
-                    res["confirmClose"] = int(float(v))
-    except Exception:
-        pass
-    return res
-
-
-def update_kitty_kv(path, key, value):
-    lines = []
-    if os.path.isfile(path):
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            lines = f.readlines()
-    out = []
-    found = False
-    kv_re = re.compile(rf"^\s*{re.escape(key)}\s+")
-    for line in lines:
-        if kv_re.match(line):
-            if not found:
-                out.append(f"{key} {value}\n")
-                found = True
-        else:
-            out.append(line)
-    if not found:
-        if out and not out[-1].endswith("\n"):
-            out[-1] += "\n"
-        out.append(f"{key} {value}\n")
-    atomic_write(path, "".join(out))
-    subprocess.run(["pkill", "-u", str(os.getuid()), "-USR1", "kitty"], stderr=subprocess.DEVNULL)
-
-
-def remove_kitty_kv(path, key):
-    if not os.path.isfile(path):
-        return
-    with open(path, "r", encoding="utf-8", errors="ignore") as f:
-        lines = f.readlines()
-    out = []
-    changed = False
-    kv_re = re.compile(rf"^\s*{re.escape(key)}\s+")
-    for line in lines:
-        if kv_re.match(line):
-            changed = True
-            continue
-        out.append(line)
-    if changed:
-        atomic_write(path, "".join(out))
-        subprocess.run(["pkill", "-u", str(os.getuid()), "-USR1", "kitty"], stderr=subprocess.DEVNULL)
-
-
 def cmd_terminal_get():
     foot_path = os.path.join(CONFIG_DIR, "foot", "foot.ini")
-    kitty_path = os.path.join(CONFIG_DIR, "kitty", "kitty.conf")
-    print(json.dumps({"foot": parse_foot_ini(foot_path), "kitty": parse_kitty_conf(kitty_path)}))
+    print(json.dumps({"foot": parse_foot_ini(foot_path)}))
 
 
 def cmd_terminal_set():
     if len(args) < 3:
-        sys.exit("Usage: manage-system.sh terminal-set <foot|kitty> <key> <value>")
+        sys.exit("Usage: manage-system.sh terminal-set foot <key> <value>")
     term, key, val = args[0].lower(), args[1], args[2]
     if term == "foot":
         foot_path = os.path.join(CONFIG_DIR, "foot", "foot.ini")
@@ -492,31 +411,8 @@ def cmd_terminal_set():
             update_ini_section_kv(foot_path, "scrollback", "lines", str(n))
         else:
             sys.exit(f"Unsupported foot key: {key}")
-    elif term == "kitty":
-        kitty_path = os.path.join(CONFIG_DIR, "kitty", "kitty.conf")
-        if key == "opacity":
-            v = f"{max(0.50, min(1.00, float(val))):.2f}"
-            update_kitty_kv(kitty_path, "background_opacity", v)
-        elif key == "padding":
-            n = max(0, min(32, int(float(val))))
-            update_kitty_kv(kitty_path, "window_padding_width", str(n))
-        elif key == "cursorShape":
-            if val not in ("block", "beam", "underline"):
-                sys.exit("Invalid kitty cursorShape")
-            update_kitty_kv(kitty_path, "cursor_shape", val)
-        elif key == "cursorBlink":
-            v = f"{max(-1.0, min(2.0, float(val))):.1f}"
-            update_kitty_kv(kitty_path, "cursor_blink_interval", v)
-        elif key == "scrollback":
-            n = max(500, min(100000, int(float(val))))
-            update_kitty_kv(kitty_path, "scrollback_lines", str(n))
-        elif key == "confirmClose":
-            n = 1 if str(val).lower() in ("1", "true", "yes", "on") else 0
-            update_kitty_kv(kitty_path, "confirm_os_window_close", str(n))
-        else:
-            sys.exit(f"Unsupported kitty key: {key}")
     else:
-        sys.exit(f"Unknown terminal: {term}")
+        sys.exit(f"Unsupported terminal: {term}")
     cmd_terminal_get()
 
 
@@ -1228,24 +1124,6 @@ def detect_terminal_shell_zsh():
                                 return True
         except Exception:
             pass
-    kitty_path = os.path.join(CONFIG_DIR, "kitty", "kitty.conf")
-    if os.path.isfile(kitty_path):
-        try:
-            with open(kitty_path, "r", encoding="utf-8", errors="ignore") as f:
-                for raw in f:
-                    s = raw.strip()
-                    if not s or s.startswith("#"):
-                        continue
-                    parts = s.split(None, 1)
-                    if len(parts) == 2 and parts[0] == "shell":
-                        try:
-                            tok = shlex.split(parts[1])[0]
-                        except Exception:
-                            tok = parts[1].split()[0]
-                        if os.path.basename(tok.strip("\"'")) == "zsh":
-                            return True
-        except Exception:
-            pass
     return False
 
 
@@ -1407,29 +1285,20 @@ def cmd_zsh_action():
         if mode not in ("zsh", "default"):
             sys.exit("Usage: manage-system.sh zsh-action set-terminal-shell <zsh|default>")
         foot_path = os.path.join(CONFIG_DIR, "foot", "foot.ini")
-        kitty_path = os.path.join(CONFIG_DIR, "kitty", "kitty.conf")
         if mode == "zsh":
             zsh_path = resolve_valid_shell("zsh")[0] or (shutil.which("zsh") or "")
             if not zsh_path:
-                print(json.dumps(build_zsh_payload(action_msg="Install zsh first to use it in Foot & Kitty", ok=False)))
+                print(json.dumps(build_zsh_payload(action_msg="Install zsh first to use it in Foot", ok=False)))
                 return
-            updated = False
-            if os.path.isfile(foot_path):
-                update_ini_section_kv(foot_path, "main", "shell", zsh_path)
-                updated = True
-            if os.path.isfile(kitty_path):
-                update_kitty_kv(kitty_path, "shell", zsh_path)
-                updated = True
-            if not updated:
-                print(json.dumps(build_zsh_payload(action_msg="No Foot or Kitty config found in ~/.config", ok=False)))
+            if not os.path.isfile(foot_path):
+                print(json.dumps(build_zsh_payload(action_msg="No Foot config found in ~/.config/foot/foot.ini", ok=False)))
                 return
-            print(json.dumps(build_zsh_payload(action_msg=f"New Foot & Kitty windows will open {zsh_path} immediately", ok=True)))
+            update_ini_section_kv(foot_path, "main", "shell", zsh_path)
+            print(json.dumps(build_zsh_payload(action_msg=f"New Foot windows will open {zsh_path} immediately", ok=True)))
         else:
             if os.path.isfile(foot_path):
                 remove_ini_section_kv(foot_path, "main", "shell")
-            if os.path.isfile(kitty_path):
-                remove_kitty_kv(kitty_path, "shell")
-            print(json.dumps(build_zsh_payload(action_msg="Foot & Kitty restored to your system login shell", ok=True)))
+            print(json.dumps(build_zsh_payload(action_msg="Foot restored to your system login shell", ok=True)))
     else:
         sys.exit(f"Unsupported zsh-action: {act}")
 

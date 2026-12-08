@@ -83,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [aurora-fm, aurora-backend, aurora-powerd]
+        crate: [aurora-fm, aurora-backend, aurora-powerd, aurora-editor, aurora-player]
     defaults:
       run:
         working-directory: rust/${{ matrix.crate }}

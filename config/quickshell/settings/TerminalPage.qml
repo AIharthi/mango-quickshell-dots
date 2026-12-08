@@ -12,7 +12,6 @@ ColumnLayout {
     property string activeTab: "zsh"
 
     property var foot: ({ exists: false, alpha: 1.0, pad: 10, cursorStyle: "block", cursorBlink: false, scrollback: 1000 })
-    property var kitty: ({ exists: false, opacity: 1.0, padding: 10, cursorShape: "block", cursorBlink: 0.5, scrollback: 2000, confirmClose: 0 })
     property var zshState: ({
         ok: false,
         zshInstalled: false,
@@ -84,7 +83,6 @@ ColumnLayout {
         try {
             const d = JSON.parse(txt);
             if (d.foot) root.foot = d.foot;
-            if (d.kitty) root.kitty = d.kitty;
         } catch (err) {}
     }
 
@@ -180,8 +178,7 @@ ColumnLayout {
     SettingsTabBar {
         tabs: [
             { id: "zsh",   label: "Aurora Zsh", icon: "󰆍" },
-            { id: "foot",  label: "Foot",       icon: "󰞷" },
-            { id: "kitty", label: "Kitty",      icon: "󰄛" }
+            { id: "foot",  label: "Foot",       icon: "󰞷" }
         ]
         currentTab: root.activeTab
         onTabSelected: tabId => root.activeTab = tabId
@@ -374,7 +371,7 @@ ColumnLayout {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: Quickshell.execDetached([
                                 "sh", "-c",
-                                "ZDOTDIR=\"${XDG_CONFIG_HOME:-$HOME/.config}/zsh\"; export ZDOTDIR; if command -v foot >/dev/null 2>&1; then exec foot -e zsh; elif command -v kitty >/dev/null 2>&1; then exec kitty zsh; fi"
+                                "ZDOTDIR=\"${XDG_CONFIG_HOME:-$HOME/.config}/zsh\"; export ZDOTDIR; if command -v foot >/dev/null 2>&1; then exec foot -e zsh; fi"
                             ])
                         }
                     }
@@ -582,7 +579,7 @@ ColumnLayout {
 
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.outlineVariant }
 
-                // Row 2: Immediate Foot & Kitty terminal shell override
+                // Row 2: Immediate Foot terminal shell override
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
@@ -592,7 +589,7 @@ ColumnLayout {
                         spacing: 2
 
                         Text {
-                            text: "Launch Zsh in Foot & Kitty Immediately"
+                            text: "Launch Zsh in Foot Immediately"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(11)
                             color: Theme.fgSurface
@@ -602,8 +599,8 @@ ColumnLayout {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             text: !root.zshState.zshInstalled && !root.zshState.terminalShellZsh
-                                ? "Install Zsh first to enable immediate Foot & Kitty launch override."
-                                : "Sets shell=zsh in Foot & Kitty configs so new terminals open Zsh without logging out."
+                                ? "Install Zsh first to enable immediate Foot launch override."
+                                : "Sets shell=zsh in Foot config so new terminals open Zsh without logging out."
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fs(10)
                             color: Theme.fgSurfaceVariant
@@ -1081,218 +1078,6 @@ ColumnLayout {
         Text {
             anchors.centerIn: parent
             text: "Foot terminal or ~/.config/foot/foot.ini was not detected on this system."
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fs(11)
-            color: Theme.m3InkDim
-        }
-    }
-
-    // ==================== 3. KITTY TERMINAL ====================
-    Rectangle {
-        visible: root.activeTab === "kitty" && DeviceCaps.hasKitty && !!root.kitty.exists
-        Layout.fillWidth: true
-        implicitHeight: kittyCol.implicitHeight + 24
-        radius: Theme.r(22)
-        color: Theme.m3SurfaceC
-        border.width: 1
-        border.color: Theme.m3Line
-
-        ColumnLayout {
-            id: kittyCol
-            anchors.fill: parent
-            anchors.margins: 12
-            spacing: 10
-
-            Text {
-                text: "Kitty Terminal"
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fs(12)
-                font.weight: Font.DemiBold
-                color: Theme.fgSurface
-            }
-
-            StepControl {
-                label: "Background Opacity"
-                displayValue: Math.round(Number(root.kitty.opacity || 1.0) * 100) + "%"
-                accentColor: Theme.secondary
-                onDecremented: root.setTerm("kitty", "opacity", Math.max(0.50, Number(root.kitty.opacity || 1.0) - 0.05).toFixed(2))
-                onIncremented: root.setTerm("kitty", "opacity", Math.min(1.00, Number(root.kitty.opacity || 1.0) + 0.05).toFixed(2))
-            }
-
-            StepControl {
-                label: "Window Padding Width"
-                displayValue: Number(root.kitty.padding || 0) + " px"
-                accentColor: Theme.secondary
-                onDecremented: root.setTerm("kitty", "padding", Math.max(0, Number(root.kitty.padding || 0) - 2))
-                onIncremented: root.setTerm("kitty", "padding", Math.min(32, Number(root.kitty.padding || 0) + 2))
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Text {
-                    Layout.fillWidth: true
-                    text: "Cursor Shape"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fs(11)
-                    color: Theme.fgSurface
-                }
-
-                RowLayout {
-                    spacing: 5
-
-                    Repeater {
-                        model: ["block", "beam", "underline"]
-
-                        delegate: Rectangle {
-                            id: kCurPill
-                            required property string modelData
-                            readonly property bool selected: root.kitty.cursorShape === kCurPill.modelData
-
-                            implicitHeight: 24
-                            implicitWidth: kCurTxt.implicitWidth + 14
-                            radius: Theme.r(7)
-                            color: kCurPill.selected
-                                ? Theme.primary
-                                : (kCurMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
-                            border.width: kCurPill.selected ? Theme.activeControlBorderWidth : 0
-                            border.color: Theme.primary
-                            scale: kCurMouse.pressed ? 0.95 : 1.0
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-
-                            Text {
-                                id: kCurTxt
-                                anchors.centerIn: parent
-                                text: kCurPill.modelData
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fs(10)
-                                font.weight: kCurPill.selected ? Font.Bold : Font.Medium
-                                color: kCurPill.selected ? Theme.fgPrimary : Theme.fgSurface
-                            }
-
-                            MouseArea {
-                                id: kCurMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.setTerm("kitty", "cursorShape", kCurPill.modelData)
-                            }
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                Text {
-                    Layout.fillWidth: true
-                    text: "Blinking Cursor"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fs(11)
-                    color: Theme.fgSurface
-                }
-
-                ToggleSwitch {
-                    checked: Number(root.kitty.cursorBlink || 0) > 0
-                    activeColor: Theme.secondary
-                    onToggled: root.setTerm("kitty", "cursorBlink", Number(root.kitty.cursorBlink || 0) > 0 ? 0.0 : 0.5)
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                Text {
-                    Layout.fillWidth: true
-                    text: "Confirm Before Closing OS Window"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fs(11)
-                    color: Theme.fgSurface
-                }
-
-                ToggleSwitch {
-                    checked: Number(root.kitty.confirmClose || 0) !== 0
-                    activeColor: Theme.secondary
-                    onToggled: root.setTerm("kitty", "confirmClose", Number(root.kitty.confirmClose || 0) !== 0 ? 0 : 1)
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Text {
-                    Layout.fillWidth: true
-                    text: "Scrollback History"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fs(11)
-                    color: Theme.fgSurface
-                }
-
-                RowLayout {
-                    spacing: 5
-
-                    Repeater {
-                        model: [2000, 10000, 25000, 50000]
-
-                        delegate: Rectangle {
-                            id: kScrPill
-                            required property int modelData
-                            readonly property bool selected: Number(root.kitty.scrollback || 0) === kScrPill.modelData
-
-                            implicitHeight: 24
-                            implicitWidth: kScrTxt.implicitWidth + 12
-                            radius: Theme.r(7)
-                            color: kScrPill.selected
-                                ? Theme.primary
-                                : (kScrMouse.containsMouse ? Theme.controlFillHover : Theme.subCardBg)
-                            border.width: kScrPill.selected ? Theme.activeControlBorderWidth : 0
-                            border.color: Theme.primary
-                            scale: kScrMouse.pressed ? 0.95 : 1.0
-                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on scale { enabled: !Theme.reducedMotion; NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-
-                            Text {
-                                id: kScrTxt
-                                anchors.centerIn: parent
-                                text: (kScrPill.modelData / 1000) + "k"
-                                font.family: Theme.monoFont
-                                font.pixelSize: Theme.fs(10)
-                                font.weight: kScrPill.selected ? Font.Bold : Font.Medium
-                                color: kScrPill.selected ? Theme.fgPrimary : Theme.fgSurface
-                            }
-
-                            MouseArea {
-                                id: kScrMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.setTerm("kitty", "scrollback", kScrPill.modelData)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        visible: root.activeTab === "kitty" && (!DeviceCaps.hasKitty || !root.kitty.exists)
-        Layout.fillWidth: true
-        implicitHeight: 72
-        radius: Theme.r(22)
-        color: Theme.m3SurfaceC
-        border.width: 1
-        border.color: Theme.m3Line
-
-        Text {
-            anchors.centerIn: parent
-            text: "Kitty terminal or ~/.config/kitty/kitty.conf was not detected on this system."
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fs(11)
             color: Theme.m3InkDim

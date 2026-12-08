@@ -25,9 +25,9 @@ data_base = sys.argv[3]
 extra_args = sys.argv[4:]
 
 ROLE_MAP = {
-    "terminal": ("defaultTerminal", ["foot", "kitty", "alacritty", "wezterm", "ghostty", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]),
+    "terminal": ("defaultTerminal", ["foot", "alacritty", "wezterm", "ghostty", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]),
     "browser": ("defaultBrowser", ["helium", "firefox", "librewolf", "chromium", "google-chrome", "brave", "vivaldi", "qutebrowser", "falkon"]),
-    "editor": ("defaultEditor", ["zedit", "zed", "code", "codium", "neovide", "kate", "mousepad", "gedit"]),
+    "editor": ("defaultEditor", ["aurora-editor", "zedit", "zed", "code", "codium", "neovide", "kate", "mousepad", "gedit"]),
     "files": ("defaultFileManager", ["thunar", "dolphin", "nautilus", "nemo", "pcmanfm-qt", "pcmanfm", "caja"]),
 }
 
@@ -85,7 +85,7 @@ def resolve_desktop_exec_parts(desktop_id):
 
 def exec_in_terminal(exe, parts, target_args):
     base = os.path.basename(exe)
-    if base in ("kitty", "gnome-terminal"):
+    if base == "gnome-terminal":
         os.execvp(exe, [*parts, "--", *target_args])
     elif base == "wezterm":
         os.execvp(exe, [*parts, "start", "--", *target_args])
@@ -169,7 +169,7 @@ for cmd in candidates:
 
 # Final fallback for editor/files inside an available terminal
 if role in ("editor", "files"):
-    term_candidates = ["foot", "kitty", "alacritty", "wezterm", "ghostty", "xfce4-terminal", "xterm"]
+    term_candidates = ["foot", "alacritty", "wezterm", "ghostty", "xfce4-terminal", "xterm"]
     term = next((t for t in term_candidates if shutil.which(t)), None)
     if term:
         if role == "editor":

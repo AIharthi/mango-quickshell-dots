@@ -169,8 +169,9 @@ PanelWindow {
         if (DeviceCaps.hasBluetooth)
             items.push({ id: "bluetooth", section: "Hardware", label: "Bluetooth",        icon: "󰂯", source: "BluetoothPage.qml", sub: "Adapter power and paired Bluetooth devices" });
         items.push({     id: "apps",      section: "Apps & Terminal", label: "Apps & Startup", icon: "󰀻", source: "AppsPage.qml", sub: "Default browsers/editors, launcher visibility, startup commands, and env" });
-        items.push({     id: "terminals", section: "Apps & Terminal", label: "Terminal & Zsh", icon: "󰆍", source: "TerminalPage.qml", sub: "Aurora Zsh prompt/plugins/tools studio, Foot, and Kitty" });
+        items.push({     id: "terminals", section: "Apps & Terminal", label: "Terminal & Zsh", icon: "󰆍", source: "TerminalPage.qml", sub: "Aurora Zsh prompt/plugins/tools studio and Foot terminal" });
         items.push({     id: "privacy",   section: "System",   label: "Privacy & Lock",   icon: "󰌾", source: "PrivacyPage.qml",   sub: "Clipboard, recent history, sensors, idle lock, and SDDM sync" });
+        items.push({     id: "sddm",      section: "System",   label: "Login & SDDM",     icon: "󰍂", source: "SddmPage.qml",      sub: "Switch SDDM themes, customize Aurora Island greeter, preview, and auto-login" });
         items.push({     id: "monitor",   section: "System",   label: "Monitor",          icon: "󰍛", source: "MonitorPage.qml",   sub: "Thermal sensors, process manager, and OpenRC / systemd services" });
         items.push({     id: "system",    section: "System",   label: "System & Power",   icon: "󰋼", source: "SystemPage.qml",    sub: "Power daemon, clock, config updater, distro updates, Doctor, and backup" });
         items.push({     id: "store",     section: "System",   label: "App Store",        icon: "󰏖", source: "StorePage.qml",     sub: "Arch, AUR, Fedora DNF, and Flatpak software catalog" });
@@ -223,7 +224,7 @@ PanelWindow {
                 id: "system",
                 label: "System",
                 entries: [
-                    { groupId: "privacy", label: "Privacy & Lock",     icon: "󰌾", pages: ["privacy"],          defaultActive: false },
+                    { groupId: "privacy", label: "Privacy & Login",    icon: "󰌾", pages: ["privacy", "sddm"],  defaultActive: false },
                     { groupId: "monitor", label: "Monitor",            icon: "󰍛", pages: ["monitor"],          defaultActive: false },
                     { groupId: "system",  label: "System & Power",     icon: "󰋼", pages: ["system"],           defaultActive: false },
                     { groupId: "tools",   label: "Software & Cleanup", icon: "󰏖", pages: ["store", "debloat"], defaultActive: false }
@@ -322,10 +323,11 @@ PanelWindow {
         { label: "Bluetooth Devices",                 pageId: "bluetooth",    subTab: "",          keywords: "bluetooth pair connect audio device" },
         { label: "Default Apps, Startup & Env Vars",  pageId: "apps",         subTab: "",          keywords: "default browser terminal editor hidden apps launcher startup exec_once env" },
         { label: "Aurora Zsh, Default Shell & Plugins", pageId: "terminals",    subTab: "zsh",       keywords: "zsh oh-my starship prompt autosuggestions syntax highlighting fzf zoxide eza bat yazi aliases default shell bash chsh login shell" },
-        { label: "Foot & Kitty Terminal Settings",    pageId: "terminals",    subTab: "foot",      keywords: "terminal foot kitty opacity alpha padding cursor blink scrollback" },
+        { label: "Foot Terminal Settings",           pageId: "terminals",    subTab: "foot",      keywords: "terminal foot opacity alpha padding cursor blink scrollback" },
         { label: "Privacy, Clipboard, Lock & SDDM",   pageId: "privacy",      subTab: "",          keywords: "privacy clipboard clear recent files camera mic lock idle sddm greeter" },
+        { label: "SDDM Login Themes, Preview & Auto-Login", pageId: "sddm",  subTab: "",          keywords: "sddm login greeter theme switch aurora island split minimal autologin numlock cursor preview" },
         { label: "Thermal Sensors, Processes & Init", pageId: "monitor",      subTab: "",          keywords: "temp temperature cpu gpu process pid kill openrc systemd services" },
-        { label: "Power Modes, Battery & Clock Format",pageId: "system",      subTab: "power",     keywords: "power daemon profile saver balanced performance governor epp aurora-powerd clock 24h seconds date keep awake" },
+        { label: "Power Modes, Sleep Timer & Clock Format",pageId: "system", subTab: "power",     keywords: "power daemon profile saver balanced performance governor epp aurora-powerd sleep timer shutdown poweroff suspend clock 24h seconds date keep awake" },
         { label: "Aurora Config Updater & Distro Pkgs",pageId: "system",      subTab: "updates",   keywords: "update updater config dotfiles git pull sync distro arch pacman gentoo emerge fedora dnf nixos nix flake flatpak" },
         { label: "System Health Doctor & Backup",     pageId: "system",       subTab: "doctor",    keywords: "doctor health diagnostics reset restore factory backup export local.conf" },
         { label: "Hardware Summary & Disk Storage",   pageId: "system",       subTab: "hardware",  keywords: "hardware cpu gpu ram disk storage capabilities user account" },

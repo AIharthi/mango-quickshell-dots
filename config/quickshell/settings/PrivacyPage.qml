@@ -9,6 +9,8 @@ ColumnLayout {
     id: root
     spacing: 12
 
+    signal openPageRequested(string page)
+
     property bool rememberRecent: true
     property bool rememberApps: true
     property bool disableCamera: false
@@ -628,6 +630,30 @@ ColumnLayout {
                             if (!sddmSyncProc.running)
                                 sddmSyncProc.running = true;
                         }
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 28
+                    implicitWidth: cfgSddmLbl.implicitWidth + 16
+                    radius: Theme.r(8)
+                    color: cfgSddmMouse.containsMouse ? Theme.primary : Theme.m3PrimaryContainer
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Text {
+                        id: cfgSddmLbl
+                        anchors.centerIn: parent
+                        text: "Manage SDDM"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.Bold
+                        color: cfgSddmMouse.containsMouse ? Theme.fgPrimary : Theme.fgSurface
+                    }
+                    MouseArea {
+                        id: cfgSddmMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openPageRequested("sddm")
                     }
                 }
             }

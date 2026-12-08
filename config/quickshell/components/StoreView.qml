@@ -320,19 +320,16 @@ ColumnLayout {
             + shellCmd
             + "; rc=$?; echo; if [ $rc -eq 0 ]; then printf '\\033[1;32mCompleted successfully.\\033[0m '; else printf '\\033[1;31mExited with code %d.\\033[0m ' \"$rc\"; fi; printf 'Press Enter to close...'; read -r _";
 
-        if (term === "kitty") {
-            Quickshell.execDetached(["kitty", "--title", title, "sh", "-c", safeBanner]);
-        } else if (term === "alacritty") {
+        if (term === "alacritty") {
             Quickshell.execDetached(["alacritty", "--title", title, "-e", "sh", "-c", safeBanner]);
         } else if (term === "wezterm") {
             Quickshell.execDetached(["wezterm", "start", "--", "sh", "-c", safeBanner]);
         } else {
             Quickshell.execDetached([
                 "sh", "-c",
-                "for t in " + term + " foot kitty alacritty wezterm; do "
+                "for t in " + term + " foot alacritty wezterm; do "
                 + "if command -v \"$t\" >/dev/null 2>&1; then "
-                + "if [ \"$t\" = \"kitty\" ]; then exec kitty --title \"$1\" sh -c \"$2\"; "
-                + "elif [ \"$t\" = \"wezterm\" ]; then exec wezterm start -- sh -c \"$2\"; "
+                + "if [ \"$t\" = \"wezterm\" ]; then exec wezterm start -- sh -c \"$2\"; "
                 + "else exec \"$t\" -T \"$1\" -e sh -c \"$2\"; fi; fi; done",
                 "sh", title, safeBanner
             ]);

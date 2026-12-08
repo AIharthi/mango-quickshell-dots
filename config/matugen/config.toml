@@ -33,10 +33,6 @@ output_path = "~/.config/mango/theme.conf"
 input_path = "~/.config/matugen/templates/foot-colors.ini"
 output_path = "~/.config/foot/colors.ini"
 
-[templates.kitty]
-input_path = "~/.config/matugen/templates/kitty-colors.conf"
-output_path = "~/.config/kitty/colors.conf"
-
 [templates.zsh]
 input_path = "~/.config/matugen/templates/zsh-theme.zsh"
 output_path = "~/.config/zsh/theme.zsh"

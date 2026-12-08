@@ -84,9 +84,9 @@ def default_prefs():
         "wallpaperResize": "crop",
         "nightLightEnabled": False,
         "nightLightTemp": 4500,
-        "defaultTerminal": detect_first(["foot", "kitty", "alacritty", "wezterm", "ghostty", "konsole"], "foot"),
+        "defaultTerminal": detect_first(["foot", "alacritty", "wezterm", "ghostty", "konsole"], "foot"),
         "defaultBrowser": detect_first(["helium", "firefox", "librewolf", "chromium", "google-chrome", "brave"], "firefox"),
-        "defaultEditor": detect_first(["zedit", "zed", "code", "codium", "kate", "mousepad"], "zedit"),
+        "defaultEditor": detect_first(["aurora-editor", "zedit", "zed", "code", "codium", "kate", "mousepad"], "aurora-editor"),
         "defaultFileManager": detect_first(["thunar", "dolphin", "nautilus", "nemo", "pcmanfm-qt", "pcmanfm"], "thunar"),
         "islandHoverExpand": True,
         "islandHoverDelayMs": 120,
@@ -266,6 +266,16 @@ def default_prefs():
         "pomodoroWorkMin": 25,
         "pomodoroShortBreakMin": 5,
         "pomodoroLongBreakMin": 15,
+        "sddmAutoSync": True,
+        "sddmLayout": "island",
+        "sddmBgMode": "wallpaper",
+        "sddmCustomBg": "",
+        "sddmScrimOpacity": 0.68,
+        "sddmCardOpacity": 0.84,
+        "sddmShowClock": True,
+        "sddmShowDate": True,
+        "sddmShowGreeting": True,
+        "sddmCustomGreeting": "",
     }
 
 
@@ -362,36 +372,6 @@ def update_foot_font(family, size):
         if not replaced:
             out.insert(0, f"font={family}:size={size}\n")
         atomic_write_text(path, "".join(out))
-    except Exception:
-        pass
-
-
-def update_kitty_font(family, size):
-    cfg_dir = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
-    path = os.path.join(cfg_dir, "kitty", "kitty.conf")
-    if not os.path.exists(path):
-        return
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-        out = []
-        rep_fam = False
-        rep_sz = False
-        for line in lines:
-            if re.match(r"^\s*font_family\s+", line):
-                out.append(f"font_family {family}\n")
-                rep_fam = True
-            elif re.match(r"^\s*font_size\s+", line):
-                out.append(f"font_size {size}\n")
-                rep_sz = True
-            else:
-                out.append(line)
-        if not rep_fam:
-            out.insert(0, f"font_family {family}\n")
-        if not rep_sz:
-            out.insert(1, f"font_size {size}\n")
-        atomic_write_text(path, "".join(out))
-        subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "-USR1", "kitty"], stderr=subprocess.DEVNULL)
     except Exception:
         pass
 
@@ -631,6 +611,20 @@ def validate_and_apply_pref(prefs, key, raw_val):
         prefs[key] = max(1, min(45, int(prefs[key])))
     elif key == "pomodoroLongBreakMin":
         prefs[key] = max(5, min(60, int(prefs[key])))
+    elif key == "sddmLayout":
+        v = str(prefs[key]).strip().lower()
+        prefs[key] = v if v in ("island", "split", "minimal") else "island"
+    elif key == "sddmBgMode":
+        v = str(prefs[key]).strip().lower()
+        prefs[key] = v if v in ("wallpaper", "solid", "custom") else "wallpaper"
+    elif key == "sddmCustomBg":
+        prefs[key] = str(prefs[key]).strip()[:512]
+    elif key == "sddmScrimOpacity":
+        prefs[key] = round(max(0.0, min(0.95, float(prefs[key]))), 2)
+    elif key == "sddmCardOpacity":
+        prefs[key] = round(max(0.30, min(1.00, float(prefs[key]))), 2)
+    elif key == "sddmCustomGreeting":
+        prefs[key] = str(prefs[key]).strip()[:80]
     return True
 
 
@@ -724,7 +718,6 @@ def reset_appearance_impl(prefs):
     update_ini_font(os.path.join(cfg_dir, "gtk-3.0", "settings.ini"), ui_font_spec)
     update_ini_font(os.path.join(cfg_dir, "gtk-4.0", "settings.ini"), ui_font_spec)
     update_foot_font("IBM Plex Mono", 10)
-    update_kitty_font("IBM Plex Mono", 10)
 
     if shutil.which("gsettings"):
         gsettings_cmds = [
@@ -944,7 +937,6 @@ def cmd_set_mono_font():
     if shutil.which("gsettings"):
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "monospace-font-name", font_spec], stderr=subprocess.DEVNULL)
     update_foot_font(family, size)
-    update_kitty_font(family, size)
     sync_sddm_sh = os.path.join(os.path.dirname(prefs_path), "scripts", "sync-sddm-theme.sh")
     if os.path.isfile(sync_sddm_sh):
         subprocess.run([sync_sddm_sh], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1054,9 +1046,9 @@ def xdg_query(mime):
 def cmd_defaults_get():
     prefs = load_prefs(True)
     role_pools = {
-        "terminal": ["foot", "kitty", "alacritty", "wezterm", "ghostty", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"],
+        "terminal": ["foot", "alacritty", "wezterm", "ghostty", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"],
         "browser": ["helium", "firefox", "librewolf", "chromium", "google-chrome", "brave", "vivaldi", "qutebrowser", "falkon"],
-        "editor": ["zedit", "zed", "code", "codium", "neovide", "kate", "mousepad", "gedit", "nvim", "vim"],
+        "editor": ["aurora-editor", "zedit", "zed", "code", "codium", "neovide", "kate", "mousepad", "gedit", "nvim", "vim"],
         "files": ["thunar", "dolphin", "nautilus", "nemo", "pcmanfm-qt", "pcmanfm", "caja"],
     }
     candidates = {}

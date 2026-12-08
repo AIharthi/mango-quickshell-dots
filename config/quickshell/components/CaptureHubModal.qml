@@ -103,6 +103,11 @@ PanelWindow {
     function openCaptureItem(item: var): void {
         if (!item)
             return;
+        if (item.kind !== "screenshot" && item.path) {
+            root.closeRequested();
+            Quickshell.execDetached(["qs", "ipc", "call", "island", "openPlayer", String(item.path)]);
+            return;
+        }
         Quickshell.execDetached([
             Quickshell.shellPath("scripts/run-bin.sh"),
             "aurora-backend", "captures", "open", String(item.kind || "screenshot"), String(item.name || "")

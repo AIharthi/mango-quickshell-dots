@@ -4,6 +4,7 @@ set -euo pipefail
 # Sync active Quickshell / Matugen palette & wallpaper into SDDM Aurora Island theme.
 
 MODE="${1:-sync}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QUICKSHELL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell"
 COLORS_JSON="${QUICKSHELL_DIR}/colors.json"
 STATE_JSON="${QUICKSHELL_DIR}/theme-state.json"
@@ -21,6 +22,22 @@ elif [[ ! -d "$SDDM_DIR" && -d "/run/current-system/sw/share/sddm/themes/aurora-
     SDDM_DROPIN="/etc/sddm.conf.d/99-aurora-shell.conf"
 fi
 SDDM_CONF="${SDDM_DIR}/theme.conf"
+
+if [[ -x "${SCRIPT_DIR}/run-bin.sh" ]]; then
+    if [[ "$MODE" == "--status" ]]; then
+        if "${SCRIPT_DIR}/run-bin.sh" aurora-backend sddm status 2>/dev/null; then
+            exit 0
+        fi
+    elif [[ "$MODE" == "--force" ]]; then
+        if "${SCRIPT_DIR}/run-bin.sh" aurora-backend sddm sync --force 2>/dev/null; then
+            exit 0
+        fi
+    else
+        if "${SCRIPT_DIR}/run-bin.sh" aurora-backend sddm sync 2>/dev/null; then
+            exit 0
+        fi
+    fi
+fi
 
 if [[ "$MODE" == "--status" ]]; then
     python3 - "$SDDM_DIR" "$SDDM_CONF" "$SDDM_DROPIN" "$SDDM_THEME_NAME" <<'PY'
@@ -164,10 +181,32 @@ is_dark = "true" if colors.get("isDark", True) else "false"
 raw_radius_scale = prefs.get("uiRadiusScale")
 radius_scale = 1.0 if raw_radius_scale is None else float(raw_radius_scale)
 radius = max(0, min(36, int(round(28 * radius_scale))))
+layout = str(prefs.get("sddmLayout", "island")).strip().lower()
+if layout not in ("island", "split", "minimal"):
+    layout = "island"
+bg_mode = str(prefs.get("sddmBgMode", "wallpaper")).strip().lower()
+if bg_mode not in ("wallpaper", "solid", "custom"):
+    bg_mode = "wallpaper"
+if bg_mode == "solid":
+    bg_value = ""
+scrim_op = f"{float(prefs.get('sddmScrimOpacity', 0.68)):.2f}"
+card_op = f"{float(prefs.get('sddmCardOpacity', 0.84)):.2f}"
+show_clock = "true" if prefs.get("sddmShowClock", True) else "false"
+show_date = "true" if prefs.get("sddmShowDate", True) else "false"
+show_greeting = "true" if prefs.get("sddmShowGreeting", True) else "false"
+custom_greeting = str(prefs.get("sddmCustomGreeting", "")).replace("\n", " ").strip()[:80]
 
 conf_text = "\n".join([
     "[General]",
     f"background={bg_value}",
+    f"layout={layout}",
+    f"bgMode={bg_mode}",
+    f"scrimOpacity={scrim_op}",
+    f"cardOpacity={card_op}",
+    f"showClock={show_clock}",
+    f"showDate={show_date}",
+    f"showGreeting={show_greeting}",
+    f"customGreeting={custom_greeting}",
     f"font={font}",
     f"monoFont={mono_font}",
     "iconFont=Symbols Nerd Font",
