@@ -1,6 +1,6 @@
 # Aurora Shell 2.1 (MangoWC + Quickshell)
 
-[![Codebase](https://img.shields.io/badge/Codebase-132%2C795%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
+[![Codebase](https://img.shields.io/badge/Codebase-132%2C698%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
 
 A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC** (`mangowm` + `scenefx`) and **Quickshell**, hardened for **NixOS, Arch Linux / CachyOS, Fedora, Debian / Ubuntu, Gentoo, openSUSE, and Void Linux** (`systemd`, `OpenRC + elogind`, and `runit`), across both **desktop PCs and laptops** with multi-monitor support.
 
@@ -91,7 +91,7 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 
 | Component | Files | Total Lines | Non-Blank Lines |
 | --- | ---: | ---: | ---: |
-| QML (Quickshell UI & SDDM) | 93 | 83,783 | 75,245 |
+| QML (Quickshell UI & SDDM) | 93 | 83,686 | 75,152 |
 | Shell (Bash / POSIX sh) | 26 | 14,227 | 13,045 |
 | Rust (`aurora-backend`) | 24 | 19,337 | 18,222 |
 | Rust (`aurora-fm`) | 11 | 4,924 | 4,602 |
@@ -99,7 +99,7 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 | Rust (`aurora-player`) | 8 | 2,060 | 1,917 |
 | Rust (`aurora-powerd`) | 6 | 1,659 | 1,513 |
 | Config, CSS Templates, Nix & CI | 48 | 3,300 | 3,054 |
-| **Total (Code & Config)** | **226** | **132,795** | **120,815** |
+| **Total (Code & Config)** | **226** | **132,698** | **120,722** |
 
 ---
 

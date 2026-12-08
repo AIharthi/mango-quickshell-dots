@@ -77,10 +77,10 @@ Rectangle {
     })()
     readonly property string bgMode: (function() {
         var v = cfgStr("bgMode", "wallpaper").toLowerCase();
-        return (v === "solid" || v === "custom") ? v : "wallpaper";
+        return (v === "solid" || v === "none" || v === "custom") ? (v === "none" ? "solid" : v) : "wallpaper";
     })()
-    readonly property real scrimOpacity: cfgNum("scrimOpacity", 0.68, 0.0, 0.95)
-    readonly property real cardOpacity: cfgNum("cardOpacity", 0.84, 0.30, 1.0)
+    readonly property real scrimOpacity: cfgNum("scrimOpacity", 0.42, 0.0, 0.95)
+    readonly property real cardOpacity: cfgNum("cardOpacity", 0.92, 0.30, 1.0)
     readonly property bool showClock: cfgBool("showClock", true)
     readonly property bool showDate: cfgBool("showDate", true)
     readonly property bool showGreeting: cfgBool("showGreeting", true)
@@ -93,18 +93,16 @@ Rectangle {
     readonly property color colSurface: cfgStr("surface", "#1e1e2e")
     readonly property color colSurfaceLowest: cfgStr("surfaceLowest", "#11111b")
     readonly property string rawCardHex: cfgStr("cardBg", "#313244")
-    readonly property color colCardBg: root.isDark ? withAlpha(rawCardHex, 0.54) : withAlpha(rawCardHex, 0.72)
-    readonly property color colSubCardBg: root.isDark ? withAlpha(rawCardHex, 0.40) : withAlpha(rawCardHex, 0.58)
-    readonly property color colNotchBg: root.isDark
-        ? withAlpha(cfgStr("surfaceLowest", "#11111b"), root.cardOpacity)
-        : withAlpha(cfgStr("surface", "#f4f4f8"), Math.max(root.cardOpacity, 0.78))
+    readonly property color colPanelBg: root.isDark
+        ? withAlpha(cfgStr("surface", "#1e1e2e"), root.cardOpacity)
+        : withAlpha(cfgStr("surface", "#f4f4f8"), Math.max(root.cardOpacity, 0.86))
+    readonly property color colInputBg: root.isDark ? withAlpha(rawCardHex, 0.56) : withAlpha(rawCardHex, 0.72)
+    readonly property color colChipBg: root.isDark ? withAlpha(rawCardHex, 0.38) : withAlpha(rawCardHex, 0.52)
     readonly property color colFg: cfgStr("fgSurface", "#cdd6f4")
     readonly property color colFgMuted: cfgStr("fgSurfaceVariant", "#a6adc8")
-    readonly property color colOutline: cfgStr("outline", "#6c7086")
-    readonly property color colOutlineVar: cfgStr("outlineVariant", "#313244")
-    readonly property color colBorder: root.isDark ? withAlpha(cfgStr("fgSurface", "#cdd6f4"), 0.16) : withAlpha(cfgStr("outline", "#6c7086"), 0.28)
     readonly property color colError: cfgStr("error", "#f38ba8")
     readonly property color colOnError: cfgStr("onError", "#11111b")
+    readonly property color colErrorTint: withAlpha(cfgStr("error", "#f38ba8"), root.isDark ? 0.22 : 0.16)
     readonly property color colWarning: cfgStr("warning", "#f9e2af")
 
     // --- State ---
@@ -253,17 +251,7 @@ Rectangle {
         pwdInput.forceActiveFocus();
     }
 
-    // Ambient Gradient Fallback Background (when no wallpaper image is set)
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: root.colSurfaceLowest }
-            GradientStop { position: 0.55; color: root.colSurface }
-            GradientStop { position: 1.0; color: root.withAlpha(cfgStr("primary", "#cba6f7"), 0.18) }
-        }
-    }
-
-    // Synced Wallpaper Image with entrance zoom-out
+    // Flat Wallpaper Image (no blur, no zoom distortion)
     Image {
         id: bgImg
         anchors.fill: parent
@@ -273,29 +261,25 @@ Rectangle {
         smooth: true
         asynchronous: true
         opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
-        scale: root.reducedMotion ? 1.0 : (root._unlocking ? 1.04 : (root._revealed ? 1.0 : 1.07))
-
-        Behavior on opacity {
-            enabled: !root.reducedMotion
-            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
-        }
-        Behavior on scale {
-            enabled: !root.reducedMotion
-            NumberAnimation { duration: 480; easing.type: Easing.OutCubic }
-        }
-    }
-
-    // Ambient Scrim matching LockScreen.qml
-    Rectangle {
-        anchors.fill: parent
-        opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
-        color: root.isDark
-            ? Qt.rgba(0.03, 0.03, 0.06, root.scrimOpacity)
-            : Qt.rgba(0.94, 0.94, 0.97, Math.min(0.95, root.scrimOpacity))
 
         Behavior on opacity {
             enabled: !root.reducedMotion
             NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+        }
+    }
+
+    // Flat Scrim Overlay (applied only over wallpaper so solid mode stays pure flat color)
+    Rectangle {
+        anchors.fill: parent
+        visible: bgImg.visible && root.scrimOpacity > 0.001
+        opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
+        color: root.isDark
+            ? Qt.rgba(0.02, 0.02, 0.04, root.scrimOpacity)
+            : Qt.rgba(0.95, 0.95, 0.98, Math.min(0.95, root.scrimOpacity))
+
+        Behavior on opacity {
+            enabled: !root.reducedMotion
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
     }
 
@@ -305,14 +289,14 @@ Rectangle {
         visible: root.layoutMode === "split"
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: Math.max(48, root.width * 0.08)
+        anchors.leftMargin: Math.max(56, root.width * 0.08)
         width: Math.max(240, root.width * 0.42)
         spacing: 6
         opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
 
         Behavior on opacity {
             enabled: !root.reducedMotion
-            NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
         }
 
         Text {
@@ -320,7 +304,7 @@ Rectangle {
             visible: root.showGreeting
             text: root.greetingText(new Date())
             font.family: root.uiFont
-            font.pixelSize: 16
+            font.pixelSize: 15
             font.weight: Font.Medium
             color: root.colPrimary
             Layout.fillWidth: true
@@ -332,7 +316,7 @@ Rectangle {
             visible: root.showClock
             text: root.formatClock(new Date())
             font.family: root.monoFont
-            font.pixelSize: Math.min(92, Math.max(54, Math.round(root.width * 0.055)))
+            font.pixelSize: Math.min(88, Math.max(52, Math.round(root.width * 0.052)))
             font.weight: Font.Bold
             color: root.colFg
         }
@@ -342,91 +326,39 @@ Rectangle {
             visible: root.showDate
             text: root.formatDateStr(new Date())
             font.family: root.uiFont
-            font.pixelSize: 18
-            font.weight: Font.Medium
+            font.pixelSize: 17
+            font.weight: Font.Normal
             color: root.colFgMuted
         }
     }
 
-    // Main Glass Card (Centered in island/minimal, right-aligned in split)
+    // Clean Flat Borderless Login Container (boxless in minimal mode)
     Rectangle {
         id: mainCard
         anchors.centerIn: root.layoutMode === "split" ? undefined : parent
         anchors.right: root.layoutMode === "split" ? parent.right : undefined
-        anchors.rightMargin: root.layoutMode === "split" ? Math.max(48, root.width * 0.08) : 0
+        anchors.rightMargin: root.layoutMode === "split" ? Math.max(56, root.width * 0.08) : 0
         anchors.verticalCenter: root.layoutMode === "split" ? parent.verticalCenter : undefined
         width: root.layoutMode === "minimal"
-            ? Math.min(390, Math.max(300, root.width - 48))
-            : Math.min(460, Math.max(320, root.width - 48))
-        implicitHeight: cardCol.implicitHeight + (root.layoutMode === "minimal" ? 40 : 52)
-        radius: root.cardRadius
-        color: root.colNotchBg
-        border.width: 1
-        border.color: root.errorText.length > 0 ? root.colError : root.colBorder
-        clip: true
-
+            ? Math.min(360, Math.max(280, root.width - 48))
+            : Math.min(410, Math.max(300, root.width - 48))
+        implicitHeight: cardCol.implicitHeight + (root.layoutMode === "minimal" ? 16 : 48)
+        radius: root.layoutMode === "minimal" ? 0 : root.cardRadius
+        color: root.layoutMode === "minimal" ? "transparent" : root.colPanelBg
         opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
-        scale: root.reducedMotion ? 1.0 : (root._unlocking ? 1.04 : (root._revealed ? 1.0 : 0.93))
-        transform: Translate {
-            y: root.reducedMotion ? 0 : (root._unlocking ? -14 : (root._revealed ? 0 : 26))
-            Behavior on y {
-                enabled: !root.reducedMotion
-                NumberAnimation { duration: 340; easing.type: Easing.OutCubic }
-            }
-        }
 
         Behavior on opacity {
             enabled: !root.reducedMotion
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
-        }
-        Behavior on scale {
-            enabled: !root.reducedMotion
-            NumberAnimation { duration: 340; easing.type: Easing.OutCubic }
-        }
-        Behavior on border.color {
-            enabled: !root.reducedMotion
-            ColorAnimation { duration: 160 }
-        }
-
-        // Top Specular Glass Sheen
-        Rectangle {
-            visible: root.layoutMode !== "minimal"
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: 52
-            radius: parent.radius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: root.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.34) }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
-
-        // Top Auth Pulse Bar
-        Rectangle {
-            anchors.top: parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
-            height: 3
-            radius: 1.5
-            visible: root.authenticating
-            width: parent.width * 0.55
-            color: root.colPrimary
-
-            SequentialAnimation on opacity {
-                running: root.authenticating && !root.reducedMotion
-                loops: Animation.Infinite
-                NumberAnimation { to: 0.25; duration: 420; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 1.0; duration: 420; easing.type: Easing.InOutSine }
-            }
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
 
         ColumnLayout {
             id: cardCol
             anchors.fill: parent
-            anchors.margins: root.layoutMode === "minimal" ? 20 : 26
-            spacing: root.layoutMode === "minimal" ? 10 : 13
+            anchors.margins: root.layoutMode === "minimal" ? 8 : 24
+            spacing: 12
 
-            // Greeting + Clock + Date (inside card for island & minimal modes)
+            // Greeting + Clock + Date (inside panel for island & minimal modes)
             ColumnLayout {
                 Layout.fillWidth: true
                 visible: root.layoutMode !== "split" && (root.showGreeting || root.showClock || root.showDate)
@@ -438,9 +370,9 @@ Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     text: root.greetingText(new Date())
                     font.family: root.uiFont
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.weight: Font.Medium
-                    color: root.colPrimary
+                    color: root.colFgMuted
                 }
 
                 Text {
@@ -449,7 +381,7 @@ Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     text: root.formatClock(new Date())
                     font.family: root.monoFont
-                    font.pixelSize: root.layoutMode === "minimal" ? 36 : 50
+                    font.pixelSize: root.layoutMode === "minimal" ? 42 : 48
                     font.weight: Font.Bold
                     color: root.colFg
                 }
@@ -460,24 +392,22 @@ Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     text: root.formatDateStr(new Date())
                     font.family: root.uiFont
-                    font.pixelSize: root.layoutMode === "minimal" ? 12 : 13
-                    font.weight: Font.Medium
+                    font.pixelSize: 12
+                    font.weight: Font.Normal
                     color: root.colFgMuted
                 }
             }
 
-            // Interactive Pill Strip (User, Session, Keyboard Layout, Caps Lock)
+            // Minimal Flat Pill Strip (User, Session, Keyboard, Caps)
             Flow {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 6
 
-                // User Selector Pill
                 Rectangle {
                     implicitHeight: 26
                     implicitWidth: usrRow.implicitWidth + 16
                     radius: 13
-                    color: usrMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.16) : root.colCardBg
-                    border.width: 0
+                    color: usrMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.20) : root.colChipBg
 
                     RowLayout {
                         id: usrRow
@@ -494,7 +424,7 @@ Rectangle {
                             text: root.activeUser
                             font.family: root.uiFont
                             font.pixelSize: 11
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Medium
                             color: root.colFg
                         }
                     }
@@ -518,13 +448,11 @@ Rectangle {
                     }
                 }
 
-                // Session Selector Pill
                 Rectangle {
                     implicitHeight: 26
                     implicitWidth: sessRow.implicitWidth + 16
                     radius: 13
-                    color: sessMouse.containsMouse ? root.withAlpha(cfgStr("secondary", "#89b4fa"), 0.16) : root.colCardBg
-                    border.width: 0
+                    color: sessMouse.containsMouse ? root.withAlpha(cfgStr("secondary", "#89b4fa"), 0.20) : root.colChipBg
 
                     RowLayout {
                         id: sessRow
@@ -541,7 +469,7 @@ Rectangle {
                             text: root.sessionName(root.sessionIndex)
                             font.family: root.uiFont
                             font.pixelSize: 10
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Medium
                             color: root.colFg
                         }
                     }
@@ -558,14 +486,12 @@ Rectangle {
                     }
                 }
 
-                // Keyboard Layout Selector Pill
                 Rectangle {
                     visible: root.currentKbLabel().length > 0
                     implicitHeight: 26
                     implicitWidth: kbRow.implicitWidth + 14
                     radius: 13
-                    color: kbMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.16) : root.colCardBg
-                    border.width: 0
+                    color: kbMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.20) : root.colChipBg
 
                     RowLayout {
                         id: kbRow
@@ -599,15 +525,12 @@ Rectangle {
                     }
                 }
 
-                // Caps Lock Chip
                 Rectangle {
                     visible: typeof keyboard !== "undefined" && keyboard && keyboard.capsLock
                     implicitHeight: 26
                     implicitWidth: capsLbl.implicitWidth + 14
                     radius: 13
-                    color: root.withAlpha(cfgStr("warning", "#f9e2af"), 0.18)
-                    border.width: 1
-                    border.color: root.withAlpha(cfgStr("warning", "#f9e2af"), 0.55)
+                    color: root.withAlpha(cfgStr("warning", "#f9e2af"), 0.20)
 
                     Text {
                         id: capsLbl
@@ -621,15 +544,13 @@ Rectangle {
                 }
             }
 
-            // Optional Editable Username Input (when user clicks User pill on single-user setup)
+            // Optional Editable Username Input
             Rectangle {
                 visible: root.editingUser
                 Layout.fillWidth: true
                 implicitHeight: 40
                 radius: 12
-                color: root.colCardBg
-                border.width: 1
-                border.color: userInput.activeFocus ? root.colPrimary : root.colBorder
+                color: root.colInputBg
 
                 RowLayout {
                     anchors.fill: parent
@@ -663,19 +584,15 @@ Rectangle {
                 }
             }
 
-            // Password Input Box with horizontal failure shake
+            // Flat Borderless Password Box
             Rectangle {
                 id: pwdBox
                 Layout.fillWidth: true
                 implicitHeight: 44
                 radius: 14
-                color: root.colCardBg
-                border.width: (pwdInput.activeFocus || root.errorText.length > 0) ? 1.5 : 1
-                border.color: root.errorText.length > 0
-                    ? root.colError
-                    : (pwdInput.activeFocus ? root.colPrimary : root.colBorder)
+                color: root.errorText.length > 0 ? root.colErrorTint : root.colInputBg
 
-                Behavior on border.color {
+                Behavior on color {
                     enabled: !root.reducedMotion
                     ColorAnimation { duration: 150 }
                 }
@@ -687,12 +604,10 @@ Rectangle {
 
                 SequentialAnimation {
                     id: shakeAnim
-                    NumberAnimation { target: pwdShake; property: "x"; to: -12; duration: 42; easing.type: Easing.InOutQuad }
-                    NumberAnimation { target: pwdShake; property: "x"; to: 12;  duration: 42; easing.type: Easing.InOutQuad }
-                    NumberAnimation { target: pwdShake; property: "x"; to: -9;  duration: 42; easing.type: Easing.InOutQuad }
-                    NumberAnimation { target: pwdShake; property: "x"; to: 9;   duration: 42; easing.type: Easing.InOutQuad }
-                    NumberAnimation { target: pwdShake; property: "x"; to: -4;  duration: 42; easing.type: Easing.InOutQuad }
-                    NumberAnimation { target: pwdShake; property: "x"; to: 0;   duration: 42; easing.type: Easing.InOutQuad }
+                    NumberAnimation { target: pwdShake; property: "x"; to: -10; duration: root.reducedMotion ? 0 : 40; easing.type: Easing.InOutQuad }
+                    NumberAnimation { target: pwdShake; property: "x"; to: 10;  duration: root.reducedMotion ? 0 : 40; easing.type: Easing.InOutQuad }
+                    NumberAnimation { target: pwdShake; property: "x"; to: -6;  duration: root.reducedMotion ? 0 : 40; easing.type: Easing.InOutQuad }
+                    NumberAnimation { target: pwdShake; property: "x"; to: 0;   duration: root.reducedMotion ? 0 : 40; easing.type: Easing.InOutQuad }
                 }
 
                 RowLayout {
@@ -730,7 +645,7 @@ Rectangle {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: pwdInput.text.length === 0
-                            text: root.authenticating ? "Signing in..." : "Enter password to log in"
+                            text: root.authenticating ? "Signing in..." : "Password"
                             font.family: root.uiFont
                             font.pixelSize: 12
                             color: root.colFgMuted
@@ -767,7 +682,7 @@ Rectangle {
                         implicitWidth: 28
                         implicitHeight: 28
                         radius: 9
-                        color: eyeMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.14) : "transparent"
+                        color: eyeMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.16) : "transparent"
 
                         Text {
                             anchors.centerIn: parent
@@ -789,13 +704,13 @@ Rectangle {
                         }
                     }
 
-                    // Login Submit Button
+                    // Submit Button
                     Rectangle {
                         implicitWidth: 30
                         implicitHeight: 30
                         radius: 10
-                        color: submitMouse.containsMouse ? root.colPrimary : root.colSubCardBg
-                        scale: submitMouse.pressed ? 0.92 : 1.0
+                        color: submitMouse.containsMouse ? root.colPrimary : root.colChipBg
+                        scale: submitMouse.pressed ? 0.94 : 1.0
 
                         Behavior on scale {
                             enabled: !root.reducedMotion
@@ -834,33 +749,25 @@ Rectangle {
         }
     }
 
-    // Bottom-Right Animated Session Power Pills
+    // Bottom-Right Minimal Flat Power Buttons (borderless)
     RowLayout {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 24
         spacing: 8
         opacity: (root._revealed && !root._unlocking) ? 1.0 : 0.0
-        transform: Translate {
-            y: root.reducedMotion ? 0 : ((root._revealed && !root._unlocking) ? 0 : 16)
-            Behavior on y {
-                enabled: !root.reducedMotion
-                NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
-            }
-        }
+
         Behavior on opacity {
             enabled: !root.reducedMotion
-            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
             visible: typeof sddm === "undefined" || sddm.canSuspend
-            implicitHeight: 34
-            implicitWidth: suspRow.implicitWidth + 20
-            radius: 17
-            color: suspMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.16) : root.colNotchBg
-            border.width: 1
-            border.color: root.colBorder
+            implicitHeight: 32
+            implicitWidth: suspRow.implicitWidth + 18
+            radius: 16
+            color: suspMouse.containsMouse ? root.withAlpha(cfgStr("primary", "#cba6f7"), 0.22) : root.colPanelBg
             scale: suspMouse.pressed ? 0.94 : 1.0
 
             Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 90 } }
@@ -898,14 +805,12 @@ Rectangle {
             id: sddmRebootBtn
             visible: typeof sddm === "undefined" || sddm.canReboot
             readonly property bool isPending: root.confirmPowerAction === "reboot"
-            implicitHeight: 34
-            implicitWidth: rebRow.implicitWidth + 20
-            radius: 17
+            implicitHeight: 32
+            implicitWidth: rebRow.implicitWidth + 18
+            radius: 16
             color: sddmRebootBtn.isPending
                 ? root.colWarning
-                : (rebMouse.containsMouse ? root.withAlpha(cfgStr("warning", "#f9e2af"), 0.22) : root.colNotchBg)
-            border.width: 1
-            border.color: sddmRebootBtn.isPending ? root.colWarning : root.colBorder
+                : (rebMouse.containsMouse ? root.withAlpha(cfgStr("warning", "#f9e2af"), 0.24) : root.colPanelBg)
             scale: rebMouse.pressed ? 0.94 : 1.0
 
             Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 90 } }
@@ -950,14 +855,12 @@ Rectangle {
             id: sddmPowerBtn
             visible: typeof sddm === "undefined" || sddm.canPowerOff
             readonly property bool isPending: root.confirmPowerAction === "poweroff"
-            implicitHeight: 34
-            implicitWidth: pwrRow.implicitWidth + 20
-            radius: 17
+            implicitHeight: 32
+            implicitWidth: pwrRow.implicitWidth + 18
+            radius: 16
             color: sddmPowerBtn.isPending
                 ? root.colError
-                : (pwrMouse.containsMouse ? root.withAlpha(cfgStr("error", "#f38ba8"), 0.22) : root.colNotchBg)
-            border.width: 1
-            border.color: sddmPowerBtn.isPending ? root.colError : root.colBorder
+                : (pwrMouse.containsMouse ? root.withAlpha(cfgStr("error", "#f38ba8"), 0.24) : root.colPanelBg)
             scale: pwrMouse.pressed ? 0.94 : 1.0
 
             Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 90 } }
