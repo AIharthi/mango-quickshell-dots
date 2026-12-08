@@ -8,7 +8,9 @@ use std::process::{Command, Stdio};
 
 use crate::distro::detect_init_and_seat;
 use crate::json::{self, JsonOut, JsonVal};
-use crate::util::{atomic_write, config_dir, is_executable, normalize_lexical, run_stdout, which};
+use crate::util::{
+    atomic_write, config_dir, home_dir, is_executable, normalize_lexical, run_stdout, which,
+};
 
 const DROPIN_PATH: &str = "/etc/sddm.conf.d/99-aurora-shell.conf";
 const LEGACY_DROPIN_PATH: &str = "/etc/sddm.conf.d/99-mango-island.conf";
@@ -538,8 +540,8 @@ pub fn parse_aurora_theme_conf(txt: &str) -> AuroraThemeConf {
                 "layout" if matches!(v.as_str(), "island" | "split" | "minimal") => {
                     cfg.layout = v;
                 }
-                "bgMode" if matches!(v.as_str(), "wallpaper" | "custom" | "none") => {
-                    cfg.bg_mode = v;
+                "bgMode" if matches!(v.as_str(), "wallpaper" | "custom" | "solid" | "none") => {
+                    cfg.bg_mode = if v == "none" { "solid".to_string() } else { v };
                 }
                 "scrimOpacity" => {
                     if let Ok(n) = v.parse::<f64>() {
@@ -615,16 +617,137 @@ fn detect_sddm_service_state(init_sys: &str) -> (bool, bool) {
     }
     if init_sys == "openrc" {
         let dm_conf = fs::read_to_string("/etc/conf.d/display-manager").unwrap_or_default();
-        let enabled = dm_conf.contains("sddm");
+        let enabled = dm_conf.contains("sddm") || Path::new("/etc/runlevels/default/sddm").exists();
         let active = run_stdout("rc-status", &["-a"])
             .map(|out| {
-                out.lines()
-                    .any(|l| l.contains("display-manager") && l.contains("started"))
+                out.lines().any(|l| {
+                    (l.contains("display-manager") || l.contains("sddm")) && l.contains("started")
+                })
             })
             .unwrap_or(false);
         return (enabled, active);
     }
+    if init_sys == "runit" || (Path::new("/etc/sv").is_dir() && Path::new("/var/service").is_dir())
+    {
+        let enabled = Path::new("/var/service/sddm").exists();
+        let active = enabled
+            && run_stdout("sv", &["status", "sddm"]).is_some_and(|out| out.starts_with("run:"));
+        return (enabled, active);
+    }
     (false, false)
+}
+
+fn sddm_data_dir() -> PathBuf {
+    env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home_dir().join(".local/share"))
+}
+
+fn read_repo_path() -> Option<PathBuf> {
+    let raw = fs::read_to_string(config_dir().join("quickshell/repo-source.json")).ok()?;
+    let val = json::parse(&raw).ok()?;
+    let repo = val.get_str("repoPath")?.trim();
+    if repo.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(repo))
+    }
+}
+
+fn find_aurora_theme_source() -> Option<PathBuf> {
+    let mut cands = Vec::new();
+    if let Some(repo) = read_repo_path() {
+        cands.push(repo.join("system/sddm-theme/aurora-island"));
+    }
+    cands.push(config_dir().join("quickshell/sddm-theme/aurora-island"));
+    cands.push(PathBuf::from("/usr/share/sddm/themes/aurora-island"));
+    cands.push(PathBuf::from(
+        "/run/current-system/sw/share/sddm/themes/aurora-island",
+    ));
+    cands
+        .into_iter()
+        .find(|d| d.join("Main.qml").is_file() && d.join("metadata.desktop").is_file())
+}
+
+fn find_aurora_font_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(repo) = read_repo_path() {
+        let rf = repo.join("fonts");
+        if rf.is_dir() {
+            roots.push(rf);
+        }
+    }
+    let user_fonts = sddm_data_dir().join("fonts");
+    if user_fonts.is_dir() {
+        roots.push(user_fonts);
+    }
+    let sys_fonts = PathBuf::from("/usr/share/sddm/themes/aurora-island/fonts");
+    if sys_fonts.is_dir() {
+        roots.push(sys_fonts);
+    }
+    roots
+}
+
+fn collect_aurora_font_files() -> Vec<PathBuf> {
+    const WANTED: &[(&str, &str)] = &[
+        ("IBMPlexSans", "IBMPlexSans-Regular.ttf"),
+        ("IBMPlexSans", "IBMPlexSans-Medium.ttf"),
+        ("IBMPlexSans", "IBMPlexSans-SemiBold.ttf"),
+        ("IBMPlexSans", "IBMPlexSans-Bold.ttf"),
+        ("IBMPlexMono", "IBMPlexMono-Bold.ttf"),
+        ("JetBrainsMono", "JetBrainsMono-Regular.ttf"),
+        ("JetBrainsMono", "JetBrainsMono-Bold.ttf"),
+        ("SymbolsNerdFont", "SymbolsNerdFont-Regular.ttf"),
+    ];
+    let roots = find_aurora_font_roots();
+    let mut out = Vec::new();
+    for (family, file) in WANTED {
+        for root in &roots {
+            let nested = root.join(family).join(file);
+            if nested.is_file() {
+                out.push(nested);
+                break;
+            }
+            let flat = root.join(file);
+            if flat.is_file() {
+                out.push(flat);
+                break;
+            }
+        }
+    }
+    out
+}
+
+pub fn detect_pkg_mgr_kind() -> Option<&'static str> {
+    [
+        "pacman",
+        "dnf5",
+        "dnf",
+        "apt-get",
+        "emerge",
+        "zypper",
+        "xbps-install",
+    ]
+    .into_iter()
+    .find(|&mgr| which(mgr).is_some())
+}
+
+pub fn pkg_install_shell_snippet(mgr: &str) -> Option<&'static str> {
+    match mgr {
+        "pacman" => Some("pacman -S --needed --noconfirm sddm qt6-declarative qt6-svg qt6-5compat qt6-wayland"),
+        "dnf5" => Some("dnf5 install -y --skip-unavailable sddm qt6-qtdeclarative qt6-qtsvg qt6-qt5compat qt6-qtwayland"),
+        "dnf" => Some("dnf install -y --skip-broken sddm qt6-qtdeclarative qt6-qtsvg qt6-qt5compat qt6-qtwayland"),
+        "apt-get" => Some("DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sddm qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qt5compat-graphicaleffects qt6-svg-plugins"),
+        "emerge" => Some("emerge --noreplace --autounmask=y --autounmask-write=y --autounmask-continue=y x11-misc/sddm dev-qt/qtdeclarative dev-qt/qtsvg dev-qt/qt5compat"),
+        "zypper" => Some("zypper --non-interactive install --no-recommends sddm qt6-declarative-imports qt6-svg qt6-qt5compat-imports"),
+        "xbps-install" => Some("xbps-install -Sy sddm qt6-declarative qt6-svg qt6-5compat"),
+        _ => None,
+    }
+}
+
+fn is_running_as_root() -> bool {
+    run_stdout("id", &["-u"]).as_deref() == Some("0")
 }
 
 fn resolve_aurora_theme_dir(themes: &[ThemeInfo]) -> Option<ThemeInfo> {
@@ -644,6 +767,9 @@ fn print_status_json(action_msg: &str) {
     let nixos = Path::new("/etc/NIXOS").is_file();
     let sddm_bin = find_sddm_bin();
     let greeter_bin = find_greeter_bin();
+    let pkg_mgr = detect_pkg_mgr_kind().unwrap_or("");
+    let can_install_sddm = !nixos && !pkg_mgr.is_empty();
+    let can_install_theme = !nixos && find_aurora_theme_source().is_some();
     let aurora_theme = resolve_aurora_theme_dir(&themes);
 
     let aurora_installed = aurora_theme.is_some();
@@ -673,6 +799,9 @@ fn print_status_json(action_msg: &str) {
     o.kv_bool("nixos", nixos);
     o.kv_bool("hasPkexec", which("pkexec").is_some());
     o.kv_bool("canPreview", greeter_bin.is_some());
+    o.kv_bool("canInstallSddm", can_install_sddm);
+    o.kv_bool("canInstallTheme", can_install_theme);
+    o.kv_str("pkgManager", pkg_mgr);
     o.kv_str(
         "greeterBin",
         &greeter_bin
@@ -860,26 +989,31 @@ fn cmd_set_theme(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+pub fn normalize_config_key(raw: &str) -> String {
+    raw.trim().to_ascii_lowercase()
+}
+
 fn cmd_set_config(args: &[String]) -> Result<(), String> {
     if args.len() < 2 {
         return Err("Usage: aurora-backend sddm set-config <key> <value>".to_string());
     }
-    let key = args[0].trim();
+    let raw_key = args[0].trim();
+    let key = normalize_config_key(raw_key);
     let val = args[1].trim();
     if Path::new("/etc/NIXOS").is_file() {
-        let snippet = match key {
+        let snippet = match key.as_str() {
             "numlock" => format!(
                 "services.displayManager.sddm.autoNumlock = {};",
                 val == "on"
             ),
-            "displayServer" => format!(
+            "displayserver" => format!(
                 "services.displayManager.sddm.wayland.enable = {};",
                 val != "x11"
             ),
-            "autologinUser" if !val.is_empty() => format!(
+            "autologinuser" if !val.is_empty() => format!(
                 "services.displayManager.autoLogin = {{ enable = true; user = \"{val}\"; }};"
             ),
-            "autologinUser" => "services.displayManager.autoLogin.enable = false;".to_string(),
+            "autologinuser" => "services.displayManager.autoLogin.enable = false;".to_string(),
             _ => "services.displayManager.sddm.enable = true;".to_string(),
         };
         print_nixos_guard(
@@ -890,21 +1024,21 @@ fn cmd_set_config(args: &[String]) -> Result<(), String> {
     }
 
     let existing = fs::read_to_string(DROPIN_PATH).unwrap_or_default();
-    let updated = match key {
+    let updated = match key.as_str() {
         "numlock" => {
             if !matches!(val, "on" | "off" | "none") {
                 return Err("numlock must be 'on', 'off', or 'none'".to_string());
             }
             update_ini_text(&existing, "General", &[("Numlock", Some(val))])
         }
-        "displayServer" => {
+        "displayserver" => {
             if !matches!(val, "wayland" | "x11" | "auto") {
                 return Err("displayServer must be 'wayland', 'x11', or 'auto'".to_string());
             }
             let opt = if val == "auto" { None } else { Some(val) };
             update_ini_text(&existing, "General", &[("DisplayServer", opt)])
         }
-        "cursorTheme" => {
+        "cursortheme" => {
             if val.is_empty() {
                 update_ini_text(&existing, "Theme", &[("CursorTheme", None)])
             } else {
@@ -913,14 +1047,14 @@ fn cmd_set_config(args: &[String]) -> Result<(), String> {
                 update_ini_text(&existing, "Theme", &[("CursorTheme", Some(&clean))])
             }
         }
-        "cursorSize" => {
+        "cursorsize" => {
             let n: u64 = val
                 .parse()
                 .map_err(|_| "cursorSize must be a number".to_string())?;
             let clamped = n.clamp(16, 64).to_string();
             update_ini_text(&existing, "Theme", &[("CursorSize", Some(&clamped))])
         }
-        "autologinUser" => {
+        "autologinuser" => {
             if val.is_empty() {
                 update_ini_text(&existing, "Autologin", &[("User", None), ("Session", None)])
             } else {
@@ -929,7 +1063,7 @@ fn cmd_set_config(args: &[String]) -> Result<(), String> {
                 update_ini_text(&existing, "Autologin", &[("User", Some(&user))])
             }
         }
-        "autologinSession" => {
+        "autologinsession" => {
             if val.is_empty() {
                 update_ini_text(&existing, "Autologin", &[("Session", None)])
             } else {
@@ -938,11 +1072,11 @@ fn cmd_set_config(args: &[String]) -> Result<(), String> {
                 update_ini_text(&existing, "Autologin", &[("Session", Some(&sess))])
             }
         }
-        _ => return Err(format!("Unsupported SDDM config key '{key}'")),
+        _ => return Err(format!("Unsupported SDDM config key '{raw_key}'")),
     };
 
     write_system_dropin(&updated, false)?;
-    print_status_json(&format!("Updated SDDM {key}"));
+    print_status_json(&format!("Updated SDDM {raw_key}"));
     Ok(())
 }
 
@@ -991,18 +1125,17 @@ fn cmd_enable_service() -> Result<(), String> {
     }
     let (init_sys, _, _) = detect_init_and_seat();
     let run_priv = |args: &[&str]| -> Result<(), String> {
-        let mut cmd =
-            if fs::metadata("/etc").is_ok_and(|_| env::var("USER").as_deref() == Ok("root")) {
-                let mut c = Command::new(args[0]);
-                c.args(&args[1..]);
-                c
-            } else if let Some(pk) = which("pkexec") {
-                let mut c = Command::new(pk);
-                c.args(args);
-                c
-            } else {
-                return Err("pkexec unavailable to enable SDDM service".to_string());
-            };
+        let mut cmd = if is_running_as_root() {
+            let mut c = Command::new(args[0]);
+            c.args(&args[1..]);
+            c
+        } else if let Some(pk) = which("pkexec") {
+            let mut c = Command::new(pk);
+            c.args(args);
+            c
+        } else {
+            return Err("pkexec unavailable to enable SDDM service".to_string());
+        };
         let out = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1012,6 +1145,10 @@ fn cmd_enable_service() -> Result<(), String> {
         if out.status.success() {
             Ok(())
         } else {
+            let code = out.status.code().unwrap_or(1);
+            if code == 126 || code == 127 {
+                return Err("Authentication cancelled".to_string());
+            }
             let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
             Err(if msg.is_empty() {
                 "Failed enabling SDDM service".to_string()
@@ -1022,13 +1159,17 @@ fn cmd_enable_service() -> Result<(), String> {
     };
 
     if init_sys == "systemd" {
-        run_priv(&["systemctl", "enable", "sddm"])?;
+        run_priv(&["systemctl", "enable", "--force", "sddm"])?;
     } else if init_sys == "openrc" {
         run_priv(&[
             "sh",
             "-c",
-            "printf 'DISPLAYMANAGER=\"sddm\"\\n' > /etc/conf.d/display-manager && rc-update add display-manager default",
+            "if [ -f /etc/conf.d/display-manager ] && grep -q '^DISPLAYMANAGER=' /etc/conf.d/display-manager; then sed -i 's/^DISPLAYMANAGER=.*/DISPLAYMANAGER=\"sddm\"/' /etc/conf.d/display-manager; else mkdir -p /etc/conf.d && printf 'DISPLAYMANAGER=\"sddm\"\\n' >> /etc/conf.d/display-manager; fi && if [ -x /etc/init.d/display-manager ]; then rc-update add display-manager default; elif [ -x /etc/init.d/sddm ]; then rc-update add sddm default; fi",
         ])?;
+    } else if init_sys == "runit"
+        || (Path::new("/etc/sv/sddm").is_dir() && Path::new("/var/service").is_dir())
+    {
+        run_priv(&["ln", "-sfn", "/etc/sv/sddm", "/var/service/sddm"])?;
     } else {
         return Err("Unsupported init system for automatic SDDM activation".to_string());
     }
@@ -1170,8 +1311,10 @@ pub fn render_aurora_theme_conf(colors: &JsonVal, prefs: &JsonVal, bg_value: &st
     } else {
         "island".to_string()
     };
-    let bg_mode_raw = jstr(prefs, "sddmBgMode", "wallpaper");
-    let bg_mode = if matches!(bg_mode_raw.as_str(), "wallpaper" | "custom" | "none") {
+    let bg_mode_raw = jstr(prefs, "sddmBgMode", "wallpaper").to_ascii_lowercase();
+    let bg_mode = if bg_mode_raw == "none" {
+        "solid".to_string()
+    } else if matches!(bg_mode_raw.as_str(), "wallpaper" | "custom" | "solid") {
         bg_mode_raw
     } else {
         "wallpaper".to_string()
@@ -1239,20 +1382,22 @@ pub fn render_aurora_theme_conf(colors: &JsonVal, prefs: &JsonVal, bg_value: &st
     lines.join("\n")
 }
 
-fn cmd_sync(args: &[String]) -> Result<(), String> {
-    let force = args.iter().any(|a| a == "--force");
+enum SyncOutcome {
+    Synced,
+    NixSkipped,
+    Skipped(&'static str),
+}
+
+fn sync_aurora_theme_files(force: bool) -> Result<SyncOutcome, String> {
     if Path::new("/etc/NIXOS").is_file() {
-        println!("{{\"ok\":true,\"skipped\":true,\"nixos\":true}}");
-        return Ok(());
+        return Ok(SyncOutcome::NixSkipped);
     }
     let themes = discover_themes();
     let Some(aurora) = resolve_aurora_theme_dir(&themes) else {
-        println!("{{\"ok\":true,\"skipped\":true,\"reason\":\"aurora-island not installed\"}}");
-        return Ok(());
+        return Ok(SyncOutcome::Skipped("aurora-island not installed"));
     };
     if aurora.nix_store || !aurora.is_writable {
-        println!("{{\"ok\":true,\"skipped\":true,\"reason\":\"theme directory not writable\"}}");
-        return Ok(());
+        return Ok(SyncOutcome::Skipped("theme directory not writable"));
     }
 
     let qs_dir = config_dir().join("quickshell");
@@ -1262,8 +1407,7 @@ fn cmd_sync(args: &[String]) -> Result<(), String> {
 
     let auto_sync = prefs.get_bool("sddmAutoSync").unwrap_or(true);
     if !force && !auto_sync {
-        println!("{{\"ok\":true,\"skipped\":true,\"reason\":\"sddmAutoSync disabled\"}}");
-        return Ok(());
+        return Ok(SyncOutcome::Skipped("sddmAutoSync disabled"));
     }
 
     let theme_dir = Path::new(&aurora.dir);
@@ -1272,10 +1416,10 @@ fn cmd_sync(args: &[String]) -> Result<(), String> {
         .get_str("sddmBgMode")
         .unwrap_or("wallpaper")
         .trim()
-        .to_string();
+        .to_ascii_lowercase();
 
     let bg_value = match bg_mode.as_str() {
-        "none" => String::new(),
+        "none" | "solid" => String::new(),
         "custom" => {
             let custom_raw = prefs.get_str("sddmCustomBg").unwrap_or("");
             if let Some(src) = expand_raw_file_path(custom_raw) {
@@ -1304,7 +1448,212 @@ fn cmd_sync(args: &[String]) -> Result<(), String> {
 
     let conf_txt = render_aurora_theme_conf(&colors, &prefs, &bg_value);
     write_conf_safe(&theme_dir.join("theme.conf"), &conf_txt)?;
-    print_status_json("Synced Aurora Island SDDM theme");
+    Ok(SyncOutcome::Synced)
+}
+
+fn cmd_sync(args: &[String]) -> Result<(), String> {
+    let force = args.iter().any(|a| a == "--force");
+    match sync_aurora_theme_files(force)? {
+        SyncOutcome::NixSkipped => {
+            println!("{{\"ok\":true,\"skipped\":true,\"nixos\":true}}");
+        }
+        SyncOutcome::Skipped(reason) => {
+            let mut o = JsonOut::new();
+            o.obj_start();
+            o.kv_bool("ok", true);
+            o.kv_bool("skipped", true);
+            o.kv_str("reason", reason);
+            o.obj_end();
+            println!("{}", o.finish());
+        }
+        SyncOutcome::Synced => {
+            print_status_json("Synced Aurora Island SDDM theme");
+        }
+    }
+    Ok(())
+}
+
+fn cmd_install(install_pkg_and_enable: bool) -> Result<(), String> {
+    if Path::new("/etc/NIXOS").is_file() {
+        print_nixos_guard(
+            "programs.aurora-shell.sddm.enable = true;\n# Or manually:\nservices.displayManager.sddm = {\n  enable = true;\n  wayland.enable = true;\n  theme = \"aurora-island\";\n};",
+            "NixOS manages SDDM packages and /usr/share/sddm/themes declaratively:",
+        );
+        return Ok(());
+    }
+
+    let raw_user = env::var("SUDO_USER")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| env::var("USER").ok().filter(|s| !s.trim().is_empty()))
+        .or_else(|| run_stdout("id", &["-un"]))
+        .unwrap_or_default();
+    let target_user = sanitize_simple_token(&raw_user, 48)
+        .ok_or_else(|| "Unable to determine valid target username".to_string())?;
+
+    let need_pkg = install_pkg_and_enable && find_sddm_bin().is_none();
+    let pkg_snippet = if need_pkg {
+        let mgr = detect_pkg_mgr_kind().ok_or_else(|| {
+            "Supported package manager not detected; install 'sddm' manually, then click 'Install / Repair Theme Only'.".to_string()
+        })?;
+        pkg_install_shell_snippet(mgr).unwrap_or("true")
+    } else {
+        "true"
+    };
+
+    let theme_src = find_aurora_theme_source();
+    if !install_pkg_and_enable && theme_src.is_none() {
+        return Err(
+            "Aurora Island theme source files not found in repo or ~/.config/quickshell/sddm-theme"
+                .to_string(),
+        );
+    }
+
+    let font_files = collect_aurora_font_files();
+    let existing = fs::read_to_string(DROPIN_PATH).unwrap_or_default();
+    let updated_dropin = update_ini_text(&existing, "Theme", &[("Current", Some("aurora-island"))]);
+
+    let script = format!(
+        r#"set -eu
+target_user="$1"
+theme_src="$2"
+enable_svc="$3"
+shift 3
+
+{pkg_snippet}
+
+if [ -n "$theme_src" ] && [ -d "$theme_src" ]; then
+  dst="/usr/share/sddm/themes/aurora-island"
+  mkdir -p "$dst/fonts"
+  src_real="$(readlink -f "$theme_src" 2>/dev/null || echo "$theme_src")"
+  dst_real="$(readlink -f "$dst" 2>/dev/null || echo "$dst")"
+  for f in metadata.desktop Main.qml; do
+    if [ -f "$theme_src/$f" ]; then
+      if [ "$src_real" != "$dst_real" ]; then
+        install -Dm644 "$theme_src/$f" "$dst/$f"
+      else
+        chmod 644 "$dst/$f"
+      fi
+    fi
+  done
+  if [ ! -f "$dst/theme.conf" ]; then
+    if [ -f "$theme_src/theme.conf" ]; then
+      install -Dm644 "$theme_src/theme.conf" "$dst/theme.conf"
+    else
+      touch "$dst/theme.conf"
+    fi
+  fi
+  for fp in "$@"; do
+    if [ -n "$fp" ] && [ -f "$fp" ]; then
+      bn="$(basename "$fp")"
+      fp_real="$(readlink -f "$fp" 2>/dev/null || echo "$fp")"
+      out_real="$(readlink -f "$dst/fonts/$bn" 2>/dev/null || echo "$dst/fonts/$bn")"
+      if [ "$fp_real" != "$out_real" ]; then
+        install -Dm644 "$fp" "$dst/fonts/$bn"
+      fi
+    fi
+  done
+  touch "$dst/background.img"
+  chmod 644 "$dst/theme.conf" "$dst/background.img"
+  chown "$target_user" "$dst/theme.conf" "$dst/background.img"
+fi
+
+mkdir -p /etc/sddm.conf.d
+tmp="$(mktemp /etc/sddm.conf.d/.99-aurora.XXXXXX)"
+cat > "$tmp"
+chmod 644 "$tmp"
+mv -f "$tmp" /etc/sddm.conf.d/99-aurora-shell.conf
+rm -f /etc/sddm.conf.d/99-mango-island.conf
+
+if [ "$enable_svc" = "1" ]; then
+  if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl enable --force sddm
+  elif command -v rc-update >/dev/null 2>&1; then
+    if [ -f /etc/conf.d/display-manager ] && grep -q '^DISPLAYMANAGER=' /etc/conf.d/display-manager; then
+      sed -i 's/^DISPLAYMANAGER=.*/DISPLAYMANAGER="sddm"/' /etc/conf.d/display-manager
+    else
+      mkdir -p /etc/conf.d
+      printf 'DISPLAYMANAGER="sddm"\n' >> /etc/conf.d/display-manager
+    fi
+    if [ -x /etc/init.d/display-manager ]; then
+      rc-update add display-manager default
+    elif [ -x /etc/init.d/sddm ]; then
+      rc-update add sddm default
+    fi
+  elif [ -d /etc/sv/sddm ] && [ -d /var/service ]; then
+    ln -sfn /etc/sv/sddm /var/service/sddm
+  fi
+fi
+"#
+    );
+
+    let mut args_vec: Vec<String> = Vec::new();
+    let program: PathBuf;
+    if is_running_as_root() {
+        program = PathBuf::from("sh");
+    } else if let Some(pk) = which("pkexec") {
+        program = pk;
+        args_vec.push("sh".to_string());
+    } else {
+        return Err(
+            "Administrator privileges required (pkexec not found). Run as root or install polkit."
+                .to_string(),
+        );
+    }
+
+    args_vec.push("-c".to_string());
+    args_vec.push(script);
+    args_vec.push("aurora-sddm-install".to_string());
+    args_vec.push(target_user);
+    args_vec.push(
+        theme_src
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    );
+    args_vec.push(if install_pkg_and_enable { "1" } else { "0" }.to_string());
+    for fp in &font_files {
+        args_vec.push(fp.to_string_lossy().into_owned());
+    }
+
+    let mut child = Command::new(&program)
+        .args(&args_vec)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed launching SDDM installer: {e}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(updated_dropin.as_bytes())
+            .map_err(|e| format!("Failed writing SDDM configuration: {e}"))?;
+    }
+
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("Failed waiting for SDDM installer: {e}"))?;
+
+    if !out.status.success() {
+        let code = out.status.code().unwrap_or(1);
+        if code == 126 || code == 127 {
+            return Err("Authentication cancelled".to_string());
+        }
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            format!("SDDM installation failed (exit {code})")
+        } else {
+            err
+        });
+    }
+
+    let _ = sync_aurora_theme_files(true);
+    let msg = if install_pkg_and_enable {
+        "Installed SDDM & Aurora Island theme and enabled SDDM service"
+    } else {
+        "Installed Aurora Island theme & live sync permissions"
+    };
+    print_status_json(msg);
     Ok(())
 }
 
@@ -1321,6 +1670,8 @@ pub fn cmd_sddm(args: &[String]) -> Result<(), String> {
         "sync" => cmd_sync(rest),
         "preview" => cmd_preview(rest),
         "enable-service" => cmd_enable_service(),
+        "install" => cmd_install(true),
+        "install-theme" => cmd_install(false),
         other => Err(format!("Unknown sddm subcommand '{other}'")),
     }
 }
@@ -1391,5 +1742,36 @@ mod tests {
         assert!(!parsed.show_date);
         assert_eq!(parsed.custom_greeting, "Welcome Back");
         assert_eq!(parsed.background, "background.img");
+
+        let solid_prefs = json::parse(r#"{"sddmBgMode":"solid"}"#).expect("solid prefs");
+        let solid_txt = render_aurora_theme_conf(&colors, &solid_prefs, "");
+        assert_eq!(parse_aurora_theme_conf(&solid_txt).bg_mode, "solid");
+
+        let none_prefs = json::parse(r#"{"sddmBgMode":"none"}"#).expect("none prefs");
+        let none_txt = render_aurora_theme_conf(&colors, &none_prefs, "");
+        assert_eq!(parse_aurora_theme_conf(&none_txt).bg_mode, "solid");
+    }
+
+    #[test]
+    fn pkg_snippets_and_config_key_normalization() {
+        for mgr in [
+            "pacman",
+            "dnf5",
+            "dnf",
+            "apt-get",
+            "emerge",
+            "zypper",
+            "xbps-install",
+        ] {
+            let snip = pkg_install_shell_snippet(mgr).expect("known pkg mgr snippet");
+            assert!(snip.contains("sddm"));
+        }
+        assert!(pkg_install_shell_snippet("unknown-mgr").is_none());
+
+        assert_eq!(normalize_config_key("DisplayServer"), "displayserver");
+        assert_eq!(normalize_config_key("displayServer"), "displayserver");
+        assert_eq!(normalize_config_key("Numlock"), "numlock");
+        assert_eq!(normalize_config_key("AutologinUser"), "autologinuser");
+        assert_eq!(normalize_config_key("autologinSession"), "autologinsession");
     }
 }

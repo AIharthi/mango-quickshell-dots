@@ -1290,6 +1290,21 @@ install_configs() {
         chmod +x "$CONFIG_DIR/quickshell/scripts/"*.sh
     fi
 
+    if [[ -d "$SCRIPT_DIR/system/sddm-theme/aurora-island" ]]; then
+        local sddm_tpl_dst="$CONFIG_DIR/quickshell/sddm-theme/aurora-island"
+        local sddm_tpl_file
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "  [dry-run] stage SDDM theme templates -> $sddm_tpl_dst/{metadata.desktop,Main.qml,theme.conf}"
+        else
+            mkdir -p "$sddm_tpl_dst"
+            for sddm_tpl_file in metadata.desktop Main.qml theme.conf; do
+                if [[ -f "$SCRIPT_DIR/system/sddm-theme/aurora-island/$sddm_tpl_file" ]]; then
+                    atomic_copy_file "$SCRIPT_DIR/system/sddm-theme/aurora-island/$sddm_tpl_file" "$sddm_tpl_dst/$sddm_tpl_file" || true
+                fi
+            done
+        fi
+    fi
+
     if [[ -f "$CONFIG_DIR/mango/local.conf" ]]; then
         echo "==> Preserved per-device overrides: $CONFIG_DIR/mango/local.conf"
     fi

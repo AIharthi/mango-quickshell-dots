@@ -594,8 +594,8 @@ ColumnLayout {
                     }
                     Text {
                         text: root.sddmInstalled
-                            ? ((root.sddmActive ? "Active · " : "Installed · ") + (root.sddmWritable ? "Auto-syncing theme & wallpaper" : "Run install.sh --with-sddm to enable user sync"))
-                            : "Not installed yet. Run ./install.sh --with-sddm"
+                            ? ((root.sddmActive ? "Active · " : "Installed · ") + (root.sddmWritable ? "Auto-syncing theme & wallpaper" : "Open Login & SDDM settings to repair live user sync"))
+                            : "Not installed yet. Install directly in Login & SDDM settings"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(10)
                         color: Theme.fgSurfaceVariant

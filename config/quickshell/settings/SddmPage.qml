@@ -17,6 +17,9 @@ ColumnLayout {
         nixos: false,
         hasPkexec: false,
         canPreview: false,
+        canInstallSddm: false,
+        canInstallTheme: false,
+        pkgManager: "",
         greeterBin: "",
         installed: false,
         writable: false,
@@ -47,6 +50,7 @@ ColumnLayout {
         sessions: []
     })
     property bool busy: false
+    property string busyLabel: ""
     property string statusMsg: ""
     property string errorMsg: ""
 
@@ -57,8 +61,9 @@ ColumnLayout {
         sddmProc.running = true;
     }
 
-    function runSddmCmd(args): void {
+    function runSddmCmd(args, label): void {
         root.busy = true;
+        root.busyLabel = label ? String(label) : "Applying SDDM changes...";
         root.errorMsg = "";
         root.statusMsg = "";
         sddmProc.running = false;
@@ -104,15 +109,19 @@ ColumnLayout {
         id: syncTimer
         interval: 220
         repeat: false
-        onTriggered: root.runSddmCmd(["sync", "--force"])
+        onTriggered: root.runSddmCmd(["sync", "--force"], "Syncing SDDM theme & wallpaper...")
     }
 
     Process {
         id: sddmProc
-        onExited: root.busy = false
+        onExited: {
+            root.busy = false;
+            root.busyLabel = "";
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 root.busy = false;
+                root.busyLabel = "";
                 root.applySddmPayload(text);
             }
         }
@@ -185,7 +194,8 @@ ColumnLayout {
                     implicitHeight: 30
                     implicitWidth: refRow.implicitWidth + 16
                     radius: Theme.r(9)
-                    color: refMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
+                    opacity: root.busy ? 0.55 : 1.0
+                    color: refMouse.containsMouse && !root.busy ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
@@ -199,9 +209,106 @@ ColumnLayout {
                     MouseArea {
                         id: refMouse
                         anchors.fill: parent
+                        enabled: !root.busy
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: root.refresh()
+                    }
+                }
+            }
+
+            // One-Click Setup / Repair Banner
+            Rectangle {
+                visible: !root.sddmData.nixos && (!root.sddmData.sddmInstalled || !root.sddmData.installed || !root.sddmData.writable)
+                Layout.fillWidth: true
+                implicitHeight: setupBannerCol.implicitHeight + 20
+                radius: Theme.r(12)
+                color: Theme.withAlpha(Theme.m3Primary, 0.10)
+                border.width: 1
+                border.color: Theme.withAlpha(Theme.m3Primary, 0.35)
+
+                ColumnLayout {
+                    id: setupBannerCol
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: {
+                            if (!root.sddmData.sddmInstalled) {
+                                const pm = root.sddmData.pkgManager ? (" using " + root.sddmData.pkgManager) : "";
+                                return "SDDM is not installed yet. Install SDDM + Qt6 greeter packages" + pm + ", copy the Aurora Island theme, configure /etc/sddm.conf.d, and enable SDDM right here.";
+                            }
+                            if (!root.sddmData.installed)
+                                return "SDDM is installed, but the Aurora Island theme is not installed in /usr/share/sddm/themes yet.";
+                            return "Aurora Island is installed, but theme.conf / background.img live sync permissions need repair.";
+                        }
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        color: Theme.fgSurface
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            visible: (!root.sddmData.sddmInstalled && !!root.sddmData.canInstallSddm) || (!!root.sddmData.sddmInstalled && (!root.sddmData.installed || !root.sddmData.serviceEnabled))
+                            implicitHeight: 30
+                            implicitWidth: fullInstLbl.implicitWidth + 18
+                            radius: Theme.r(9)
+                            opacity: root.busy ? 0.55 : 1.0
+                            color: fullInstMouse.containsMouse && !root.busy ? Theme.primary : Theme.m3PrimaryContainer
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Text {
+                                id: fullInstLbl
+                                anchors.centerIn: parent
+                                text: "Install SDDM & Aurora Theme"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                font.weight: Font.Bold
+                                color: fullInstMouse.containsMouse && !root.busy ? Theme.fgPrimary : Theme.fgSurface
+                            }
+                            MouseArea {
+                                id: fullInstMouse
+                                anchors.fill: parent
+                                enabled: !root.busy
+                                hoverEnabled: true
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.runSddmCmd(["install"], "Installing SDDM & Aurora Island theme (check Polkit prompt)...")
+                            }
+                        }
+
+                        Rectangle {
+                            visible: !!root.sddmData.sddmInstalled && (!root.sddmData.installed || !root.sddmData.writable) && !!root.sddmData.canInstallTheme
+                            implicitHeight: 30
+                            implicitWidth: thOnlyLbl.implicitWidth + 18
+                            radius: Theme.r(9)
+                            opacity: root.busy ? 0.55 : 1.0
+                            color: thOnlyMouse.containsMouse && !root.busy ? Theme.hoverBg : Theme.subCardBg
+                            border.width: Theme.subBorderWidth
+                            border.color: Theme.cardBorder
+                            Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                            Text {
+                                id: thOnlyLbl
+                                anchors.centerIn: parent
+                                text: "Install / Repair Theme Only"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fs(10)
+                                font.weight: Font.Medium
+                                color: Theme.fgSurface
+                            }
+                            MouseArea {
+                                id: thOnlyMouse
+                                anchors.fill: parent
+                                enabled: !root.busy
+                                hoverEnabled: true
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.runSddmCmd(["install-theme"], "Installing Aurora Island theme & permissions (check Polkit prompt)...")
+                            }
+                        }
                     }
                 }
             }
@@ -216,7 +323,8 @@ ColumnLayout {
                     implicitHeight: 30
                     implicitWidth: syncNowLbl.implicitWidth + 18
                     radius: Theme.r(9)
-                    color: syncNowMouse.containsMouse ? Theme.hoverBg : Theme.m3SecondaryContainer
+                    opacity: root.busy ? 0.55 : 1.0
+                    color: syncNowMouse.containsMouse && !root.busy ? Theme.hoverBg : Theme.m3SecondaryContainer
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     Text {
                         id: syncNowLbl
@@ -230,9 +338,10 @@ ColumnLayout {
                     MouseArea {
                         id: syncNowMouse
                         anchors.fill: parent
+                        enabled: !root.busy
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.runSddmCmd(["sync", "--force"])
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.runSddmCmd(["sync", "--force"], "Syncing Aurora Island palette & wallpaper...")
                     }
                 }
 
@@ -241,7 +350,8 @@ ColumnLayout {
                     implicitHeight: 30
                     implicitWidth: prevNowLbl.implicitWidth + 18
                     radius: Theme.r(9)
-                    color: prevNowMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
+                    opacity: root.busy ? 0.55 : 1.0
+                    color: prevNowMouse.containsMouse && !root.busy ? Theme.hoverBg : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
@@ -257,9 +367,39 @@ ColumnLayout {
                     MouseArea {
                         id: prevNowMouse
                         anchors.fill: parent
+                        enabled: !root.busy
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.runSddmCmd(["preview"])
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.runSddmCmd(["preview"], "Launching greeter test preview...")
+                    }
+                }
+
+                Rectangle {
+                    visible: !!root.sddmData.installed && !!root.sddmData.writable && !!root.sddmData.canInstallTheme && !root.sddmData.nixos
+                    implicitHeight: 30
+                    implicitWidth: updThLbl.implicitWidth + 18
+                    radius: Theme.r(9)
+                    opacity: root.busy ? 0.55 : 1.0
+                    color: updThMouse.containsMouse && !root.busy ? Theme.hoverBg : Theme.subCardBg
+                    border.width: Theme.subBorderWidth
+                    border.color: Theme.cardBorder
+                    Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
+                    Text {
+                        id: updThLbl
+                        anchors.centerIn: parent
+                        text: "Reinstall / Update Theme"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.Medium
+                        color: Theme.fgSurface
+                    }
+                    MouseArea {
+                        id: updThMouse
+                        anchors.fill: parent
+                        enabled: !root.busy
+                        hoverEnabled: true
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.runSddmCmd(["install-theme"], "Updating Aurora Island theme & fonts (check Polkit prompt)...")
                     }
                 }
 
@@ -268,7 +408,8 @@ ColumnLayout {
                     implicitHeight: 30
                     implicitWidth: enSrvLbl.implicitWidth + 18
                     radius: Theme.r(9)
-                    color: enSrvMouse.containsMouse ? Theme.primary : Theme.m3PrimaryContainer
+                    opacity: root.busy ? 0.55 : 1.0
+                    color: enSrvMouse.containsMouse && !root.busy ? Theme.primary : Theme.m3PrimaryContainer
                     Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                     Text {
                         id: enSrvLbl
@@ -277,16 +418,28 @@ ColumnLayout {
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(10)
                         font.weight: Font.Bold
-                        color: enSrvMouse.containsMouse ? Theme.fgPrimary : Theme.fgSurface
+                        color: enSrvMouse.containsMouse && !root.busy ? Theme.fgPrimary : Theme.fgSurface
                     }
                     MouseArea {
                         id: enSrvMouse
                         anchors.fill: parent
+                        enabled: !root.busy
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.runSddmCmd(["enable-service"])
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.runSddmCmd(["enable-service"], "Enabling SDDM display manager service...")
                     }
                 }
+            }
+
+            Text {
+                visible: root.busy && root.busyLabel.length > 0
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: root.busyLabel
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fs(10)
+                font.weight: Font.Medium
+                color: Theme.m3Primary
             }
 
             // NixOS Declarative Hint
@@ -516,7 +669,8 @@ ColumnLayout {
                             implicitHeight: 28
                             implicitWidth: apLbl.implicitWidth + 16
                             radius: Theme.r(8)
-                            color: apMouse.containsMouse ? Theme.primary : Theme.m3PrimaryContainer
+                            opacity: root.busy ? 0.55 : 1.0
+                            color: apMouse.containsMouse && !root.busy ? Theme.primary : Theme.m3PrimaryContainer
                             Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: Theme.animFast } }
                             Text {
                                 id: apLbl
@@ -525,14 +679,15 @@ ColumnLayout {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fs(10)
                                 font.weight: Font.Bold
-                                color: apMouse.containsMouse ? Theme.fgPrimary : Theme.fgSurface
+                                color: apMouse.containsMouse && !root.busy ? Theme.fgPrimary : Theme.fgSurface
                             }
                             MouseArea {
                                 id: apMouse
                                 anchors.fill: parent
+                                enabled: !root.busy
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.runSddmCmd(["set-theme", String(thCard.modelData.id)])
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.runSddmCmd(["set-theme", String(thCard.modelData.id)], "Switching active SDDM theme...")
                             }
                         }
                     }
@@ -542,7 +697,8 @@ ColumnLayout {
             Text {
                 visible: !root.sddmData.themes || root.sddmData.themes.length === 0
                 Layout.fillWidth: true
-                text: "No SDDM themes found in /usr/share/sddm/themes. Run ./install.sh to install aurora-island."
+                wrapMode: Text.WordWrap
+                text: "No SDDM themes found in /usr/share/sddm/themes. Click 'Install SDDM & Aurora Theme' above to install SDDM and aurora-island."
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fs(10)
                 color: Theme.fgSurfaceVariant
@@ -868,9 +1024,10 @@ ColumnLayout {
                         }
                         MouseArea {
                             anchors.fill: parent
+                            enabled: !root.busy
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runSddmCmd(["set-config", "DisplayServer", dsChip.modelData])
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.runSddmCmd(["set-config", "displayServer", dsChip.modelData], "Updating SDDM DisplayServer...")
                         }
                     }
                 }
@@ -903,9 +1060,10 @@ ColumnLayout {
                         }
                         MouseArea {
                             anchors.fill: parent
+                            enabled: !root.busy
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runSddmCmd(["set-config", "Numlock", nlChip.modelData])
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.runSddmCmd(["set-config", "numlock", nlChip.modelData], "Updating SDDM NumLock...")
                         }
                     }
                 }
@@ -938,7 +1096,7 @@ ColumnLayout {
                     implicitHeight: 28
                     implicitWidth: curSetLbl.implicitWidth + 14
                     radius: Theme.r(8)
-                    color: curSetMouse.containsMouse ? Theme.primary : Theme.subCardBg
+                    color: curSetMouse.containsMouse && !root.busy ? Theme.primary : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
                     Text {
@@ -948,14 +1106,15 @@ ColumnLayout {
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(10)
                         font.weight: Font.Bold
-                        color: curSetMouse.containsMouse ? Theme.fgPrimary : Theme.fgSurface
+                        color: curSetMouse.containsMouse && !root.busy ? Theme.fgPrimary : Theme.fgSurface
                     }
                     MouseArea {
                         id: curSetMouse
                         anchors.fill: parent
+                        enabled: !root.busy
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.runSddmCmd(["set-config", "CursorTheme", cursorInput.text.trim()])
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.runSddmCmd(["set-config", "cursorTheme", cursorInput.text.trim()], "Updating SDDM cursor theme...")
                     }
                 }
             }
@@ -997,7 +1156,7 @@ ColumnLayout {
                     implicitHeight: 28
                     implicitWidth: alSetLbl.implicitWidth + 14
                     radius: Theme.r(8)
-                    color: alSetMouse.containsMouse ? Theme.primary : Theme.subCardBg
+                    color: alSetMouse.containsMouse && !root.busy ? Theme.primary : Theme.subCardBg
                     border.width: Theme.subBorderWidth
                     border.color: Theme.cardBorder
                     Text {
@@ -1007,14 +1166,15 @@ ColumnLayout {
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(10)
                         font.weight: Font.Bold
-                        color: alSetMouse.containsMouse ? Theme.fgPrimary : Theme.fgSurface
+                        color: alSetMouse.containsMouse && !root.busy ? Theme.fgPrimary : Theme.fgSurface
                     }
                     MouseArea {
                         id: alSetMouse
                         anchors.fill: parent
+                        enabled: !root.busy
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.runSddmCmd(["set-config", "AutologinUser", autologinUserInput.text.trim()])
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.runSddmCmd(["set-config", "autologinUser", autologinUserInput.text.trim()], "Updating SDDM auto-login...")
                     }
                 }
             }
@@ -1055,9 +1215,10 @@ ColumnLayout {
                         }
                         MouseArea {
                             anchors.fill: parent
+                            enabled: !root.busy
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runSddmCmd(["set-config", "AutologinSession", String(sessChip.modelData.id)])
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.runSddmCmd(["set-config", "autologinSession", String(sessChip.modelData.id)], "Updating default SDDM session...")
                         }
                     }
                 }
