@@ -15,14 +15,14 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + ;` | Toggle Snippets Vault in Launcher (`AppLauncher.qml` / `aurora-backend snippets`) |
 | `Super + W` | Toggle Open Window Switcher & Workspace Sessions (`WindowSwitcher.qml` via `mmsg get all-clients` + `aurora-backend workspaces`) |
 | `Super + Escape` | Toggle Full-Screen Power Overlay (`Lock`, `Suspend`, `Hibernate`, `Logout`, `Reboot`, `Poweroff`) |
-| `Super + Shift + G` | Toggle Game Mode (switches bar to Minimal Pill + pauses slideshow & idle auto-lock) |
-| `Super + V` | Toggle Clipboard History Manager (`manage-clipboard.sh`) |
+| `Super + Shift + G` | Toggle Game Mode (switches to Simple mode/bar, enables DND & Keep Awake, pauses slideshow & idle auto-lock) |
+| `Super + V` | Toggle Clipboard History Manager (`aurora-backend clipboard`) |
 | `Super + Shift + N` | Toggle Alerts & Agenda Hub (Notifications, Calendar, Timer/Stopwatch, Weather, Scratchpad & Interactive Quick Tasks Checklist) |
 | `Super + /` | Toggle Interactive Keybind Cheat Sheet Modal |
 | `Super + D` | Toggle Dynamic Island Hub |
 | `Super + S` | Toggle Built-in Settings App (`21` hardware-aware pages; `Ctrl+K` search, `Alt+Left` history back, `Alt+1..7` groups) |
 | `Super + Alt + S` | Toggle Aurora App Store (`StoreWindow.qml`) |
-| `Super + Alt + D` | Open CachyOS / Fedora System Debloater in Settings |
+| `Super + Alt + D` | Open Multi-Distro System Debloater in Settings (Arch/CachyOS, Fedora, Debian/Ubuntu, Gentoo & NixOS) |
 | `Super + Shift + T` | Toggle Theme & Wallpaper Switcher |
 | `Super + Alt + W` | Random Wallpaper (`randomWallpaper`) |
 | `Super + Alt + T` | Toggle Dark / Light Scheme (`toggleDarkLight`) |
@@ -157,6 +157,7 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 
 ```bash
 # Drawers, Launcher, Lock, Power, Switcher, Settings & Files
+qs ipc call aurora reload
 qs ipc call aurora lockSession
 qs ipc call aurora toggleLauncher
 qs ipc call aurora toggleSnippets
@@ -202,9 +203,9 @@ qs ipc call aurora setBarUiStyle <apple|split|menubar|classic>
 qs ipc call aurora cycleBarUiStyle
 qs ipc call aurora setHubUiStyle <cupertino|stage|cockpit|bento>
 qs ipc call aurora cycleHubUiStyle
-qs ipc call aurora setSequoiaHubStyle <macos|aurora|minimal>
+qs ipc call aurora setSequoiaHubStyle <controlcenter|compact|media>
 qs ipc call aurora cycleSequoiaHubStyle
-qs ipc call aurora setSplitHubStyle <macos|aurora|minimal>
+qs ipc call aurora setSplitHubStyle <controlcenter|compact|media>
 qs ipc call aurora cycleSplitHubStyle
 qs ipc call aurora toggleSplitLeft
 qs ipc call aurora toggleSplitCenter

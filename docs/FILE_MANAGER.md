@@ -6,7 +6,7 @@ Aurora Shell 2.1 includes a native Quickshell file manager (**`Super + Shift + E
 
 ## Architecture & Efficiency
 
-- **Pure Standard Library (`std` only)**: `rust/aurora-fm/Cargo.toml` has zero external crate dependencies (`#![forbid(unsafe_code)]`, tracked `Cargo.lock`), compiling offline into `~/.config/quickshell/bin/aurora-fm`.
+- **Pure Standard Library (`std` only)**: `rust/aurora-fm/Cargo.toml` has zero external crate dependencies (`#![forbid(unsafe_code)]`, tracked `Cargo.lock`), compiling offline into `~/.config/quickshell/bin/aurora-fm` and resolved cross-distro via `scripts/run-bin.sh` (`~/.config/quickshell/bin`, `$PATH`, `/run/current-system/sw/bin`, `~/.nix-profile/bin`, `/etc/profiles/per-user/$USER/bin`, `/usr/local/bin`).
 - **On-Demand Lifecycle**: Both the standalone File Manager window (`FileManagerWindow.qml`) and its backend process spawn only when opened and unload completely (`Loader` + clean `BrokenPipe` / `quit` shutdown) when closed.
 - **Worker-Capped Concurrency & Cryptography**: Streaming FIPS 180-4 SHA-256 checksums (up to 2 GiB) and symlink-loop-guarded iterative folder sizing (`50,000`-entry cap) run off-thread with a hard limit of 8 concurrent background workers and clamped search limits (`1..=2000`).
 - **Bounded Image Memory**: Grid thumbnails and previews specify explicit `sourceSize` and `asynchronous: true` so large photos or wallpapers do not spike Qt memory usage.

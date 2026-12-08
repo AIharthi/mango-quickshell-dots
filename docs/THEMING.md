@@ -1,6 +1,6 @@
 # Theming, Visual Modes & Matugen Pipeline
 
-The shell synchronizes color palettes and surface styling across **Quickshell**, **MangoWC** (`theme.conf` / `mode.conf`), **GTK 3 & GTK 4**, **Foot**, and **Kitty** using serialized atomic updates (`flock` / `fcntl.flock`) so concurrent triggers never corrupt generated configs.
+The shell synchronizes color palettes and surface styling across **Quickshell**, **MangoWC** (`theme.conf` / `mode.conf`), **GTK 3 & GTK 4**, **Qt6ct**, **Foot**, **Kitty**, **Zed**, **Aurora Zsh / Starship / FZF**, and **SDDM** using serialized atomic updates (`flock` / `fcntl.flock`) so concurrent triggers never corrupt generated configs.
 
 ---
 

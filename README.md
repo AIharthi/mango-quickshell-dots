@@ -1,8 +1,8 @@
 # Aurora Shell 2.1 (MangoWC + Quickshell)
 
-[![Codebase](https://img.shields.io/badge/Codebase-106%2C045%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
+[![Codebase](https://img.shields.io/badge/Codebase-119%2C801%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
 
-A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC** (`mangowm` + `scenefx`) and **Quickshell**, hardened for **NixOS, Arch Linux / CachyOS, Fedora, and Gentoo** (`systemd` and `OpenRC + elogind`), across both **desktop PCs and laptops** with multi-monitor support.
+A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC** (`mangowm` + `scenefx`) and **Quickshell**, hardened for **NixOS, Arch Linux / CachyOS, Fedora, Debian / Ubuntu, and Gentoo** (`systemd` and `OpenRC + elogind`), across both **desktop PCs and laptops** with multi-monitor support.
 
 ---
 
@@ -26,11 +26,11 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 
 ## Highlights
 
-- **Pure-Rust System Backend (`rust/aurora-backend` v2.1.0) & Hardware Capabilities (`DeviceCaps`)**: Zero-dependency `std`-only Rust daemon (`#![forbid(unsafe_code)]`) powering cross-distro App Store search/catalog/updates/plans (`store`), CachyOS & Fedora System Debloater (`debloat`), and package/service inspection (`distro`, `services`, `service-action`, `power`, `kill-proc`) for **NixOS** (`nix`, flakes/channels, generations, `nixpkgs`), **Arch Linux / CachyOS** (`pacman`, `paru`/`yay`, AUR RPC, `checkupdates`), **Fedora** (`rpm`/`dnf5`/`dnf`, RPM Fusion), and **Gentoo** (`Portage`, `@world`, overlays, `preserved-rebuild`) across both **systemd** (`loginctl` / `systemctl`) and **OpenRC + elogind + openrc-user**; plus hardware capability discovery (`probe`), live `/proc` telemetry, multi-battery `/sys/class/power_supply` & `hwmon` aggregation, Wayland clipboard watcher (`wl-paste --watch`), event-driven PiP watcher (`pip watch`), live audio spectrum streaming (`spectrum` via `cava` or zero-dep radix-2 PipeWire FFT), and 12-check **Aurora Doctor** (`doctor`).
+- **Pure-Rust System Backend (`rust/aurora-backend` v2.1.0) & Hardware Capabilities (`DeviceCaps`)**: Zero-dependency `std`-only Rust daemon (`#![forbid(unsafe_code)]`) powering cross-distro App Store search/catalog/updates/plans (`store`), Multi-Distro System Debloater (`debloat`), and package/service inspection (`distro`, `services`, `service-action`, `power`, `kill-proc`) for **NixOS** (`nix`, flakes/channels, generations, `nixpkgs`), **Arch Linux / CachyOS** (`pacman`, `paru`/`yay`, AUR RPC, `checkupdates`), **Fedora** (`rpm`/`dnf5`/`dnf`, RPM Fusion), **Debian / Ubuntu** (`apt`/`dpkg`, DEB822 `.sources` + `.list` repos), and **Gentoo** (`Portage`, `@world`, overlays, `preserved-rebuild`) across both **systemd** (`loginctl` / `systemctl`) and **OpenRC + elogind + openrc-user**. All persistent background daemons and periodic pollers (`telemetry --watch`, `spectrum` via `cava` or radix-2 PCM FFT, `clipboard watch`, `pip watch`, `weather` `wttr.in` 30-min cache, `lyrics` local `.lrc` sidecars + `LRCLIB` SHA-256 cache, `probe`/`battery`, `hwmon`/`processes`/`services`, `aurora-fm serve`, and `aurora-powerd daemon`) run in zero-dependency pure Rust resolved across FHS/Nix paths via `scripts/run-bin.sh`, alongside 12-check **Aurora Doctor** (`doctor`).
 - **Live Audio Spectrum Visualizer, Synced Lyrics, Floating App Dock (`Super + Alt + B`) & Interactive Desktop Widgets (`Super + Alt + G`)**: Demand-driven real-time equalizer visualizer (`cava` or pure-Rust PCM FFT, `Mirror`/`Bars`/`Dots` styles) + time-synced `.lrc` / `LRCLIB` lyrics integrated into **MediaCard**, **Stage Hub**, **Lock Screen**, and **Top Bar Media Pills** (0% idle CPU when paused); optional **Floating Auto-Hiding / Intellihide App Dock** (`Bottom`/`Left`/`Right`, parabolic hover magnification, live MangoWC running apps & right-click window manager); and optional **Wallpaper-Layer Desktop Widgets** (`WlrLayer.Bottom`, click-through masking, 16px snap-to-grid dragging & lock mode) featuring Kinetic Clock, Spinning Vinyl Media Platter, Telemetry Rings & CPU Sparkbars, Ambient Weather, and live-synced Quick Tasks Sticky Note.
 - **Dedicated Sequoia Bar, Split Islands, Simple Bar & Dynamic Island (`4` Bar UIs x Dedicated Hubs x `7` Visual Modes)**: **Dynamic Island** and **Modular Pill** share a morphing top capsule (`DynamicIsland`) with content-fitted **Cupertino**, **Stage**, **Cockpit**, or **Bento** Hubs; **Split Islands** (`SplitBar` + `SplitHub`) provides three stationary Sequoia glass pods with click-through gaps and anchored per-pod popovers (Left Spaces & Quick Hub, Center Media/Focus Timer, Right Control Center & Notifications); **Sequoia Bar** (`SequoiaBar` + `SequoiaHub`) runs as a full-width macOS menu bar with top-right Control Center, Notification Center, and centered Spotlight; **Simple Bar** (`SimpleBar`) delivers a flat zero-radius productivity bar with launcher/media/workspace-name controls, live system/audio/mic-mute/ethernet-share/file-op indicators, and hover battery telemetry. Universal `!Theme.reducedMotion`-gated M3 springy motion (including `!ShellState.reducedMotion` transitions in `simple` mode) plus inline declarative `LazyLoader` modals and shared `MangoState` PipeWire + single `mmsg` watchers keep idle RAM low (`~161 MB` cold RSS).
-- **CachyOS / Arch & Fedora System Debloater (`Super + Alt + D`)**: Built-in Rust-backed debloater in Settings (`DebloatPage`) with protected core-package and essential-unit guards, CachyOS extras (`cachyos-hello`, `octopi`, desktop bloat) & Fedora Workstation/KDE catalogs (`abrt`, `gnome-tour`, `gnome-software`, LibreOffice, KDE PIM), background service toggles, 1-click DNF5/Pacman/orphan/journal/cache optimizations, package snapshots, and debloat history with 1-click restore.
-- **Native Aurora App Store (`Super + Alt + S`)**: NixOS (`nix profile` + `nixpkgs`), Arch (`pacman` + `paru`/`yay` AUR search & `paru-bin` setup helper), Fedora (`dnf5`/`dnf` + RPM Fusion setup helper), Gentoo Portage, and **Flatpak / Flathub** discovery catalog, live search, batch install queue, installed manager (`Launch` action & keyboard navigation), and pending update checks backed by `aurora-backend store`.
+- **Multi-Distro System Debloater (`Super + Alt + D`)**: Built-in Rust-backed debloater in Settings (`DebloatPage`) with protected core-package and essential-unit guards across **Arch / CachyOS**, **Fedora**, **Debian / Ubuntu**, **Gentoo**, and **NixOS**, offering curated bloat catalogs, background service toggles, 1-click package-manager/orphan/journal/cache optimizations (`pacman`, `dnf5`, `apt`, `emerge`/`eclean`, `nix-collect-garbage`), package snapshots, and debloat history with 1-click restore.
+- **Native Aurora App Store (`Super + Alt + S`)**: NixOS (`nix profile` + `nixpkgs`), Arch (`pacman` + `paru`/`yay` AUR search & `paru-bin` setup helper), Fedora (`dnf5`/`dnf` + RPM Fusion setup helper), Debian / Ubuntu (`apt`/`dpkg`), Gentoo Portage, and **Flatpak / Flathub** discovery catalog, live search, batch install queue, installed manager (`Launch` action & keyboard navigation), and pending update checks backed by `aurora-backend store`.
 - **Multi-Mode Launcher (`Super + Space` / `Super + V` / `Super + ;`)**: Backed by persistent warm `LauncherIndex` icon/app caching and lazy mode loaders for zero-hitch opening: fuzzy App Launcher with `Pin Top` / `Terminal` / `Hide` app actions, **Live Window Jump** (`@` / `Alt+7` / `Ctrl+F` float / `Shift+Del` close / inline 1–9 tag mover), **Direct Shell Runner** (`$ <cmd>`, Enter in terminal or Shift+Enter in background), URL/path launch, and expanded Web Bangs (`!g`, `!gh`, `!yt`, `!aw`, `!aur`, `!fed`, `!gw`, `!rs`, `!crates`, `!npm`, `!py`, `!nix`, `!nw`, `!mdn`, `!maps`, `!tr`, `!w`), plus built-in **Snippets Vault** (`;` prefix or `Super + ;`, `0600`-locked JSON store, frecency sorting, inline editing, tag chips, pinning & dynamic `{{date}}`/`{{time}}`/`{{iso}}`/`{{uuid}}` placeholders), **Clipboard History Manager** (`cb ` / `Super + V` with filters, inline preview, Save-as-Snippet & live PNG image history), pure recursive-descent **Math, Hex/Octal/Binary, Unit Converter, WCAG 2.1 Color/Contrast Inspector, World Clock (`time`), Unix Epoch/ISO Converter (`now`/`epoch`), UUID v4, Password, UTF-8 Base64 & URL** dev utilities (`=`), **Quick Desktop Commands** (`>` with live status pills), and **Emoji / Nerd Font Glyph Picker** (`:` with category tabs & recent strip).
 - **Open Window Switcher & Workspace Sessions (`Super + W`) & Power Overlay (`Super + Escape`)**: Fast client switcher across monitors/tags via `mmsg get all-clients` with GPU layer transition caching, filter pills (`All`/`This Screen`/`Floating`/`Occupied Tags`), inline 1–9 tag mover (`Alt+1..9`), `Ctrl+G`/`Ctrl+O`/`Ctrl+F`/`Ctrl+M`/`Ctrl+W` actions, and **Workspace Sessions** (`workspaces` backend with `rename` and `--skip-running` restore) via verified `.desktop`, Flatpak, and `PATH` launchers; plus full-screen 3x2 animated Power Overlay (`Lock`, `Suspend`, `Hibernate`, `Logout`, `Reboot`, `Poweroff`) with keyboard shortcuts (`L/S/H/E/R/P`), 4s confirmation progress indicator, and cross-init power routing.
 - **Alerts & Agenda Hub (`Super + Shift + N`)**: Unified Notification Center with urgency filters, `30m`/`1h` DND snooze presets, relative timestamps, thumbnail previews & `Undo Clear`, interactive **Month Calendar** with ISO week numbers & copy-date, **Pomodoro Timer (inline work/break presets) & Lap Stopwatch (fastest/slowest lap highlights)** docked live in the bar, compact opt-in **Weather Card** (`wttr.in` 30-min cache + 3-day forecast & `°C`/`°F` toggle), and persistent **Quick Scratchpad & Interactive Tasks Checklist** (`Tasks`/`Raw` toggle backed by markdown `- [ ]` / `- [x]` lines, inline add, animated check rows, `Prune` completed tasks & Clear/Undo).
@@ -41,7 +41,7 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 - **Live Matugen, Slideshow & Preset Theming**: Syncs wallpapers (`awww` or `swww` auto-detected, `.avif`/`.bmp` supported) with optional timed **Wallpaper Slideshow**, 16 dark/light presets, 8 one-click vibes, seed accent generator, saved custom theme manager, and JSON custom theme import across Quickshell, MangoWC, GTK 3/4 + `color-scheme` portal preference, Foot, Kitty, Qt6ct, Zed, **Aurora Zsh / Starship / FZF**, and SDDM (`flock`-serialized updates). See [`docs/THEMING.md`](docs/THEMING.md).
 - **Organized Categorized Aurora Settings (`Super + S`)**: Labeled 5-section sidebar (**Look & Shell**, **Workspace**, **Hardware**, **Apps & Terminal**, **System**) with inline `Ctrl+K`/`Ctrl+F` search (deep-linking straight to inner tabs), smart grouped **Top Bar** switcher with active bar badge, focused **Files & Capture** page, inline section tabs (`Surface & Mode`, `Fonts & Cursor`, `Motion & Effects`, `GTK & Icons`, `Power & Clock`, `Updates & Distro`, `Doctor & Backup`), warm RAM panel caching (`warmPanelCache`), **UI Animation Speed** (`Snappy 0.65×` / `Balanced 1.0×` / `Relaxed 1.35×`), dedicated **Terminal & Zsh Studio**, **App Store**, and **Debloater** (`Super + Alt + D`), alongside **Aurora Shell 2.1 System Doctor** + `"Copy Diagnostics"`, clickable **Storage** rows, and Backup/2-step Safe Resets.
 - **Modular XDG Aurora Zsh Customization (`config/zsh/` + `config/starship.toml`)**: Clean XDG setup linked via `~/.zshenv` (`ZDOTDIR=~/.config/zsh`) featuring a zero-blocking async Git worker prompt, Foot/Kitty OSC 7 & OSC 133 shell integration, live wallpaper/Matugen `zstat` theme hot-reload (including FZF + syntax highlighting colors), 24h cached styled completion menu, power ZLE shortcuts (`Esc Esc` sudo toggle, `Ctrl+Z` fg resume, `Ctrl+O` Wayland clipboard copy, prefix history search), Gentoo/Arch/Fedora helpers, optional Starship preset & plugins (`zsh-autosuggestions`, `fast-syntax-highlighting`, `zsh-history-substring-search`, `fzf-tab`), and configurable from Settings (`Terminal & Zsh`) or `aurora-zsh` in terminal.
-- **Streamlined Interactive & Profiled Setup (`install.sh`)**: Automatically downloads missing dependencies across **NixOS** (`nix profile install .#aurora-deps`), **Arch / CachyOS** (`pacman` + automatic `paru` AUR bootstrap), **Fedora** (`dnf` + COPR + `matugen`), **Gentoo** (`emerge` + `guru` overlay), and Aurora Zsh plugins (`--skip-deps` to opt out), alongside `--check` preflight doctor, `--profile <sequoia|split|island|simple>`, `--interactive` guided wizard, `--reload` live session restart, distro-matched fastfetch presets, and full `--dry-run`.
+- **Full Auto-Installer (`install.sh`)**: Automatically installs missing distro dependencies across **NixOS** (`nix profile install .#aurora-deps`), **Arch / CachyOS** (`pacman` repo check + automatic `paru` AUR bootstrap), **Fedora** (`dnf` COPR plugins + `--skip-unavailable`/`--skip-broken` + `matugen`), **Debian / Ubuntu** (`apt-get` + safe `apt-cache` filtering + `matugen` via `cargo`), and **Gentoo** (`emerge` + `guru` overlay), bootstraps `rustup` if `cargo`/`rustc` is absent, compiles & verifies all 3 `--locked` Rust crates (`aurora-fm`, `aurora-backend`, `aurora-powerd`), installs Zsh plugins, and configures the Wayland session entry, `aurora-powerd` daemon, and SDDM theme automatically when present (with `--skip-deps`, `--skip-session`, `--skip-powerd`, `--skip-sddm`, `--no-system`, `--check`, `--profile`, `--interactive`, `--reload`, and `--dry-run`).
 - **Zero-Dependency Rust File Manager (`rust/aurora-fm`)**: `std`-only pure Rust backend (`Cargo.lock` tracked) with **Batch Rename** modal (`F2` + atomic undo), **Properties & 3×3 Chmod Matrix** modal (`Alt+Return` + symlink-safe recursive apply), async **Git Status** footer pill & entry badges (`M`/`A`/`D`/`R`/`?`/`U`), streaming FIPS 180-4 SHA-256 checksums, folder size calculation, customizable Quickshell UI (`List`, `Grid`, 3-column `Miller`, `Dual-Pane F3`, `F5`/`F6` copy/move, multi-tab `Ctrl+Tab`/`Ctrl+1..9`/middle-click close, `Ctrl+D`, `Ctrl+Z`, `.tar.gz`/`.tar.xz`/`.tar.zst`/`.zip` compression, click-to-zoom Lightbox, XDG Trash, mounts, reorderable bookmarks, Zip/Tar Slip & flag-injection hardened). See [`docs/FILE_MANAGER.md`](docs/FILE_MANAGER.md).
 - **Idempotent Multi-Machine Configs**: Machine-specific overrides stay in `~/.config/mango/local.conf` (`source_optional`) and `~/.config/quickshell/shell-prefs.json`, preserved cleanly across `./install.sh` re-runs.
 
@@ -60,7 +60,7 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 
 ```text
 .
-├── install.sh                    # Hardened idempotent installer (auto-downloads missing deps across NixOS/Arch/Fedora/Gentoo)
+├── install.sh                    # Hardened idempotent auto-installer (NixOS/Arch/Fedora/Debian/Ubuntu/Gentoo)
 ├── uninstall.sh                  # Clean uninstaller (--dry-run, --with-session, --with-sddm, --restore-backup)
 ├── flake.nix                     # NixOS Flake (packages.aurora-deps, nixosModules.aurora-shell, homeManagerModules.aurora-shell)
 ├── nix/                          # Declarative Nix derivations (packages.nix, nixos-module.nix, home-manager-module.nix)
@@ -68,7 +68,7 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 ├── docs/                         # Detailed guides (THEMING.md, FILE_MANAGER.md, KEYBINDS.md) + update-showcase.sh
 ├── rust/
 │   ├── aurora-fm/                # Zero-dependency std-only Rust file manager (installed to ~/.config/quickshell/bin/aurora-fm)
-│   ├── aurora-backend/           # Zero-dependency std-only Rust backend (telemetry, distro/services, captures, clipboard, store, debloat, snippets, workspaces, PiP & doctor)
+│   ├── aurora-backend/           # Zero-dependency std-only Rust backend (telemetry, distro/services, captures, clipboard, store, debloat, snippets, workspaces, PiP, weather, lyrics & doctor)
 │   └── aurora-powerd/            # Zero-dependency std-only Rust power profile & cpufreq daemon
 ├── config/
 │   ├── mango/                    # MangoWC config, mode.conf, theme.conf, autostart.sh
@@ -80,9 +80,9 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 │   ├── starship.toml             # Aurora-palette Starship prompt preset
 │   └── xdg-desktop-portal/       # Wayland screencast/screenshot portal configuration
 └── system/
-    ├── mango-session             # Optional /usr/local/bin/mango-session wrapper (auto dbus-run-session fallback)
-    ├── mango.desktop             # Optional /usr/share/wayland-sessions/mango.desktop (Aurora Shell)
-    └── sddm-theme/aurora-island/ # Optional Qt6 SDDM theme synced live with active wallpaper & palette (--with-sddm)
+    ├── mango-session             # /usr/local/bin/mango-session wrapper (auto dbus-run-session fallback)
+    ├── mango.desktop             # /usr/share/wayland-sessions/mango.desktop (Aurora Shell)
+    └── sddm-theme/aurora-island/ # Qt6 SDDM theme synced live with active wallpaper & palette (auto when SDDM present)
 ```
 
 ### Codebase Size
@@ -91,13 +91,13 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 
 | Component | Files | Total Lines | Non-Blank Lines |
 | --- | ---: | ---: | ---: |
-| QML (Quickshell UI & SDDM) | 80 | 72,348 | 64,819 |
-| Shell (Bash / POSIX sh) | 24 | 11,768 | 10,733 |
-| Rust (`aurora-backend`) | 19 | 13,884 | 13,112 |
+| QML (Quickshell UI & SDDM) | 87 | 79,060 | 70,835 |
+| Shell (Bash / POSIX sh) | 26 | 13,779 | 12,614 |
+| Rust (`aurora-backend`) | 22 | 17,036 | 16,081 |
 | Rust (`aurora-fm`) | 11 | 4,930 | 4,608 |
-| Rust (`aurora-powerd`) | 6 | 1,635 | 1,489 |
-| Config, CSS Templates & CI | 31 | 1,480 | 1,397 |
-| **Total (Code & Config)** | **171** | **106,045** | **96,158** |
+| Rust (`aurora-powerd`) | 6 | 1,659 | 1,513 |
+| Config, CSS Templates, Nix & CI | 50 | 3,337 | 3,084 |
+| **Total (Code & Config)** | **202** | **119,801** | **108,735** |
 
 ---
 
@@ -108,17 +108,17 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 | Category | Tools / Packages | Purpose |
 | --- | --- | --- |
 | **Core (Required)** | `mango` (`mangowm` + `scenefx`), `quickshell` (`qs`), `python3`, `qt6-svg`, `qt6-imageformats`, `qt6-5compat` | Compositor, QML bar/island/lock/polkit/settings, helper backend scripts |
-| **Build (`aurora-fm` & `aurora-backend`)** | `cargo` + `rustc` (`>= 1.70`) | Compiles both zero-dependency Rust backends (`aurora-fm`, `aurora-backend`) offline |
+| **Build (Rust Backends)** | `cargo` + `rustc` (auto-bootstrapped via `rustup` if absent) | Compiles all 3 zero-dependency Rust backends (`aurora-fm`, `aurora-backend`, `aurora-powerd`) offline |
 | **Theming & Wallpapers** | `matugen`, `awww` (or `swww`), `adw-gtk-theme` / `adw-gtk3` | Material You wallpaper extraction, Wayland transitions, GTK/Qt6/Zed/SDDM sync |
 | **Audio & Displays** | `pipewire`, `wireplumber`, `pipewire-pulse` (`pactl`), `wlr-randr` | Volume/mic mixer sliders, sink cycler, per-monitor layout, scaling, rotation, VRR |
-| **Utilities (Recommended)** | `grim`, `slurp`, `wl-clipboard` (`wl-copy`, `wl-paste`), `libnotify`, `gnome-keyring`, `xdg-desktop-portal{,-wlr,-gtk}`, `foot` or `kitty`, `curl` | Area/window/full screenshots, color picker, clipboard history, weather widget, keyring |
+| **Utilities (Recommended)** | `grim`, `slurp`, `wl-clipboard` (`wl-copy`, `wl-paste`), `libnotify`, `gnome-keyring`, `xdg-desktop-portal{,-wlr,-gtk}`, `foot` or `kitty`, `curl` | Area/window/full screenshots, color picker, clipboard history, weather/lyrics fetch, keyring |
 | **Aurora Zsh & CLI (Recommended)** | `zsh`, `fzf`, `zoxide`, `eza`, `bat`, `fd`, `ripgrep`, `starship`, `yazi`, `fastfetch` | Modular XDG Zsh with async Git prompt, OSC 7/133, FZF previews, live Matugen palette sync |
-| **Display Manager & Extras (Optional)** | `sddm` (Qt6 greeter), `wf-recorder`, `playerctl`, `brightnessctl`, `wlsunset`, `networkmanager` (`nmcli`), `bluez`, `hyprpicker`, `satty`/`swappy`, `swaylock`, `pavucontrol`, `qt6ct`, `zip`, `unzip` | Matching SDDM login theme (`--with-sddm`), recording, media/OSD, night light, Wi-Fi/BT UI, archives |
+| **Display Manager & Extras (Optional)** | `sddm` (Qt6 greeter), `wf-recorder`, `playerctl`, `brightnessctl`, `wlsunset`, `networkmanager` (`nmcli`), `bluez`, `hyprpicker`, `satty`/`swappy`, `swaylock`, `pavucontrol`, `qt6ct`, `zip`, `unzip` | Matching SDDM login theme (auto when SDDM present), recording, media/OSD, night light, Wi-Fi/BT UI, archives |
 
 <details>
-<summary><strong>Distro Package Install Commands (NixOS, Arch Linux, Fedora & Gentoo)</strong></summary>
+<summary><strong>Distro Package Install Commands (NixOS, Arch Linux, Fedora, Debian / Ubuntu & Gentoo)</strong></summary>
 
-`./install.sh` now detects your distribution and automatically downloads missing dependencies (pass `--skip-deps` if you already manage packages yourself). For manual or declarative setup:
+`./install.sh` automatically detects your distribution and downloads missing dependencies (pass `--skip-deps` if you already manage packages yourself). For manual or declarative setup:
 
 #### NixOS (Flakes & Home Manager)
 
@@ -162,7 +162,7 @@ nix --extra-experimental-features "nix-command flakes" profile install .#aurora-
 ```bash
 # Official repositories
 sudo pacman -S --needed \
-  mangowm matugen foot kitty curl \
+  mangowm matugen foot kitty curl pacman-contrib fontconfig xdg-utils \
   wlr-randr grim slurp wl-clipboard brightnessctl libnotify \
   pipewire wireplumber pipewire-pulse playerctl \
   xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
@@ -181,26 +181,48 @@ sudo systemctl enable sddm
 #### Fedora
 
 ```bash
+sudo dnf install -y dnf5-plugins || sudo dnf install -y dnf-plugins-core
 sudo dnf copr enable -y dennemann/MangoWC
 sudo dnf copr enable -y errornointernet/quickshell
 sudo dnf copr enable -y scottames/awww
 
-sudo dnf install -y \
+sudo dnf install -y --skip-unavailable \
   mangowc quickshell awww \
-  foot kitty curl wlr-randr grim slurp wl-clipboard brightnessctl libnotify \
+  foot kitty curl fontconfig xdg-utils wlr-randr grim slurp wl-clipboard brightnessctl libnotify \
   pipewire pipewire-pulseaudio wireplumber playerctl \
   xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
   gnome-keyring polkit-gnome python3 adw-gtk3-theme \
-  jetbrains-mono-fonts \
-  qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat \
+  jetbrains-mono-fonts qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat \
   cargo rust
 
-cargo install matugen
+cargo install --locked matugen
 # Ensure ~/.cargo/bin is in your PATH
 
 # Optional SDDM Qt6 login screen + desktop extras:
-sudo dnf install -y sddm qt6-qtdeclarative wlsunset swappy hyprpicker pavucontrol qt6ct bluez-tools NetworkManager swaylock zip unzip
+sudo dnf install -y sddm qt6-qtdeclarative wlsunset swappy wf-recorder hyprpicker pavucontrol qt6ct bluez-tools NetworkManager swaylock zip unzip
 sudo systemctl enable sddm
+```
+
+#### Debian / Ubuntu
+
+```bash
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  python3 git curl foot kitty wlr-randr grim slurp wl-clipboard \
+  brightnessctl libnotify-bin pipewire wireplumber pipewire-pulse \
+  pulseaudio-utils playerctl xdg-desktop-portal \
+  xdg-desktop-portal-wlr xdg-desktop-portal-gtk gnome-keyring \
+  polkit-kde-agent-1 policykit-1-gnome fontconfig xdg-utils \
+  zip unzip pavucontrol qt6ct swaylock wlsunset wf-recorder swappy \
+  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza \
+  bat fd-find ripgrep fastfetch starship cargo rustc \
+  build-essential pkg-config cmake meson ninja-build qt6-base-dev \
+  qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev \
+  qml6-module-qt5compat-graphicaleffects
+
+cargo install --locked matugen
+# Upstream Wayland components not in standard Debian/Ubuntu APT repos (mangowm, quickshell, awww):
+# Build/install them from upstream or via: nix profile install .#aurora-deps
 ```
 
 #### Gentoo (`systemd` or `OpenRC + elogind`)
@@ -212,7 +234,7 @@ sudo emerge --ask --verbose \
   gui-wm/mangowm gui-apps/quickshell x11-misc/matugen gui-apps/awww \
   gui-apps/wlr-randr gui-apps/foot gui-apps/grim gui-apps/slurp \
   gui-apps/wl-clipboard app-misc/brightnessctl x11-libs/libnotify net-misc/curl \
-  media-fonts/jetbrains-mono media-fonts/symbols-nerd-font \
+  media-fonts/jetbrains-mono media-fonts/symbols-nerd-font media-libs/fontconfig x11-misc/xdg-utils \
   x11-themes/adw-gtk3 sys-apps/xdg-desktop-portal \
   gui-libs/xdg-desktop-portal-wlr sys-apps/xdg-desktop-portal-gtk \
   gnome-base/gnome-keyring gnome-extra/polkit-gnome \
@@ -245,16 +267,18 @@ cd mango-quickshell-dots
 # Preview everything first (makes zero disk changes)
 ./install.sh --dry-run
 
-# Standard user install (auto-downloads missing deps & Zsh plugins, backs up existing ~/.config entries, preserves local.conf & saved theme/prefs, builds Rust backends, installs fonts)
+# Full auto-install (installs missing distro deps & Zsh plugins, backs up ~/.config entries, preserves local.conf & saved prefs, bootstraps rustup if needed, builds/verifies aurora-fm + aurora-backend + aurora-powerd, installs fonts, Wayland session, aurora-powerd service, and SDDM theme when SDDM is present)
 ./install.sh
 
 # Optional flags:
 #   --skip-deps      Skip automatic distro dependency & Zsh plugin downloads
-#   --with-session   Also install /usr/local/bin/mango-session and /usr/share/wayland-sessions/mango.desktop (requires sudo)
-#   --with-sddm      Install matching Qt6 SDDM theme (/usr/share/sddm/themes/aurora-island) & /etc/sddm.conf.d/99-aurora-shell.conf (requires sudo)
+#   --skip-session   Skip installing /usr/local/bin/mango-session & /usr/share/wayland-sessions/mango.desktop
+#   --skip-powerd    Skip installing & enabling the aurora-powerd hardware power daemon
+#   --with-sddm      Force SDDM theme installation (/usr/share/sddm/themes/aurora-island); default auto-detects SDDM
+#   --skip-sddm      Skip SDDM theme installation
 #   --default-zsh    Set Zsh as your default login shell instead of Bash (via chsh)
-#   --no-system      Never touch root/system paths (pacman/dnf/emerge/session/sddm/powerd/chsh)
-#   --skip-build     Skip compiling rust/aurora-fm and rust/aurora-backend
+#   --no-system      Skip all root/system actions (pacman/dnf/apt/emerge/session/sddm/powerd/chsh)
+#   --skip-build     Skip compiling rust/aurora-fm, rust/aurora-backend, and rust/aurora-powerd
 #   --skip-fonts     Skip copying bundled fonts (if using distro packages)
 #   --no-backup      Skip timestamped backup
 ```
@@ -265,8 +289,8 @@ cd mango-quickshell-dots
 # Preview removals
 ./uninstall.sh --dry-run
 
-# Remove installed configs and bundled fonts (prompts for confirmation, or pass --yes)
-./uninstall.sh --with-session --with-sddm --restore-backup
+# Remove installed configs, bundled fonts, and optional system hooks (prompts for confirmation, or pass --yes)
+./uninstall.sh --with-session --with-sddm --with-powerd --restore-backup
 ```
 
 `--restore-backup` restores the most recent `~/.config-backup-aurora-*` (or legacy `~/.config-backup-mango-*`) backup (or pass `--backup <dir>`). Pass `--keep-fonts` to keep bundled fonts.
@@ -291,7 +315,7 @@ cd mango-quickshell-dots
 | `Super + W` | Open Window Switcher & Workspace Sessions across tags and monitors |
 | `Super + Shift + S` | Toggle Capture Studio (screenshots gallery, area/window/full capture, color picker, recordings) |
 | `Super + Escape` | Full-Screen Power Overlay (`L` Lock, `S` Suspend, `H` Hibernate, `E` Logout, `R` Reboot, `P` Poweroff) |
-| `Super + Shift + G` | Toggle Game Mode (Minimal Pill bar, pauses wallpaper slideshow & idle auto-lock) |
+| `Super + Shift + G` | Toggle Game Mode (Simple mode/bar, enables DND & Keep Awake, pauses slideshow & idle auto-lock) |
 | `Super + Shift + N` | Alerts & Agenda Hub (Notifications, Calendar, Timer/Stopwatch, Weather, Scratchpad) |
 | `Super + D` | Dynamic Island Hub |
 | `Super + /` | Interactive Keybind Cheat Sheet Overlay |
@@ -314,13 +338,13 @@ cd mango-quickshell-dots
 
 - **OpenRC / Gentoo startup (`dbus`, PipeWire, Power menu)**: Launch via `mango-session` (automatically wraps with `dbus-run-session` when `$DBUS_SESSION_BUS_ADDRESS` is unset). `autostart.sh` launches `gentoo-pipewire-launcher` if present, otherwise starts `pipewire`, `pipewire-pulse`, and `wireplumber` without requiring `systemctl --user`. Ensure `sys-auth/elogind` is running so `loginctl` power/lock actions work.
 - **Desktop Portals (`xdg-desktop-portal-wlr`)**: Screen sharing and screenshots require `$XDG_CURRENT_DESKTOP=mango` and a running DBus user session; `config/xdg-desktop-portal/mango-portals.conf` is copied to `~/.config/xdg-desktop-portal/`.
-- **`awww` vs `swww` wallpapers**: Both `awww` and `swww` are supported automatically (`awww` takes precedence if both exist). On fresh boot with zero wallpapers or without `matugen`, `apply-theme.sh --init` automatically renders the built-in `catppuccin-mocha` dark palette so the shell never starts unstyled.
-- **SDDM theme live sync (`aurora-island`)**: Run `./install.sh --with-sddm` once to install `/usr/share/sddm/themes/aurora-island` (keeping `Main.qml` root-owned while giving your user write access to `theme.conf` and `background.img`). Every wallpaper/preset change in Quickshell updates SDDM automatically, or trigger manually via **Settings -> Privacy** (`Sync SDDM Now`). Preview cleanly with `sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/aurora-island`.
-- **Rust backends (`aurora-fm` / `aurora-backend`) missing**: Ensure `cargo` and `rustc` are installed and re-run `./install.sh` (or run `qs ipc call aurora openDoctor` to diagnose missing tools/services).
+- **`awww` vs `swww` wallpapers**: Both `awww` and `swww` are supported automatically (`awww` takes precedence if both exist). On fresh boot with zero wallpapers or without `matugen`, `apply-theme.sh --init` automatically renders the built-in `catppuccin-mocha` dark palette so the bar always renders cleanly on boot.
+- **SDDM theme live sync (`aurora-island`)**: Installed automatically when SDDM is present (or pass `./install.sh --with-sddm` once) to `/usr/share/sddm/themes/aurora-island` (keeping `Main.qml` root-owned while giving your user write access to `theme.conf` and `background.img`). Every wallpaper/preset change in Quickshell updates SDDM automatically, or trigger manually via **Settings -> Privacy** (`Sync SDDM Now`). Preview cleanly with `sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/aurora-island`.
+- **Rust backends (`aurora-fm` / `aurora-backend` / `aurora-powerd`) missing**: Ensure `cargo` and `rustc` (or Nix `.#aurora-deps`) are available and re-run `./install.sh` (or run `qs ipc call aurora openDoctor` to diagnose missing tools/services).
 
 ---
 
 ## License
 
-- Dotfiles, QML components, shell scripts, `rust/aurora-fm`, and `rust/aurora-backend`: [MIT License](LICENSE)
+- Dotfiles, QML components, shell scripts, `rust/aurora-fm`, `rust/aurora-backend`, and `rust/aurora-powerd`: [MIT License](LICENSE)
 - Bundled fonts (`fonts/IBMPlexSans/`, `fonts/IBMPlexMono/`, `fonts/JetBrainsMono/` SIL OFL 1.1 & `fonts/SymbolsNerdFont/` MIT): see [`fonts/THIRD_PARTY_LICENSES.md`](fonts/THIRD_PARTY_LICENSES.md)
