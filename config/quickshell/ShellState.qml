@@ -915,15 +915,15 @@ Singleton {
     }
 
     function togglePip(): void {
-        Quickshell.execDetached([Quickshell.shellPath("scripts/manage-pip.sh"), "toggle"]);
+        Quickshell.execDetached([Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "pip", "toggle"]);
     }
 
     function cyclePipCorner(): void {
-        Quickshell.execDetached([Quickshell.shellPath("scripts/manage-pip.sh"), "cycle-corner"]);
+        Quickshell.execDetached([Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "pip", "cycle-corner"]);
     }
 
     function snapPip(): void {
-        Quickshell.execDetached([Quickshell.shellPath("scripts/manage-pip.sh"), "snap"]);
+        Quickshell.execDetached([Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "pip", "snap"]);
     }
 
     function resetPrefs(): void {
@@ -1815,8 +1815,8 @@ Singleton {
             return;
         root.weatherLoading = true;
         weatherProc.command = force
-            ? [Quickshell.shellPath("scripts/fetch-weather.sh"), "--force"]
-            : [Quickshell.shellPath("scripts/fetch-weather.sh")];
+            ? [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "weather", "--force"]
+            : [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "weather"];
         weatherProc.running = true;
     }
 
@@ -1966,7 +1966,7 @@ Singleton {
 
     Process {
         id: recStatusProc
-        command: [Quickshell.shellPath("scripts/record-screen.sh"), "status"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "captures", "rec-state", "status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (text || "").trim();

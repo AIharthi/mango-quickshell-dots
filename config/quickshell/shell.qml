@@ -727,10 +727,10 @@ ShellRoot {
         }
     }
 
-    // Event-driven Picture-in-Picture window watcher (zero idle CPU)
+    // Event-driven Picture-in-Picture window watcher (Rust aurora-backend, zero idle CPU)
     Process {
         id: pipWatcher
-        command: [Quickshell.shellPath("scripts/manage-pip.sh"), "watch"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "pip", "watch"]
         running: ShellState.pipAutoManage
         onExited: {
             if (ShellState.pipAutoManage)

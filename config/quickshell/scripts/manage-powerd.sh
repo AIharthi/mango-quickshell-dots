@@ -39,23 +39,23 @@ case "$CMD" in
 esac
 
 find_powerd_bin() {
-    if [[ -n "$SRC_ARG" && -x "$SRC_ARG" ]]; then
+    if [[ -n "$SRC_ARG" && -f "$SRC_ARG" && -x "$SRC_ARG" ]]; then
         printf '%s\n' "$SRC_ARG"
         return 0
     fi
-    local user_bin="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-powerd"
-    if [[ -x "$user_bin" ]]; then
-        printf '%s\n' "$user_bin"
-        return 0
-    fi
-    if [[ -x "/usr/local/bin/aurora-powerd" ]]; then
-        printf '%s\n' "/usr/local/bin/aurora-powerd"
-        return 0
-    fi
-    if command -v aurora-powerd >/dev/null 2>&1; then
-        command -v aurora-powerd
-        return 0
-    fi
+    local _cand=""
+    for _cand in \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-powerd" \
+        "/usr/local/bin/aurora-powerd" \
+        "$(command -v aurora-powerd 2>/dev/null || true)" \
+        "/run/current-system/sw/bin/aurora-powerd" \
+        "${HOME}/.nix-profile/bin/aurora-powerd" \
+        "${USER:+/etc/profiles/per-user/${USER}/bin/aurora-powerd}"; do
+        if [[ -n "$_cand" && -f "$_cand" && -x "$_cand" ]]; then
+            printf '%s\n' "$_cand"
+            return 0
+        fi
+    done
     return 1
 }
 

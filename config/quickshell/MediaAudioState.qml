@@ -217,7 +217,8 @@ Singleton {
         if (!ShellState.lyricsEnabled || root.trackTitle.length === 0)
             return;
         const cmd = [
-            Quickshell.shellPath("scripts/fetch-lyrics.sh"),
+            Quickshell.shellPath("scripts/run-bin.sh"),
+            "aurora-backend", "lyrics",
             "--title", root.trackTitle,
             "--artist", root.trackArtist,
             "--album", root.trackAlbum,

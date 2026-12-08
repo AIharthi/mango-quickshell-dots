@@ -233,7 +233,7 @@ ColumnLayout {
         if (clipProc.running)
             return;
         root.clipboardLoading = true;
-        clipProc.command = [Quickshell.shellPath("scripts/manage-clipboard.sh"), "list"];
+        clipProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "clipboard", "list"];
         clipProc.running = true;
     }
 
@@ -246,7 +246,7 @@ ColumnLayout {
 
     function runClipboardAction(action: string, itemId: int, keepOpen: bool): void {
         if (action === "copy") {
-            Quickshell.execDetached([Quickshell.shellPath("scripts/manage-clipboard.sh"), "copy", String(itemId)]);
+            Quickshell.execDetached([Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "clipboard", "copy", String(itemId)]);
             if (!keepOpen)
                 root.closeRequested();
             return;
@@ -256,9 +256,9 @@ ColumnLayout {
         if (action === "clear") {
             root.confirmClearClip = false;
             clipClearResetTimer.stop();
-            clipProc.command = [Quickshell.shellPath("scripts/manage-clipboard.sh"), "clear"];
+            clipProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "clipboard", "clear"];
         } else {
-            clipProc.command = [Quickshell.shellPath("scripts/manage-clipboard.sh"), action, String(itemId)];
+            clipProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "clipboard", action, String(itemId)];
         }
         clipProc.running = true;
     }

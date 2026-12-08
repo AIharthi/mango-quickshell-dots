@@ -48,7 +48,7 @@ ColumnLayout {
         if (!hwmonProc.running)
             hwmonProc.running = true;
         if (!procListProc.running) {
-            procListProc.command = [Quickshell.shellPath("scripts/manage-system.sh"), "processes", root.sortBy];
+            procListProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "processes", root.sortBy];
             procListProc.running = true;
         }
     }
@@ -63,7 +63,7 @@ ColumnLayout {
         if (killProc.running)
             return;
         root.statusMsg = "Sent SIG" + sig + " to PID " + pid;
-        killProc.command = [Quickshell.shellPath("scripts/manage-system.sh"), "kill-proc", String(pid), sig];
+        killProc.command = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "kill-proc", String(pid), sig];
         killProc.running = true;
     }
 
@@ -71,7 +71,7 @@ ColumnLayout {
         if (svcMutProc.running)
             return;
         root.statusMsg = "Running " + act + " on service " + name + "...";
-        const cmd = [Quickshell.shellPath("scripts/manage-system.sh"), "service-action", name, act];
+        const cmd = [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "service-action", name, act];
         if (scope && scope.length > 0)
             cmd.push(scope);
         svcMutProc.command = cmd;
@@ -89,7 +89,7 @@ ColumnLayout {
 
     Process {
         id: hwmonProc
-        command: [Quickshell.shellPath("scripts/manage-system.sh"), "hwmon"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "hwmon"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -114,7 +114,7 @@ ColumnLayout {
 
     Process {
         id: svcProc
-        command: [Quickshell.shellPath("scripts/manage-system.sh"), "services"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "services"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {

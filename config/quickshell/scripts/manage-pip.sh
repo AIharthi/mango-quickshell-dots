@@ -13,11 +13,20 @@ case "$CMD" in
         ;;
 esac
 
-BACKEND_BIN="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend"
-if [[ ! -x "$BACKEND_BIN" ]]; then
-    BACKEND_BIN=$(command -v aurora-backend 2>/dev/null || true)
-fi
-if [[ -n "$BACKEND_BIN" && -x "$BACKEND_BIN" ]]; then
+BACKEND_BIN=""
+for _cand in \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend" \
+    "$(command -v aurora-backend 2>/dev/null || true)" \
+    "/run/current-system/sw/bin/aurora-backend" \
+    "${HOME}/.nix-profile/bin/aurora-backend" \
+    "${USER:+/etc/profiles/per-user/${USER}/bin/aurora-backend}" \
+    "/usr/local/bin/aurora-backend"; do
+    if [[ -n "$_cand" && -f "$_cand" && -x "$_cand" ]]; then
+        BACKEND_BIN="$_cand"
+        break
+    fi
+done
+if [[ -n "$BACKEND_BIN" ]]; then
     exec "$BACKEND_BIN" pip "$CMD" "$@"
 fi
 

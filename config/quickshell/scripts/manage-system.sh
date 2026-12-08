@@ -13,11 +13,20 @@ case "$CMD" in
         ;;
 esac
 
-BACKEND_BIN="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend"
-if [[ ! -x "$BACKEND_BIN" ]] && command -v aurora-backend >/dev/null 2>&1; then
-    BACKEND_BIN="$(command -v aurora-backend)"
-fi
-if [[ -x "$BACKEND_BIN" ]]; then
+BACKEND_BIN=""
+for _cand in \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/bin/aurora-backend" \
+    "$(command -v aurora-backend 2>/dev/null || true)" \
+    "/run/current-system/sw/bin/aurora-backend" \
+    "${HOME}/.nix-profile/bin/aurora-backend" \
+    "${USER:+/etc/profiles/per-user/${USER}/bin/aurora-backend}" \
+    "/usr/local/bin/aurora-backend"; do
+    if [[ -n "$_cand" && -f "$_cand" && -x "$_cand" ]]; then
+        BACKEND_BIN="$_cand"
+        break
+    fi
+done
+if [[ -n "$BACKEND_BIN" ]]; then
     case "$CMD" in
         hwmon|processes|doctor|services|service-action|kill-proc|distro|store|debloat|config-update)
             exec "$BACKEND_BIN" "$CMD" "$@"
@@ -999,8 +1008,16 @@ def cmd_doctor():
         })
     else:
         checks.append({"id": "mango-config", "label": "MangoWC & Config", "status": "fail", "detail": "'mango' binary not found"})
-    has_fm = os.path.exists(os.path.join(QS_DIR, "bin", "aurora-fm"))
-    has_be = os.path.exists(os.path.join(QS_DIR, "bin", "aurora-backend"))
+    def has_bin(name):
+        if os.path.exists(os.path.join(QS_DIR, "bin", name)) or shutil.which(name):
+            return True
+        cur_u = os.environ.get("USER") or ""
+        extra = ["/run/current-system/sw/bin", os.path.expanduser("~/.nix-profile/bin"), "/usr/local/bin"]
+        if cur_u and "/" not in cur_u:
+            extra.append(f"/etc/profiles/per-user/{cur_u}/bin")
+        return any(os.path.exists(os.path.join(d, name)) for d in extra)
+    has_fm = has_bin("aurora-fm")
+    has_be = has_bin("aurora-backend")
     checks.append({
         "id": "aurora-bins",
         "label": "Aurora Rust Backends",

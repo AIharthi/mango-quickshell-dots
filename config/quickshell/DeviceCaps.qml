@@ -98,7 +98,7 @@ Singleton {
 
     Process {
         id: probeProc
-        command: [Quickshell.shellPath("scripts/detect-hardware.sh")]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "probe"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -154,7 +154,7 @@ Singleton {
 
     Process {
         id: batteryProc
-        command: [Quickshell.shellPath("scripts/detect-hardware.sh"), "--battery"]
+        command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "battery"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {

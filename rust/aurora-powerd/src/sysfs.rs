@@ -22,8 +22,32 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         let p = PathBuf::from(bin);
         return is_executable(&p).then_some(p);
     }
-    let path_var = env::var_os("PATH")?;
-    for dir in env::split_paths(&path_var) {
+    if let Some(path_var) = env::var_os("PATH") {
+        for dir in env::split_paths(&path_var) {
+            if dir.as_os_str().is_empty() {
+                continue;
+            }
+            let candidate = dir.join(bin);
+            if is_executable(&candidate) {
+                return Some(candidate);
+            }
+        }
+    }
+    let mut fallbacks = vec![PathBuf::from("/run/current-system/sw/bin")];
+    if let Some(home) = env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+    {
+        fallbacks.push(home.join(".nix-profile/bin"));
+    }
+    if let Some(u) = env::var("USER")
+        .ok()
+        .filter(|u| !u.is_empty() && !u.contains('/'))
+    {
+        fallbacks.push(PathBuf::from(format!("/etc/profiles/per-user/{u}/bin")));
+    }
+    fallbacks.push(PathBuf::from("/usr/local/bin"));
+    for dir in fallbacks {
         let candidate = dir.join(bin);
         if is_executable(&candidate) {
             return Some(candidate);

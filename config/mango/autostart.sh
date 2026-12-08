@@ -67,9 +67,11 @@ if command -v gnome-keyring-daemon >/dev/null 2>&1; then
     fi
 fi
 
-# Wayland Clipboard History Watcher
-if [[ -x "${CONFIG_BASE}/quickshell/scripts/manage-clipboard.sh" ]]; then
-    if ! pgrep -u "$UID_CUR" -f 'manage-clipboard\.sh watch|aurora-backend clipboard watch' >/dev/null 2>&1; then
+# Wayland Clipboard History Watcher (Rust aurora-backend)
+if ! pgrep -u "$UID_CUR" -f 'aurora-backend clipboard watch|manage-clipboard\.sh watch' >/dev/null 2>&1; then
+    if [[ -x "${CONFIG_BASE}/quickshell/scripts/run-bin.sh" ]]; then
+        "${CONFIG_BASE}/quickshell/scripts/run-bin.sh" aurora-backend clipboard watch </dev/null >/dev/null 2>&1 &
+    elif [[ -x "${CONFIG_BASE}/quickshell/scripts/manage-clipboard.sh" ]]; then
         "${CONFIG_BASE}/quickshell/scripts/manage-clipboard.sh" watch </dev/null >/dev/null 2>&1 &
     fi
 fi

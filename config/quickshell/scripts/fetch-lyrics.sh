@@ -7,6 +7,24 @@ set -euo pipefail
 #   2. Local cache (${XDG_CACHE_HOME:-$HOME/.cache}/quickshell/lyrics)
 #   3. LRCLIB public API (unless --offline is passed)
 
+QUICKSHELL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell"
+BACKEND_BIN=""
+for _cand in \
+    "${QUICKSHELL_DIR}/bin/aurora-backend" \
+    "$(command -v aurora-backend 2>/dev/null || true)" \
+    "/run/current-system/sw/bin/aurora-backend" \
+    "${HOME}/.nix-profile/bin/aurora-backend" \
+    "${USER:+/etc/profiles/per-user/${USER}/bin/aurora-backend}" \
+    "/usr/local/bin/aurora-backend"; do
+    if [[ -n "$_cand" && -f "$_cand" && -x "$_cand" ]]; then
+        BACKEND_BIN="$_cand"
+        break
+    fi
+done
+if [[ -n "$BACKEND_BIN" ]]; then
+    exec "$BACKEND_BIN" lyrics "$@"
+fi
+
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/quickshell/lyrics"
 mkdir -p "$CACHE_DIR"
 

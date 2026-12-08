@@ -1354,11 +1354,16 @@ def read_distro():
 
 def read_power_profiles():
     cfg_base = os.path.expanduser((os.environ.get("XDG_CONFIG_HOME") or "~/.config"))
+    cur_user = os.environ.get("USER") or ""
     powerd_candidates = [
         os.path.join(cfg_base, "quickshell", "bin", "aurora-powerd"),
         "/usr/local/bin/aurora-powerd",
         shutil.which("aurora-powerd") or "",
+        "/run/current-system/sw/bin/aurora-powerd",
+        os.path.expanduser("~/.nix-profile/bin/aurora-powerd"),
     ]
+    if cur_user and "/" not in cur_user:
+        powerd_candidates.append(f"/etc/profiles/per-user/{cur_user}/bin/aurora-powerd")
     for cand in powerd_candidates:
         if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
             try:

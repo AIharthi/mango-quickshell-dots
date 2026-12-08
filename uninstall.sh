@@ -218,7 +218,7 @@ fi
 
 if [[ ( "$WITH_SESSION" -eq 1 || "$WITH_SDDM" -eq 1 || "$WITH_POWERD" -eq 1 ) && -f /etc/NIXOS ]]; then
     echo "NOTE: NixOS detected (/etc/NIXOS): system files (Wayland session, SDDM theme, aurora-powerd) are managed declaratively."
-    echo "      Remove programs.mango-aurora.enable / services.aurora-powerd.enable / services.displayManager.sddm.theme from your NixOS configuration and run 'sudo nixos-rebuild switch'."
+    echo "      Remove programs.aurora-shell.enable / programs.aurora-shell.powerd.enable / programs.aurora-shell.sddm.enable from your NixOS configuration and run 'sudo nixos-rebuild switch'."
 else
     if [[ "$WITH_SESSION" -eq 1 ]]; then
         echo "==> Removing Wayland session files"

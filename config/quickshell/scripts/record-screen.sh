@@ -13,10 +13,19 @@ chmod 700 "$RUNTIME_DIR" 2>/dev/null || true
 STATE_FILE="${RUNTIME_DIR}/aurora-recording.json"
 LOG_FILE="${RUNTIME_DIR}/aurora-recorder.log"
 QUICKSHELL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell"
-BACKEND_BIN="${QUICKSHELL_DIR}/bin/aurora-backend"
-if [[ ! -x "$BACKEND_BIN" ]]; then
-    BACKEND_BIN=$(command -v aurora-backend 2>/dev/null || true)
-fi
+BACKEND_BIN=""
+for _cand in \
+    "${QUICKSHELL_DIR}/bin/aurora-backend" \
+    "$(command -v aurora-backend 2>/dev/null || true)" \
+    "/run/current-system/sw/bin/aurora-backend" \
+    "${HOME}/.nix-profile/bin/aurora-backend" \
+    "${USER:+/etc/profiles/per-user/${USER}/bin/aurora-backend}" \
+    "/usr/local/bin/aurora-backend"; do
+    if [[ -n "$_cand" && -f "$_cand" && -x "$_cand" ]]; then
+        BACKEND_BIN="$_cand"
+        break
+    fi
+done
 PREFS_JSON="${QUICKSHELL_DIR}/shell-prefs.json"
 COLORS_JSON="${QUICKSHELL_DIR}/colors.json"
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Aurora Shell 2.1 (MangoWC + Quickshell) Dotfiles Installer
-# Supports NixOS (Flakes / Home Manager), Arch Linux / CachyOS, Fedora, and Gentoo (systemd and OpenRC + elogind).
+# Supports NixOS (Flakes / Home Manager), Arch Linux / CachyOS, Fedora, Debian / Ubuntu, and Gentoo (systemd and OpenRC + elogind).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -10,9 +10,9 @@ DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 FONT_DIR="$DATA_DIR/fonts"
 BACKUP_DIR="$HOME/.config-backup-aurora-$(date +%Y%m%d_%H%M%S)"
 
-INSTALL_SESSION=0
-INSTALL_SDDM=0
-INSTALL_POWERD=0
+INSTALL_SESSION=1
+INSTALL_SDDM="auto"
+INSTALL_POWERD=1
 INSTALL_DEPS=1
 DEFAULT_ZSH=0
 CHECK_ONLY=0
@@ -40,14 +40,17 @@ Options:
   --interactive, -i  Run guided setup wizard to choose bar style, visual surface & system hooks
   --reload           Reload live MangoWC config and restart qs -d after installing
   --dry-run          Print planned actions without modifying files, building, or running sudo
-  --no-system        Skip root/system actions (pacman/dnf/emerge/session/sddm/powerd/chsh)
+  --no-system        Skip root/system actions (pacman/dnf/apt/emerge/session/sddm/powerd/chsh)
   --skip-build       Skip compiling rust/aurora-fm, rust/aurora-backend, and rust/aurora-powerd
   --skip-fonts       Skip installing bundled fonts into ~/.local/share/fonts
-  --with-session     Also install /usr/local/bin/mango-session and
-                     /usr/share/wayland-sessions/mango.desktop (requires sudo/root on FHS distros)
-  --with-sddm        Also install matching animated SDDM theme (/usr/share/sddm/themes/aurora-island)
-                     and configure /etc/sddm.conf.d/99-aurora-shell.conf (requires sudo/root)
-  --with-powerd      Also install and start the aurora-powerd system service (requires sudo/root)
+  --with-session     Install /usr/local/bin/mango-session and
+                     /usr/share/wayland-sessions/mango.desktop (default: enabled)
+  --skip-session     Skip Wayland session entry installation
+  --with-sddm        Force animated SDDM theme installation (/usr/share/sddm/themes/aurora-island;
+                     default: auto when SDDM is detected)
+  --skip-sddm        Skip SDDM theme installation
+  --with-powerd      Install and start the aurora-powerd system service (default: enabled)
+  --skip-powerd      Skip aurora-powerd system service installation
   --default-zsh      Set Zsh as your default login shell instead of Bash (via chsh)
   --no-backup        Overwrite existing updated files without creating a timestamped backup
   -h, --help         Show this help message
@@ -104,12 +107,24 @@ while [[ $# -gt 0 ]]; do
             INSTALL_SESSION=1
             shift
             ;;
+        --skip-session)
+            INSTALL_SESSION=0
+            shift
+            ;;
         --with-sddm)
-            INSTALL_SDDM=1
+            INSTALL_SDDM="yes"
+            shift
+            ;;
+        --skip-sddm)
+            INSTALL_SDDM="no"
             shift
             ;;
         --with-powerd)
             INSTALL_POWERD=1
+            shift
+            ;;
+        --skip-powerd)
+            INSTALL_POWERD=0
             shift
             ;;
         --default-zsh)
@@ -194,6 +209,9 @@ detect_distro_family() {
         *" fedora "*|*" nobara "*|*" ultramarine "*|*" rhel "*|*" centos "*)
             echo "fedora"
             ;;
+        *" debian "*|*" ubuntu "*|*" linuxmint "*|*" pop "*|*" elementary "*|*" kali "*|*" zorin "*|*" raspbian "*|*" neon "*)
+            echo "debian"
+            ;;
         *" arch "*|*" endeavouros "*|*" manjaro "*|*" artix "*)
             echo "arch"
             ;;
@@ -238,12 +256,12 @@ run_interactive_wizard() {
 
     if [[ "$NO_SYSTEM" -eq 0 ]]; then
         local ans=""
-        read -r -p "  Install Wayland session entry (/usr/share/wayland-sessions)? [y/N]: " ans || true
-        [[ "$ans" =~ ^[Yy]$ ]] && INSTALL_SESSION=1
-        read -r -p "  Install matching aurora-island SDDM login theme? [y/N]: " ans || true
-        [[ "$ans" =~ ^[Yy]$ ]] && INSTALL_SDDM=1
-        read -r -p "  Install aurora-powerd hardware power daemon? [y/N]: " ans || true
-        [[ "$ans" =~ ^[Yy]$ ]] && INSTALL_POWERD=1
+        read -r -p "  Install Wayland session entry (/usr/share/wayland-sessions)? [Y/n]: " ans || true
+        if [[ "$ans" =~ ^[Nn]$ ]]; then INSTALL_SESSION=0; else INSTALL_SESSION=1; fi
+        read -r -p "  Install matching aurora-island SDDM login theme (auto if SDDM present)? [Y/n]: " ans || true
+        if [[ "$ans" =~ ^[Nn]$ ]]; then INSTALL_SDDM="no"; elif [[ "$ans" =~ ^[Yy]$ ]]; then INSTALL_SDDM="yes"; else INSTALL_SDDM="auto"; fi
+        read -r -p "  Install aurora-powerd hardware power daemon? [Y/n]: " ans || true
+        if [[ "$ans" =~ ^[Nn]$ ]]; then INSTALL_POWERD=0; else INSTALL_POWERD=1; fi
         read -r -p "  Set Zsh as your default login shell instead of Bash? [y/N]: " ans || true
         [[ "$ans" =~ ^[Yy]$ ]] && DEFAULT_ZSH=1
     fi
@@ -397,11 +415,12 @@ install_system_deps() {
                 brightnessctl libnotify pipewire wireplumber pipewire-pulse
                 playerctl xdg-desktop-portal xdg-desktop-portal-wlr
                 xdg-desktop-portal-gtk gnome-keyring polkit-gnome adw-gtk-theme rust
+                pacman-contrib fontconfig xdg-utils
                 qt6-svg qt6-imageformats qt6-multimedia qt6-5compat matugen
                 wlsunset wf-recorder hyprpicker satty pavucontrol qt6ct swaylock zip unzip
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship yazi fastfetch
             )
-            local missing_arch=() pkg
+            local repo_arch=() missing_aur=() pkg
             for pkg in "${arch_pkgs[@]}"; do
                 case "$pkg" in
                     rust)
@@ -420,16 +439,19 @@ install_system_deps() {
                         fi
                         ;;
                 esac
-                missing_arch+=("$pkg")
+                if [[ "$DRY_RUN" -eq 1 ]] || ! command -v pacman >/dev/null 2>&1 || pacman -Si "$pkg" >/dev/null 2>&1; then
+                    repo_arch+=("$pkg")
+                else
+                    missing_aur+=("$pkg")
+                fi
             done
-            if [[ "${#missing_arch[@]}" -gt 0 ]]; then
-                echo "==> Installing missing $distro packages via pacman: ${missing_arch[*]}"
-                run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${missing_arch[@]}" || true
+            if [[ "${#repo_arch[@]}" -gt 0 ]]; then
+                echo "==> Installing missing $distro packages via pacman: ${repo_arch[*]}"
+                run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${repo_arch[@]}" || true
             else
                 echo "==> All official Arch/CachyOS dependencies are already installed"
             fi
 
-            local missing_aur=()
             pacman -Q mangowm >/dev/null 2>&1 || command -v mango >/dev/null 2>&1 || missing_aur+=("mangowm")
             pacman -Q quickshell >/dev/null 2>&1 || pacman -Q quickshell-git >/dev/null 2>&1 || command -v qs >/dev/null 2>&1 || missing_aur+=("quickshell")
             pacman -Q awww-git >/dev/null 2>&1 || pacman -Q awww >/dev/null 2>&1 || command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1 || missing_aur+=("awww-git")
@@ -472,10 +494,17 @@ install_system_deps() {
                 return 0
             fi
             local dnf_bin="dnf"
+            local dnf_plugins_pkg="dnf-plugins-core"
+            local dnf_skip_flag="--skip-broken"
             if command -v dnf5 >/dev/null 2>&1; then
                 dnf_bin="dnf5"
+                dnf_plugins_pkg="dnf5-plugins"
+                dnf_skip_flag="--skip-unavailable"
             fi
             if ! command -v mango >/dev/null 2>&1 || ! command -v qs >/dev/null 2>&1 || (! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1); then
+                if ! rpm -q "$dnf_plugins_pkg" >/dev/null 2>&1; then
+                    run_cmd "${priv[@]}" "$dnf_bin" install -y "$dnf_plugins_pkg" || true
+                fi
                 echo "==> Ensuring Fedora COPR repositories (MangoWC, Quickshell, awww)"
                 run_cmd "${priv[@]}" "$dnf_bin" copr enable -y dennemann/MangoWC || true
                 run_cmd "${priv[@]}" "$dnf_bin" copr enable -y errornointernet/quickshell || true
@@ -487,6 +516,7 @@ install_system_deps() {
                 brightnessctl libnotify pipewire pipewire-pulseaudio wireplumber playerctl
                 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
                 gnome-keyring polkit-gnome adw-gtk3-theme jetbrains-mono-fonts
+                fontconfig xdg-utils wf-recorder starship eza
                 qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat cargo rust
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep fastfetch
                 wlsunset swappy hyprpicker pavucontrol qt6ct swaylock zip unzip
@@ -506,7 +536,7 @@ install_system_deps() {
             done
             if [[ "${#missing_fed[@]}" -gt 0 ]]; then
                 echo "==> Installing missing Fedora packages via $dnf_bin: ${missing_fed[*]}"
-                run_cmd "${priv[@]}" "$dnf_bin" install -y "${missing_fed[@]}" || true
+                run_cmd "${priv[@]}" "$dnf_bin" install -y "$dnf_skip_flag" "${missing_fed[@]}" || true
             else
                 echo "==> All Fedora RPM dependencies are already installed"
             fi
@@ -514,6 +544,70 @@ install_system_deps() {
             if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
                 echo "==> Installing matugen via cargo"
                 run_cmd cargo install --locked matugen || true
+            fi
+            ;;
+        debian)
+            if [[ "$NO_SYSTEM" -eq 1 ]]; then
+                echo "==> Skipping root apt dependency installation (--no-system)"
+                install_zsh_plugins
+                return 0
+            fi
+            echo "==> Updating APT package metadata"
+            run_cmd "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
+            local deb_pkgs=(
+                python3 git curl foot kitty wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify-bin pipewire wireplumber pipewire-pulse
+                pulseaudio-utils playerctl xdg-desktop-portal
+                xdg-desktop-portal-wlr xdg-desktop-portal-gtk gnome-keyring
+                polkit-kde-agent-1 policykit-1-gnome fontconfig xdg-utils
+                zip unzip pavucontrol qt6ct swaylock wlsunset wf-recorder swappy
+                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza
+                bat fd-find ripgrep fastfetch starship cargo rustc
+                build-essential pkg-config cmake meson ninja-build qt6-base-dev
+                qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev
+                qml6-module-qt5compat-graphicaleffects
+            )
+            local missing_deb=() unavailable_deb=() pkg
+            for pkg in "${deb_pkgs[@]}"; do
+                case "$pkg" in
+                    cargo|rustc)
+                        if command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1; then
+                            continue
+                        fi
+                        ;;
+                esac
+                if dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+                    continue
+                fi
+                if [[ "$DRY_RUN" -eq 1 ]] || apt-cache show "$pkg" >/dev/null 2>&1; then
+                    missing_deb+=("$pkg")
+                else
+                    unavailable_deb+=("$pkg")
+                fi
+            done
+            if [[ "${#unavailable_deb[@]}" -gt 0 ]]; then
+                echo "  NOTE: Skipping unavailable APT packages for this release: ${unavailable_deb[*]}"
+            fi
+            if [[ "${#missing_deb[@]}" -gt 0 ]]; then
+                echo "==> Installing missing Debian/Ubuntu packages via apt-get: ${missing_deb[*]}"
+                run_cmd "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing_deb[@]}" || true
+            else
+                echo "==> All available Debian/Ubuntu APT dependencies are already installed"
+            fi
+            refresh_user_path
+            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
+                echo "==> Installing matugen via cargo"
+                run_cmd cargo install --locked matugen || true
+            fi
+            local missing_deb_compositor=()
+            command -v mango >/dev/null 2>&1 || missing_deb_compositor+=("mangowm (mango)")
+            command -v qs >/dev/null 2>&1 || missing_deb_compositor+=("quickshell (qs)")
+            if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1; then
+                missing_deb_compositor+=("awww (or swww)")
+            fi
+            if [[ "${#missing_deb_compositor[@]}" -gt 0 ]]; then
+                echo "NOTE: Upstream Wayland components not in standard Debian/Ubuntu APT repos: ${missing_deb_compositor[*]}" >&2
+                echo "      Build/install them from upstream (or via 'nix profile install .#aurora-deps') to run the full MangoWC + Quickshell session." >&2
             fi
             ;;
         gentoo)
@@ -545,6 +639,12 @@ install_system_deps() {
                 "dev-lang/rust|cargo"
                 "dev-qt/qtsvg|"
                 "app-shells/zsh|zsh"
+                "media-libs/fontconfig|fc-cache"
+                "x11-misc/xdg-utils|xdg-open"
+                "dev-vcs/git|git"
+                "dev-lang/python|python3"
+                "app-arch/zip|zip"
+                "app-arch/unzip|unzip"
             )
             local missing_gentoo=() entry atom cmds c cat pkg matched
             for entry in "${gentoo_checks[@]}"; do
@@ -648,9 +748,11 @@ check_dependencies() {
         if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
             if [[ "$distro" == "nixos" ]] && command -v aurora-backend >/dev/null 2>&1; then
                 echo "  Nix binaries detected on PATH; Rust toolchain not needed."
+            elif [[ "$INSTALL_DEPS" -eq 1 ]] && command -v curl >/dev/null 2>&1; then
+                echo "==> Rust toolchain not yet installed; will bootstrap via rustup before building backends."
             else
                 echo "NOTE: Rust toolchain ('cargo'/'rustc') not found; aurora-fm/aurora-backend/aurora-powerd build will be skipped." >&2
-                echo "      NixOS: 'nix profile install .#aurora-deps' | Arch/CachyOS: 'sudo pacman -S rust' | Fedora: 'sudo dnf install cargo rust' | Gentoo: 'sudo emerge dev-lang/rust'" >&2
+                echo "      NixOS: 'nix profile install .#aurora-deps' | Arch/CachyOS: 'sudo pacman -S rust' | Fedora: 'sudo dnf install cargo rust' | Debian/Ubuntu: 'sudo apt install cargo rustc' | Gentoo: 'sudo emerge dev-lang/rust'" >&2
             fi
         fi
     fi
@@ -660,7 +762,11 @@ check_dependencies() {
         echo "      Run './install.sh' (or see README.md for distro package instructions)." >&2
     fi
 
-    if [[ ( "$INSTALL_SESSION" -eq 1 || "$INSTALL_SDDM" -eq 1 || "$INSTALL_POWERD" -eq 1 ) && "$NO_SYSTEM" -eq 0 && "$EUID" -ne 0 && "$distro" != "nixos" ]]; then
+    local need_sddm_root=0
+    if [[ "$INSTALL_SDDM" == "yes" ]] || [[ "$INSTALL_SDDM" == "auto" && ( "$(command -v sddm 2>/dev/null || true)" != "" || -d /usr/share/sddm ) ]]; then
+        need_sddm_root=1
+    fi
+    if [[ ( "$INSTALL_SESSION" -eq 1 || "$need_sddm_root" -eq 1 || "$INSTALL_POWERD" -eq 1 ) && "$NO_SYSTEM" -eq 0 && "$EUID" -ne 0 && "$distro" != "nixos" ]]; then
         if ! command -v sudo >/dev/null 2>&1; then
             missing_required+=("sudo (required for system actions when not root; pass --no-system to skip)")
         fi
@@ -835,6 +941,9 @@ install_configs() {
         fedora)
             ff_variant="config-fedora.jsonc"
             ;;
+        debian)
+            ff_variant="config-debian.jsonc"
+            ;;
         arch|*)
             ff_variant="config-arch.jsonc"
             ;;
@@ -892,6 +1001,46 @@ PY
     fi
 }
 
+ensure_rust_toolchain() {
+    if [[ "$SKIP_BUILD" -eq 1 ]]; then
+        return 0
+    fi
+    if [[ "$(detect_distro_family)" == "nixos" ]]; then
+        local nix_found=0 crate nix_bin
+        for crate in aurora-fm aurora-backend aurora-powerd; do
+            nix_bin="$(command -v "$crate" 2>/dev/null || true)"
+            if [[ -n "$nix_bin" && ( "$nix_bin" == /nix/store/* || "$nix_bin" == *nix-profile* || "$nix_bin" == /run/current-system/* || "$nix_bin" == /etc/profiles/* ) ]]; then
+                nix_found=$((nix_found + 1))
+            fi
+        done
+        if [[ "$nix_found" -eq 3 ]]; then
+            return 0
+        fi
+    fi
+
+    if command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1; then
+        return 0
+    fi
+    if [[ "$INSTALL_DEPS" -eq 0 ]]; then
+        return 0
+    fi
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "WARNING: 'curl' missing; cannot bootstrap Rust toolchain via rustup." >&2
+        return 0
+    fi
+
+    echo "==> Bootstrapping Rust toolchain via official rustup (user-space)"
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "  [dry-run] curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path"
+        return 0
+    fi
+    if curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path; then
+        refresh_user_path
+    else
+        echo "WARNING: rustup bootstrap failed; install cargo & rustc manually." >&2
+    fi
+}
+
 build_rust_backends() {
     if [[ "$SKIP_BUILD" -eq 1 ]]; then
         echo "==> Skipping Rust backend builds (--skip-build)"
@@ -930,18 +1079,20 @@ build_rust_backends() {
     fi
 
     echo "==> Building zero-dependency Rust backends (aurora-fm, aurora-backend, aurora-powerd)"
-    local crate
+    local crate built_ok=() built_missing=()
     for crate in aurora-fm aurora-backend aurora-powerd; do
         if [[ "$distro" == "nixos" && -L "$CONFIG_DIR/quickshell/bin/$crate" ]]; then
+            built_ok+=("$crate")
             continue
         fi
         if [[ ! -f "$SCRIPT_DIR/rust/$crate/Cargo.toml" ]]; then
             continue
         fi
         if [[ "$DRY_RUN" -eq 1 ]]; then
-            echo "  [dry-run] cargo build --release --manifest-path $SCRIPT_DIR/rust/$crate/Cargo.toml"
+            echo "  [dry-run] cargo build --release --locked --manifest-path $SCRIPT_DIR/rust/$crate/Cargo.toml"
             echo "  [dry-run] install -Dm755 $SCRIPT_DIR/rust/$crate/target/release/$crate $CONFIG_DIR/quickshell/bin/$crate"
-        elif cargo build --release --manifest-path "$SCRIPT_DIR/rust/$crate/Cargo.toml"; then
+        elif cargo build --release --locked --manifest-path "$SCRIPT_DIR/rust/$crate/Cargo.toml" \
+            || cargo build --release --manifest-path "$SCRIPT_DIR/rust/$crate/Cargo.toml"; then
             mkdir -p "$CONFIG_DIR/quickshell/bin"
             install -Dm755 "$SCRIPT_DIR/rust/$crate/target/release/$crate" "$CONFIG_DIR/quickshell/bin/$crate"
             echo "==> Installed $CONFIG_DIR/quickshell/bin/$crate"
@@ -952,8 +1103,21 @@ build_rust_backends() {
 
     if [[ "$DRY_RUN" -eq 1 ]]; then
         echo "  [dry-run] ln -sfn aurora-fm $CONFIG_DIR/quickshell/bin/mango-fm"
-    elif [[ -x "$CONFIG_DIR/quickshell/bin/aurora-fm" ]]; then
-        ln -sfn aurora-fm "$CONFIG_DIR/quickshell/bin/mango-fm"
+    else
+        if [[ -x "$CONFIG_DIR/quickshell/bin/aurora-fm" ]]; then
+            ln -sfn aurora-fm "$CONFIG_DIR/quickshell/bin/mango-fm"
+        fi
+        for crate in aurora-fm aurora-backend aurora-powerd; do
+            if [[ -x "$CONFIG_DIR/quickshell/bin/$crate" ]] || command -v "$crate" >/dev/null 2>&1; then
+                built_ok+=("$crate")
+            else
+                built_missing+=("$crate")
+            fi
+        done
+        echo "==> Verified Rust backends (${#built_ok[@]}/3): ${built_ok[*]:-none}"
+        if [[ "${#built_missing[@]}" -gt 0 ]]; then
+            echo "WARNING: Missing Rust backends after build: ${built_missing[*]}" >&2
+        fi
     fi
 }
 
@@ -1078,7 +1242,11 @@ install_system_session() {
 }
 
 install_system_sddm() {
-    if [[ "$INSTALL_SDDM" -eq 0 ]]; then
+    if [[ "$INSTALL_SDDM" == "no" || "$INSTALL_SDDM" == "0" ]]; then
+        return 0
+    fi
+    if [[ "$INSTALL_SDDM" == "auto" ]] && ! command -v sddm >/dev/null 2>&1 && [[ ! -d /usr/share/sddm ]]; then
+        echo "==> Skipping SDDM theme (SDDM not detected on host)"
         return 0
     fi
     if [[ "$(detect_distro_family)" == "nixos" ]]; then
@@ -1158,14 +1326,18 @@ install_system_powerd() {
         echo "==> Skipping aurora-powerd service installation (--no-system)"
         return 0
     fi
-    if [[ ! -x "$CONFIG_DIR/quickshell/bin/aurora-powerd" ]]; then
-        echo "WARNING: aurora-powerd binary unavailable; skipping service installation." >&2
-        return 0
-    fi
 
     echo "==> Installing and starting aurora-powerd system service"
     if [[ "$DRY_RUN" -eq 1 ]]; then
         echo "  [dry-run] $CONFIG_DIR/quickshell/scripts/manage-powerd.sh install-service"
+        return 0
+    fi
+    if [[ ! -d /run/systemd/system ]] && ! command -v rc-service >/dev/null 2>&1; then
+        echo "NOTE: Neither active systemd nor OpenRC detected; skipping aurora-powerd service activation."
+        return 0
+    fi
+    if [[ ! -x "$CONFIG_DIR/quickshell/bin/aurora-powerd" ]] && ! command -v aurora-powerd >/dev/null 2>&1; then
+        echo "WARNING: aurora-powerd binary unavailable; skipping service installation." >&2
         return 0
     fi
     if [[ -x "$CONFIG_DIR/quickshell/scripts/manage-powerd.sh" ]]; then
@@ -1266,6 +1438,7 @@ install_system_deps
 check_dependencies
 create_backups
 install_configs
+ensure_rust_toolchain
 build_rust_backends
 install_fonts
 init_state
@@ -1279,9 +1452,23 @@ echo ""
 if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "Dry run complete. No files were modified."
 else
-    echo "Done! Welcome to Aurora Shell 2.1. Next steps:"
+    _rust_ready=()
+    _rust_miss=()
+    for _rb in aurora-fm aurora-backend aurora-powerd; do
+        if [[ -x "$CONFIG_DIR/quickshell/bin/$_rb" ]] || command -v "$_rb" >/dev/null 2>&1; then
+            _rust_ready+=("$_rb")
+        else
+            _rust_miss+=("$_rb")
+        fi
+    done
+    echo "Done! Welcome to Aurora Shell 2.1 (Arch/CachyOS, Fedora, Debian/Ubuntu, Gentoo & NixOS)."
+    echo "  Rust backends ready (${#_rust_ready[@]}/3): ${_rust_ready[*]:-none}"
+    if [[ "${#_rust_miss[@]}" -gt 0 ]]; then
+        echo "  Missing Rust backends: ${_rust_miss[*]}"
+    fi
+    echo "Next steps:"
     echo "  1. Drop wallpapers into $HOME/Pictures/Wallpapers/ for the Theme Switcher & Matugen."
-    echo "  2. Press Super+S for Aurora Settings (Split Islands, Sequoia Bar, App Store, CachyOS/Fedora Debloater & Doctor)."
+    echo "  2. Press Super+S for Aurora Settings (Split Islands, Sequoia Bar, App Store, Multi-Distro Debloater & Doctor)."
     echo "  3. Press Super+Shift+B to cycle Bar Styles, Super+Alt+S for App Store, Super+Alt+D for Debloater."
     echo "  4. Press Super+Shift+E to open aurora-fm (Dynamic File Manager) or Super+Alt+E for Quick Files."
     echo "  5. Per-device overrides live in $CONFIG_DIR/mango/local.conf and preferences in $CONFIG_DIR/quickshell/shell-prefs.json."
