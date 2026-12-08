@@ -361,6 +361,125 @@ install_zsh_plugins() {
     done
 }
 
+has_any_browser() {
+    local b
+    for b in helium firefox firefox-esr librewolf chromium chromium-browser google-chrome google-chrome-stable brave brave-browser vivaldi zen-browser qutebrowser epiphany; do
+        if command -v "$b" >/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+install_pkg_batch_resilient() {
+    local mgr="$1"
+    shift
+    local pkgs=("$@")
+    [[ "${#pkgs[@]}" -eq 0 ]] && return 0
+
+    local priv=()
+    if [[ "$EUID" -ne 0 ]]; then
+        priv=(sudo)
+    fi
+
+    local p
+    case "$mgr" in
+        pacman)
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${pkgs[@]}"
+                return 0
+            fi
+            if ! "${priv[@]}" pacman -S --needed --noconfirm "${pkgs[@]}"; then
+                echo "==> Retrying missing pacman packages individually..."
+                for p in "${pkgs[@]}"; do
+                    "${priv[@]}" pacman -S --needed --noconfirm "$p" >/dev/null 2>&1 \
+                        || echo "  NOTE: skipped unavailable pacman package: $p" >&2
+                done
+            fi
+            ;;
+        paru|yay)
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                run_cmd "$mgr" -S --needed --noconfirm "${pkgs[@]}"
+                return 0
+            fi
+            if ! "$mgr" -S --needed --noconfirm "${pkgs[@]}"; then
+                echo "==> Retrying AUR packages individually via $mgr..."
+                for p in "${pkgs[@]}"; do
+                    "$mgr" -S --needed --noconfirm "$p" >/dev/null 2>&1 \
+                        || echo "  NOTE: skipped unavailable AUR package: $p" >&2
+                done
+            fi
+            ;;
+        dnf|dnf5)
+            local dnf_skip="--skip-broken"
+            [[ "$mgr" == "dnf5" ]] && dnf_skip="--skip-unavailable"
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                run_cmd "${priv[@]}" "$mgr" install -y "$dnf_skip" "${pkgs[@]}"
+                return 0
+            fi
+            if ! "${priv[@]}" "$mgr" install -y "$dnf_skip" "${pkgs[@]}"; then
+                echo "==> Retrying Fedora packages individually via $mgr..."
+                for p in "${pkgs[@]}"; do
+                    "${priv[@]}" "$mgr" install -y "$p" >/dev/null 2>&1 \
+                        || echo "  NOTE: skipped unavailable dnf package: $p" >&2
+                done
+            fi
+            ;;
+        apt)
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                run_cmd "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${pkgs[@]}"
+                return 0
+            fi
+            if ! "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${pkgs[@]}"; then
+                echo "==> Retrying Debian/Ubuntu APT packages individually..."
+                for p in "${pkgs[@]}"; do
+                    "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$p" >/dev/null 2>&1 \
+                        || echo "  NOTE: skipped unavailable APT package: $p" >&2
+                done
+            fi
+            ;;
+        emerge)
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                run_cmd "${priv[@]}" emerge --noreplace --autounmask=y --autounmask-write=y --autounmask-continue=y "${pkgs[@]}"
+                return 0
+            fi
+            if ! "${priv[@]}" emerge --noreplace --autounmask=y --autounmask-write=y --autounmask-continue=y "${pkgs[@]}"; then
+                echo "==> Retrying Gentoo Portage atoms individually..."
+                for p in "${pkgs[@]}"; do
+                    "${priv[@]}" emerge --noreplace --autounmask=y --autounmask-write=y --autounmask-continue=y "$p" >/dev/null 2>&1 \
+                        || echo "  NOTE: skipped Portage atom: $p" >&2
+                done
+            fi
+            ;;
+        zypper)
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                run_cmd "${priv[@]}" zypper --non-interactive install --no-recommends "${pkgs[@]}"
+                return 0
+            fi
+            if ! "${priv[@]}" zypper --non-interactive install --no-recommends "${pkgs[@]}"; then
+                echo "==> Retrying openSUSE zypper packages individually..."
+                for p in "${pkgs[@]}"; do
+                    "${priv[@]}" zypper --non-interactive install --no-recommends "$p" >/dev/null 2>&1 \
+                        || echo "  NOTE: skipped unavailable zypper package: $p" >&2
+                done
+            fi
+            ;;
+        xbps)
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                run_cmd "${priv[@]}" xbps-install -Sy "${pkgs[@]}"
+                return 0
+            fi
+            if ! "${priv[@]}" xbps-install -Sy "${pkgs[@]}"; then
+                echo "==> Retrying Void xbps packages individually..."
+                for p in "${pkgs[@]}"; do
+                    "${priv[@]}" xbps-install -Sy "$p" >/dev/null 2>&1 \
+                        || echo "  NOTE: skipped unavailable xbps package: $p" >&2
+                done
+            fi
+            ;;
+    esac
+}
+
 build_upstream_wayland_stack() {
     local priv=()
     if [[ "$EUID" -ne 0 ]]; then
@@ -369,42 +488,66 @@ build_upstream_wayland_stack() {
     if [[ "$NO_SYSTEM" -eq 1 || "$SKIP_UPSTREAM_BUILD" -eq 1 ]]; then
         return 0
     fi
-    if command -v mango >/dev/null 2>&1 && command -v qs >/dev/null 2>&1 \
-        && (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1); then
+
+    local need_mango=0 need_qs=0 need_awww=0 need_matugen=0
+    command -v mango >/dev/null 2>&1 || need_mango=1
+    command -v qs >/dev/null 2>&1 || need_qs=1
+    (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) || need_awww=1
+    command -v matugen >/dev/null 2>&1 || need_matugen=1
+
+    if [[ "$need_mango" -eq 0 && "$need_qs" -eq 0 && "$need_awww" -eq 0 && "$need_matugen" -eq 0 ]]; then
         return 0
     fi
+
+    if [[ "$need_awww" -eq 1 || "$need_matugen" -eq 1 ]]; then
+        ensure_rust_toolchain
+        refresh_user_path
+    fi
+
     if [[ "$DRY_RUN" -eq 1 ]]; then
-        echo "  [dry-run] build missing upstream Wayland stack (scenefx/mangowm, quickshell, awww) into /usr/local"
+        local missing_up=()
+        [[ "$need_mango" -eq 1 ]] && missing_up+=("scenefx+mangowm")
+        [[ "$need_qs" -eq 1 ]] && missing_up+=("quickshell")
+        [[ "$need_awww" -eq 1 ]] && missing_up+=("awww")
+        [[ "$need_matugen" -eq 1 ]] && missing_up+=("matugen")
+        echo "  [dry-run] build/install missing upstream stack: ${missing_up[*]}"
         return 0
     fi
+
     if ! command -v git >/dev/null 2>&1; then
         echo "WARNING: 'git' unavailable; skipping upstream Wayland stack source build." >&2
         return 0
     fi
 
+    if [[ "$need_matugen" -eq 1 ]] && command -v cargo >/dev/null 2>&1; then
+        echo "==> Installing matugen via cargo"
+        cargo install --locked matugen || true
+        refresh_user_path
+    fi
+
     local work_dir=""
     work_dir="$(mktemp -d)"
 
-    if ! command -v mango >/dev/null 2>&1 && command -v meson >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
+    if [[ "$need_mango" -eq 1 ]] && command -v meson >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
         echo "==> Building SceneFX + MangoWC from upstream source"
         if git clone --depth=1 https://github.com/wlrfx/scenefx.git "$work_dir/scenefx" \
             && (cd "$work_dir/scenefx" && meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
-            if git clone --depth=1 https://github.com/DreamMaoMao/mangowc.git "$work_dir/mangowc" \
+            if git clone --depth=1 https://github.com/mangowm/mango.git "$work_dir/mangowc" \
                 && (cd "$work_dir/mangowc" && meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
                 "${priv[@]}" ldconfig >/dev/null 2>&1 || true
             fi
         fi
     fi
 
-    if ! command -v qs >/dev/null 2>&1 && command -v cmake >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
+    if [[ "$need_qs" -eq 1 ]] && command -v cmake >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
         echo "==> Building Quickshell from upstream source"
-        if git clone --depth=1 https://git.outfoxed.es/quickshell/quickshell.git "$work_dir/quickshell" \
+        if git clone --depth=1 https://git.outfoxxed.me/outfoxxed/quickshell.git "$work_dir/quickshell" \
             && (cd "$work_dir/quickshell" && cmake -GNinja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local && cmake --build build && "${priv[@]}" cmake --install build); then
             :
         fi
     fi
 
-    if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
+    if [[ "$need_awww" -eq 1 ]] && command -v cargo >/dev/null 2>&1; then
         echo "==> Building awww wallpaper daemon from upstream source"
         if git clone --depth=1 https://codeberg.org/LGFae/awww.git "$work_dir/awww" \
             && (cd "$work_dir/awww" && cargo build --release --locked && "${priv[@]}" install -Dm755 target/release/awww /usr/local/bin/awww && "${priv[@]}" install -Dm755 target/release/awww-daemon /usr/local/bin/awww-daemon); then
@@ -486,17 +629,24 @@ install_system_deps() {
                 return 0
             fi
             local arch_pkgs=(
-                python git foot curl wlr-randr grim slurp wl-clipboard
-                brightnessctl libnotify pipewire wireplumber pipewire-pulse
-                playerctl xdg-desktop-portal xdg-desktop-portal-wlr
-                xdg-desktop-portal-gtk gnome-keyring polkit-gnome adw-gtk-theme rust
-                pacman-contrib fontconfig xdg-utils sddm networkmanager bluez bluez-utils upower
-                qt6-svg qt6-imageformats qt6-multimedia qt6-5compat gst-plugins-good gst-plugins-bad gst-libav
-                ffmpeg mpv hunspell hunspell-en_us flatpak matugen
-                wlsunset wf-recorder hyprpicker satty pavucontrol qt6ct swaylock zip unzip
-                ttf-ibm-plex ttf-jetbrains-mono ttf-nerd-fonts-symbols
+                base-devel pkgconf cmake meson ninja
+                python git foot curl jq bc socat
+                wlr-randr grim slurp wl-clipboard brightnessctl libnotify
+                pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack playerctl pavucontrol cava
+                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs xdg-utils
+                dbus polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit
+                adw-gtk-theme papirus-icon-theme qt6ct rust
+                pacman-contrib fontconfig sddm networkmanager bluez bluez-utils upower flatpak matugen
+                qt6-declarative qt6-wayland qt6-svg qt6-imageformats qt6-multimedia qt6-5compat
+                gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav ffmpeg mpv
+                hunspell hunspell-en_us
+                wlsunset wf-recorder hyprpicker satty swaylock zip unzip p7zip
+                ttf-ibm-plex ttf-jetbrains-mono ttf-nerd-fonts-symbols noto-fonts noto-fonts-emoji
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship yazi fastfetch
             )
+            if ! has_any_browser; then
+                arch_pkgs+=(firefox)
+            fi
             local repo_arch=() missing_aur=() pkg
             for pkg in "${arch_pkgs[@]}"; do
                 case "$pkg" in
@@ -524,14 +674,28 @@ install_system_deps() {
             done
             if [[ "${#repo_arch[@]}" -gt 0 ]]; then
                 echo "==> Installing missing $distro packages via pacman: ${repo_arch[*]}"
-                run_cmd "${priv[@]}" pacman -S --needed --noconfirm "${repo_arch[@]}" || true
+                install_pkg_batch_resilient pacman "${repo_arch[@]}"
             else
                 echo "==> All official Arch/CachyOS dependencies are already installed"
             fi
 
-            pacman -Q mangowm >/dev/null 2>&1 || command -v mango >/dev/null 2>&1 || missing_aur+=("mangowm")
-            pacman -Q quickshell >/dev/null 2>&1 || pacman -Q quickshell-git >/dev/null 2>&1 || command -v qs >/dev/null 2>&1 || missing_aur+=("quickshell")
-            pacman -Q awww-git >/dev/null 2>&1 || pacman -Q awww >/dev/null 2>&1 || command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1 || missing_aur+=("awww-git")
+            if ! pacman -Q mangowm >/dev/null 2>&1 && ! pacman -Q mangowm-git >/dev/null 2>&1 && ! command -v mango >/dev/null 2>&1; then
+                if command -v pacman >/dev/null 2>&1 && pacman -Si mangowm >/dev/null 2>&1; then
+                    install_pkg_batch_resilient pacman mangowm
+                else
+                    missing_aur+=("mangowm")
+                fi
+            fi
+            if ! pacman -Q quickshell >/dev/null 2>&1 && ! pacman -Q quickshell-git >/dev/null 2>&1 && ! command -v qs >/dev/null 2>&1; then
+                if command -v pacman >/dev/null 2>&1 && pacman -Si quickshell >/dev/null 2>&1; then
+                    install_pkg_batch_resilient pacman quickshell
+                else
+                    missing_aur+=("quickshell")
+                fi
+            fi
+            if ! pacman -Q awww-git >/dev/null 2>&1 && ! pacman -Q awww >/dev/null 2>&1 && ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1; then
+                missing_aur+=("awww-git")
+            fi
 
             if [[ "${#missing_aur[@]}" -gt 0 ]]; then
                 local aur_helper=""
@@ -558,11 +722,13 @@ install_system_deps() {
                 fi
                 if [[ -n "$aur_helper" ]]; then
                     echo "==> Installing missing AUR packages via $aur_helper: ${missing_aur[*]}"
-                    run_cmd "$aur_helper" -S --needed --noconfirm "${missing_aur[@]}" || true
+                    install_pkg_batch_resilient "$aur_helper" "${missing_aur[@]}"
                 else
-                    echo "NOTE: Install AUR packages as non-root user: ${missing_aur[*]}" >&2
+                    echo "NOTE: AUR helper unavailable; missing packages will be built from source if supported: ${missing_aur[*]}" >&2
                 fi
             fi
+            refresh_user_path
+            build_upstream_wayland_stack
             ;;
         fedora)
             if [[ "$NO_SYSTEM" -eq 1 ]]; then
@@ -572,11 +738,9 @@ install_system_deps() {
             fi
             local dnf_bin="dnf"
             local dnf_plugins_pkg="dnf-plugins-core"
-            local dnf_skip_flag="--skip-broken"
             if command -v dnf5 >/dev/null 2>&1; then
                 dnf_bin="dnf5"
                 dnf_plugins_pkg="dnf5-plugins"
-                dnf_skip_flag="--skip-unavailable"
             fi
             if ! command -v mango >/dev/null 2>&1 || ! command -v qs >/dev/null 2>&1 || (! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1); then
                 if ! rpm -q "$dnf_plugins_pkg" >/dev/null 2>&1; then
@@ -587,20 +751,32 @@ install_system_deps() {
                 run_cmd "${priv[@]}" "$dnf_bin" copr enable -y errornointernet/quickshell || true
                 run_cmd "${priv[@]}" "$dnf_bin" copr enable -y scottames/awww || true
             fi
+            if ! rpm -q rpmfusion-free-release >/dev/null 2>&1; then
+                local fed_ver=""
+                fed_ver="$(rpm -E %fedora 2>/dev/null || true)"
+                if [[ -n "$fed_ver" ]]; then
+                    echo "==> Enabling RPM Fusion Free for multimedia codecs & ffmpeg"
+                    run_cmd "${priv[@]}" "$dnf_bin" install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fed_ver}.noarch.rpm" || true
+                fi
+            fi
             local fed_pkgs=(
                 mangowc quickshell awww
-                python3 git foot curl wlr-randr grim slurp wl-clipboard
-                brightnessctl libnotify pipewire pipewire-pulseaudio wireplumber playerctl
-                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-                gnome-keyring polkit-gnome adw-gtk3-theme jetbrains-mono-fonts ibm-plex-sans-fonts ibm-plex-mono-fonts
-                fontconfig xdg-utils wf-recorder starship eza
+                python3 git foot curl jq bc socat wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify dbus polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit
+                pipewire pipewire-pulseaudio pipewire-alsa pipewire-jack-audio-connection-kit wireplumber playerctl cava
+                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs xdg-utils
+                adw-gtk3-theme papirus-icon-theme jetbrains-mono-fonts ibm-plex-sans-fonts ibm-plex-mono-fonts
+                google-noto-sans-fonts google-noto-emoji-fonts fontconfig wf-recorder starship eza
                 sddm NetworkManager bluez upower flatpak
-                ffmpeg mpv hunspell hunspell-en gstreamer1-plugins-good gstreamer1-plugins-bad-free
-                qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat cargo rust
-                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep fastfetch
-                wlsunset swappy hyprpicker pavucontrol qt6ct swaylock zip unzip
-                gcc gcc-c++ cmake meson ninja-build
+                ffmpeg ffmpeg-free mpv hunspell hunspell-en gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav
+                qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat cargo rust
+                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep fastfetch yazi
+                wlsunset satty swappy hyprpicker pavucontrol qt6ct swaylock zip unzip p7zip p7zip-plugins
+                gcc gcc-c++ pkgconf-pkg-config cmake meson ninja-build
             )
+            if ! has_any_browser; then
+                fed_pkgs+=(firefox)
+            fi
             local missing_fed=() pkg
             for pkg in "${fed_pkgs[@]}"; do
                 case "$pkg" in
@@ -608,6 +784,7 @@ install_system_deps() {
                     quickshell) command -v qs >/dev/null 2>&1 && continue ;;
                     awww) (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) && continue ;;
                     cargo|rust) command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1 && continue ;;
+                    ffmpeg-free) command -v ffmpeg >/dev/null 2>&1 && continue ;;
                 esac
                 if rpm -q "$pkg" >/dev/null 2>&1; then
                     continue
@@ -616,15 +793,11 @@ install_system_deps() {
             done
             if [[ "${#missing_fed[@]}" -gt 0 ]]; then
                 echo "==> Installing missing Fedora packages via $dnf_bin: ${missing_fed[*]}"
-                run_cmd "${priv[@]}" "$dnf_bin" install -y "$dnf_skip_flag" "${missing_fed[@]}" || true
+                install_pkg_batch_resilient "$dnf_bin" "${missing_fed[@]}"
             else
                 echo "==> All Fedora RPM dependencies are already installed"
             fi
             refresh_user_path
-            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
-                echo "==> Installing matugen via cargo"
-                run_cmd cargo install --locked matugen || true
-            fi
             build_upstream_wayland_stack
             ;;
         debian)
@@ -636,22 +809,47 @@ install_system_deps() {
             echo "==> Updating APT package metadata"
             run_cmd "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
             local deb_pkgs=(
-                python3 git curl foot wlr-randr grim slurp wl-clipboard
-                brightnessctl libnotify-bin pipewire wireplumber pipewire-pulse
-                pulseaudio-utils playerctl xdg-desktop-portal
-                xdg-desktop-portal-wlr xdg-desktop-portal-gtk gnome-keyring
-                polkit-kde-agent-1 policykit-1-gnome fontconfig xdg-utils
+                python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify-bin dbus-user-session polkitd gnome-keyring udisks2 gvfs rtkit
+                pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack
+                pulseaudio-utils playerctl cava xdg-desktop-portal
+                xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs fontconfig xdg-utils
                 sddm network-manager bluez upower flatpak
-                ffmpeg mpv hunspell hunspell-en-us fonts-ibm-plex fonts-jetbrains-mono
-                gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
-                zip unzip pavucontrol qt6ct swaylock wlsunset wf-recorder swappy
+                ffmpeg mpv hunspell hunspell-en-us fonts-ibm-plex fonts-jetbrains-mono fonts-noto-core fonts-noto-color-emoji
+                gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+                adwaita-icon-theme papirus-icon-theme zip unzip p7zip-full pavucontrol qt6ct swaylock wlsunset wf-recorder swappy
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza
-                bat fd-find ripgrep fastfetch starship cargo rustc
-                build-essential pkg-config cmake meson ninja-build qt6-base-dev qt6-declarative-dev
-                qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev qml6-module-qtmultimedia
+                bat fd-find ripgrep fastfetch starship yazi cargo rustc
+                build-essential pkg-config cmake meson ninja-build qt6-base-dev qt6-declarative-dev qt6-wayland qt6-wayland-dev
+                qt6-tools-dev qt6-tools-dev-tools qt6-shadertools-dev libqt6svg6 qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev
+                qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtmultimedia
                 qml6-module-qt5compat-graphicaleffects libwayland-dev libwlroots-dev wayland-protocols
-                libdrm-dev libgbm-dev libxkbcommon-dev libpixman-1-dev libinput-dev
+                libdrm-dev libgbm-dev libxkbcommon-dev libpixman-1-dev libinput-dev libpam0g-dev libpipewire-0.3-dev
+                libjemalloc-dev libcli11-dev spirv-tools glslang-tools libdisplay-info-dev libliftoff-dev
             )
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                deb_pkgs+=(policykit-1-gnome)
+                if ! has_any_browser; then
+                    deb_pkgs+=(firefox)
+                fi
+            else
+                if apt-cache show policykit-1-gnome >/dev/null 2>&1; then
+                    deb_pkgs+=(policykit-1-gnome)
+                elif apt-cache show mate-polkit >/dev/null 2>&1; then
+                    deb_pkgs+=(mate-polkit)
+                elif apt-cache show polkit-kde-agent-1 >/dev/null 2>&1; then
+                    deb_pkgs+=(polkit-kde-agent-1)
+                fi
+                if ! has_any_browser; then
+                    if apt-cache show firefox >/dev/null 2>&1; then
+                        deb_pkgs+=(firefox)
+                    elif apt-cache show firefox-esr >/dev/null 2>&1; then
+                        deb_pkgs+=(firefox-esr)
+                    elif apt-cache show chromium >/dev/null 2>&1; then
+                        deb_pkgs+=(chromium)
+                    fi
+                fi
+            fi
             local missing_deb=() unavailable_deb=() pkg
             for pkg in "${deb_pkgs[@]}"; do
                 case "$pkg" in
@@ -675,15 +873,11 @@ install_system_deps() {
             fi
             if [[ "${#missing_deb[@]}" -gt 0 ]]; then
                 echo "==> Installing missing Debian/Ubuntu packages via apt-get: ${missing_deb[*]}"
-                run_cmd "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing_deb[@]}" || true
+                install_pkg_batch_resilient apt "${missing_deb[@]}"
             else
                 echo "==> All available Debian/Ubuntu APT dependencies are already installed"
             fi
             refresh_user_path
-            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
-                echo "==> Installing matugen via cargo"
-                run_cmd cargo install --locked matugen || true
-            fi
             build_upstream_wayland_stack
             ;;
         gentoo)
@@ -702,16 +896,29 @@ install_system_deps() {
                 "gui-apps/grim|grim"
                 "gui-apps/slurp|slurp"
                 "gui-apps/wl-clipboard|wl-copy"
+                "gui-apps/wlsunset|wlsunset"
+                "gui-apps/wf-recorder|wf-recorder"
+                "gui-apps/satty|satty"
+                "gui-apps/swaylock|swaylock"
                 "app-misc/brightnessctl|brightnessctl"
                 "x11-libs/libnotify|notify-send"
                 "net-misc/curl|curl"
+                "app-misc/jq|jq"
+                "sys-devel/bc|bc"
                 "media-video/pipewire|pactl"
                 "media-video/wireplumber|wireplumber"
                 "media-sound/playerctl|playerctl"
+                "media-sound/pavucontrol|pavucontrol"
+                "media-sound/cava|cava"
                 "sys-apps/xdg-desktop-portal|"
                 "gui-libs/xdg-desktop-portal-wlr|"
                 "sys-apps/xdg-desktop-portal-gtk|"
+                "x11-misc/xdg-user-dirs|xdg-user-dirs-update"
+                "sys-auth/polkit|pkexec"
                 "gnome-base/gnome-keyring|gnome-keyring-daemon"
+                "gnome-extra/polkit-gnome|"
+                "sys-fs/udisks|udisksctl"
+                "gnome-base/gvfs|"
                 "x11-misc/sddm|sddm"
                 "net-misc/networkmanager|nmcli"
                 "net-wireless/bluez|bluetoothctl"
@@ -722,16 +929,43 @@ install_system_deps() {
                 "app-dicts/myspell-en|"
                 "sys-apps/flatpak|flatpak"
                 "dev-lang/rust|cargo"
+                "dev-qt/qtdeclarative|"
+                "dev-qt/qtwayland|"
                 "dev-qt/qtsvg|"
+                "dev-qt/qtimageformats|"
                 "dev-qt/qtmultimedia|"
+                "dev-qt/qt5compat|"
+                "x11-misc/qt6ct|qt6ct"
+                "x11-themes/adw-gtk3|"
+                "x11-themes/papirus-icon-theme|"
+                "media-fonts/ibm-plex|"
+                "media-fonts/jetbrains-mono|"
+                "media-fonts/symbols-nerd-font|"
+                "media-fonts/noto-emoji|"
                 "app-shells/zsh|zsh"
+                "app-shells/fzf|fzf"
+                "app-shells/zoxide|zoxide"
+                "sys-apps/eza|eza"
+                "sys-apps/bat|bat"
+                "sys-apps/fd|fd"
+                "sys-apps/ripgrep|rg"
+                "app-shells/starship|starship"
+                "app-misc/yazi|yazi"
+                "app-misc/fastfetch|fastfetch"
                 "media-libs/fontconfig|fc-cache"
                 "x11-misc/xdg-utils|xdg-open"
                 "dev-vcs/git|git"
                 "dev-lang/python|python3"
                 "app-arch/zip|zip"
                 "app-arch/unzip|unzip"
+                "app-arch/p7zip|7z"
             )
+            if command -v rc-service >/dev/null 2>&1; then
+                gentoo_checks+=("sys-auth/elogind|loginctl")
+            fi
+            if ! has_any_browser; then
+                gentoo_checks+=("www-client/firefox-bin|firefox")
+            fi
             local missing_gentoo=() entry atom cmds c cat pkg matched
             for entry in "${gentoo_checks[@]}"; do
                 atom="${entry%%|*}"
@@ -764,10 +998,12 @@ install_system_deps() {
                     run_cmd "${priv[@]}" emaint sync -r guru || true
                 fi
                 echo "==> Installing missing Gentoo packages via emerge: ${missing_gentoo[*]}"
-                run_cmd "${priv[@]}" emerge --noreplace --autounmask=y --autounmask-write=y --autounmask-continue=y "${missing_gentoo[@]}" || true
+                install_pkg_batch_resilient emerge "${missing_gentoo[@]}"
             else
                 echo "==> All core Gentoo dependencies are already installed"
             fi
+            refresh_user_path
+            build_upstream_wayland_stack
             ;;
         opensuse)
             if [[ "$NO_SYSTEM" -eq 1 ]]; then
@@ -776,21 +1012,24 @@ install_system_deps() {
                 return 0
             fi
             local suse_pkgs=(
-                python3 git curl foot wlr-randr grim slurp wl-clipboard
-                brightnessctl libnotify-tools pipewire pipewire-pulseaudio wireplumber playerctl
-                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-                gnome-keyring polkit-gnome sddm NetworkManager bluez upower flatpak
+                python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify-tools polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit
+                pipewire pipewire-pulseaudio pipewire-alsa pipewire-jack wireplumber playerctl cava
+                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs
+                sddm NetworkManager bluez upower flatpak
                 ffmpeg mpv hunspell myspell-en_US
-                qt6-svg qt6-imageformats qt6-multimedia cargo rust
-                zsh fzf zoxide eza bat fd ripgrep starship fastfetch
-                pavucontrol qt6ct zip unzip gcc-c++ cmake meson ninja
+                qt6-declarative-imports qt6-wayland libQt6Svg6 qt6-svg qt6-imageformats qt6-multimedia qt6-qt5compat-imports cargo rust
+                adw-gtk3 papirus-icon-theme google-noto-coloremoji-fonts
+                zsh fzf zoxide eza bat fd ripgrep starship yazi fastfetch
+                wlsunset wf-recorder swaylock swappy pavucontrol qt6ct zip unzip 7zip
+                gcc-c++ pkg-config cmake meson ninja
             )
-            echo "==> Installing Aurora dependencies for openSUSE via zypper"
-            run_cmd "${priv[@]}" zypper --non-interactive install --no-recommends "${suse_pkgs[@]}" || true
-            refresh_user_path
-            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
-                run_cmd cargo install --locked matugen || true
+            if ! has_any_browser; then
+                suse_pkgs+=(MozillaFirefox)
             fi
+            echo "==> Installing Aurora dependencies for openSUSE via zypper"
+            install_pkg_batch_resilient zypper "${suse_pkgs[@]}"
+            refresh_user_path
             build_upstream_wayland_stack
             ;;
         void)
@@ -800,25 +1039,31 @@ install_system_deps() {
                 return 0
             fi
             local void_pkgs=(
-                python3 git curl foot wlr-randr grim slurp wl-clipboard
-                brightnessctl libnotify pipewire wireplumber playerctl
-                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-                gnome-keyring polkit-gnome sddm NetworkManager bluez upower flatpak
+                python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard
+                brightnessctl libnotify dbus elogind polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit
+                pipewire alsa-pipewire libjack-pipewire wireplumber playerctl cava
+                xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs xdg-utils
+                sddm NetworkManager bluez upower flatpak
                 ffmpeg mpv hunspell hunspell-en_US
-                qt6-svg qt6-imageformats qt6-multimedia cargo rust
-                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship fastfetch
-                pavucontrol qt6ct zip unzip base-devel cmake meson ninja pkg-config
+                qt6-declarative qt6-wayland qt6-svg qt6-imageformats qt6-multimedia qt6-5compat cargo rust
+                adw-gtk3 papirus-icon-theme noto-fonts-emoji
+                zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship yazi fastfetch
+                wlsunset wf-recorder swaylock swappy pavucontrol qt6ct zip unzip p7zip
+                base-devel cmake meson ninja pkg-config
             )
-            echo "==> Installing Aurora dependencies for Void Linux via xbps-install"
-            run_cmd "${priv[@]}" xbps-install -Sy "${void_pkgs[@]}" || true
-            refresh_user_path
-            if ! command -v matugen >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
-                run_cmd cargo install --locked matugen || true
+            if ! has_any_browser; then
+                void_pkgs+=(firefox)
             fi
+            echo "==> Installing Aurora dependencies for Void Linux via xbps-install"
+            install_pkg_batch_resilient xbps "${void_pkgs[@]}"
+            refresh_user_path
             build_upstream_wayland_stack
             ;;
         *)
-            echo "==> Automatic dependency install is not supported for this distro ($distro)."
+            echo "==> Automatic distro package mapping unavailable for '$distro'; attempting rustup + upstream builds if available."
+            if [[ "$NO_SYSTEM" -eq 0 ]]; then
+                build_upstream_wayland_stack
+            fi
             ;;
     esac
     refresh_user_path
@@ -1297,15 +1542,33 @@ enable_system_daemons() {
         return 0
     fi
 
-    if command -v flatpak >/dev/null 2>&1; then
+    if command -v xdg-user-dirs-update >/dev/null 2>&1; then
+        echo "==> Refreshing XDG user directories"
+        run_cmd xdg-user-dirs-update >/dev/null 2>&1 || true
+    fi
+    run_cmd mkdir -p "$HOME/Documents" "$HOME/Downloads" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots" "$HOME/Videos/Recordings"
+
+    if command -v flatpak >/dev/null 2>&1 || [[ "$DRY_RUN" -eq 1 && "$INSTALL_DEPS" -eq 1 ]]; then
         echo "==> Ensuring Flathub repository for Flatpak apps"
-        run_cmd flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "  [dry-run] flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo"
+        else
+            flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+        fi
     fi
 
     if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
         if systemctl --user show-environment >/dev/null 2>&1; then
-            echo "==> Enabling user PipeWire / WirePlumber audio daemons"
-            run_cmd systemctl --user enable --now pipewire pipewire-pulse wireplumber >/dev/null 2>&1 || true
+            echo "==> Enabling user PipeWire / WirePlumber / Portal daemons"
+            local usvc user_svcs=()
+            for usvc in pipewire.socket pipewire-pulse.socket pipewire.service pipewire-pulse.service wireplumber.service xdg-desktop-portal.service xdg-desktop-portal-wlr.service xdg-desktop-portal-gtk.service; do
+                if [[ "$DRY_RUN" -eq 1 ]] || systemctl --user cat "$usvc" >/dev/null 2>&1; then
+                    user_svcs+=("$usvc")
+                fi
+            done
+            if [[ "${#user_svcs[@]}" -gt 0 ]]; then
+                run_cmd systemctl --user enable --now "${user_svcs[@]}" >/dev/null 2>&1 || true
+            fi
         fi
     fi
 
@@ -1319,26 +1582,77 @@ enable_system_daemons() {
         priv=(sudo)
     fi
 
+    if command -v flatpak >/dev/null 2>&1 || [[ "$DRY_RUN" -eq 1 && "$INSTALL_DEPS" -eq 1 ]]; then
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "  [dry-run] ${priv[*]:+${priv[*]} }flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo"
+        else
+            "${priv[@]}" flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+        fi
+    fi
+
+    local target_user="${SUDO_USER:-${USER:-$(id -un)}}"
+    if command -v usermod >/dev/null 2>&1 && command -v getent >/dev/null 2>&1; then
+        local grp cur_groups=""
+        cur_groups=" $(id -nG "$target_user" 2>/dev/null || true) "
+        for grp in video input seat; do
+            if getent group "$grp" >/dev/null 2>&1 && [[ "$cur_groups" != *" $grp "* ]]; then
+                echo "==> Adding $target_user to '$grp' group for Wayland/GPU/input hardware access"
+                run_cmd "${priv[@]}" usermod -aG "$grp" "$target_user" >/dev/null 2>&1 || true
+            fi
+        done
+    fi
+
     if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
-        echo "==> Enabling core system daemons (NetworkManager, bluetooth, upower, sddm)"
+        echo "==> Enabling core system daemons (NetworkManager, bluetooth, upower, udisks2, rtkit, polkit, sddm)"
         local svc
-        for svc in NetworkManager bluetooth upower sddm; do
-            if systemctl list-unit-files "${svc}.service" >/dev/null 2>&1; then
-                if [[ "$svc" == "sddm" ]]; then
-                    run_cmd "${priv[@]}" systemctl enable "$svc" >/dev/null 2>&1 || true
-                else
-                    run_cmd "${priv[@]}" systemctl enable --now "$svc" >/dev/null 2>&1 || true
+        for svc in NetworkManager bluetooth upower udisks2 rtkit-daemon polkit; do
+            if [[ "$DRY_RUN" -eq 1 && "$INSTALL_DEPS" -eq 1 ]] || systemctl cat "${svc}.service" >/dev/null 2>&1; then
+                run_cmd "${priv[@]}" systemctl enable --now "$svc" >/dev/null 2>&1 || true
+            fi
+        done
+        if [[ "$INSTALL_SDDM" != "no" && "$INSTALL_SDDM" != "0" ]]; then
+            if [[ "$DRY_RUN" -eq 1 && "$INSTALL_DEPS" -eq 1 ]] || systemctl cat sddm.service >/dev/null 2>&1; then
+                run_cmd "${priv[@]}" systemctl enable --force sddm >/dev/null 2>&1 || true
+            fi
+        fi
+    elif command -v rc-update >/dev/null 2>&1; then
+        echo "==> Enabling OpenRC core daemons (dbus, elogind, NetworkManager, bluetooth, upower, seatd, sddm)"
+        local rcsvc
+        for rcsvc in dbus elogind NetworkManager bluetooth bluetoothd upowerd seatd; do
+            if [[ -x "/etc/init.d/${rcsvc}" ]]; then
+                run_cmd "${priv[@]}" rc-update add "$rcsvc" default >/dev/null 2>&1 || true
+                if command -v rc-service >/dev/null 2>&1; then
+                    run_cmd "${priv[@]}" rc-service "$rcsvc" start >/dev/null 2>&1 || true
                 fi
             fi
         done
-    elif command -v rc-update >/dev/null 2>&1; then
-        echo "==> Enabling OpenRC core daemons (NetworkManager, bluetooth, sddm)"
-        local rcsvc
-        for rcsvc in NetworkManager bluetooth sddm; do
-            if [[ -x "/etc/init.d/${rcsvc}" ]]; then
-                run_cmd "${priv[@]}" rc-update add "$rcsvc" default >/dev/null 2>&1 || true
+        if [[ "$INSTALL_SDDM" != "no" && "$INSTALL_SDDM" != "0" ]]; then
+            if [[ -x /etc/init.d/display-manager ]]; then
+                if [[ "$DRY_RUN" -eq 1 ]]; then
+                    echo "  [dry-run] set DISPLAYMANAGER=\"sddm\" in /etc/conf.d/display-manager and rc-update add display-manager default"
+                else
+                    if [[ -f /etc/conf.d/display-manager ]] && grep -q '^DISPLAYMANAGER=' /etc/conf.d/display-manager 2>/dev/null; then
+                        "${priv[@]}" sed -i 's/^DISPLAYMANAGER=.*/DISPLAYMANAGER="sddm"/' /etc/conf.d/display-manager || true
+                    else
+                        printf 'DISPLAYMANAGER="sddm"\n' | "${priv[@]}" tee -a /etc/conf.d/display-manager >/dev/null || true
+                    fi
+                    "${priv[@]}" rc-update add display-manager default >/dev/null 2>&1 || true
+                fi
+            elif [[ -x /etc/init.d/sddm ]]; then
+                run_cmd "${priv[@]}" rc-update add sddm default >/dev/null 2>&1 || true
+            fi
+        fi
+    elif [[ -d /etc/sv && -d /var/service ]]; then
+        echo "==> Enabling Void runit core daemons (dbus, elogind, NetworkManager, bluetoothd, polkitd, sddm)"
+        local rsvc
+        for rsvc in dbus elogind NetworkManager bluetoothd polkitd; do
+            if [[ -d "/etc/sv/${rsvc}" ]]; then
+                run_cmd "${priv[@]}" ln -sfn "/etc/sv/${rsvc}" "/var/service/${rsvc}" || true
             fi
         done
+        if [[ "$INSTALL_SDDM" != "no" && "$INSTALL_SDDM" != "0" ]] && [[ -d /etc/sv/sddm ]]; then
+            run_cmd "${priv[@]}" ln -sfn /etc/sv/sddm /var/service/sddm || true
+        fi
     fi
 }
 
@@ -1466,11 +1780,16 @@ install_system_sddm() {
     if [[ "$INSTALL_SDDM" == "no" || "$INSTALL_SDDM" == "0" ]]; then
         return 0
     fi
-    if [[ "$INSTALL_SDDM" == "auto" ]] && ! command -v sddm >/dev/null 2>&1 && [[ ! -d /usr/share/sddm ]]; then
+    local _sddm_distro=""
+    _sddm_distro="$(detect_distro_family)"
+    if [[ "$INSTALL_SDDM" == "auto" ]] \
+        && ! command -v sddm >/dev/null 2>&1 \
+        && [[ ! -d /usr/share/sddm ]] \
+        && [[ ! ( "$DRY_RUN" -eq 1 && "$INSTALL_DEPS" -eq 1 && "$NO_SYSTEM" -eq 0 && "$_sddm_distro" != "nixos" ) ]]; then
         echo "==> Skipping SDDM theme (SDDM not detected on host)"
         return 0
     fi
-    if [[ "$(detect_distro_family)" == "nixos" ]]; then
+    if [[ "$_sddm_distro" == "nixos" ]]; then
         echo "==> NixOS detected: /usr/share and /etc/sddm.conf.d are declarative."
         echo "    Set programs.aurora-shell.sddm.enable = true; in your NixOS flake/configuration.nix."
         return 0
@@ -1519,11 +1838,40 @@ install_system_sddm() {
     run_cmd "${priv[@]}" chown "$target_user" "$sddm_dst/theme.conf" "$sddm_dst/background.img"
 
     if [[ "$DRY_RUN" -eq 1 ]]; then
-        echo "  [dry-run] write /etc/sddm.conf.d/99-aurora-shell.conf ([Theme] Current=aurora-island)"
+        echo "  [dry-run] ensure [Theme] Current=aurora-island in /etc/sddm.conf.d/99-aurora-shell.conf"
         echo "  [dry-run] rm -f /etc/sddm.conf.d/99-mango-island.conf"
         echo "  [dry-run] $CONFIG_DIR/quickshell/scripts/sync-sddm-theme.sh"
     else
-        printf '[Theme]\nCurrent=aurora-island\n' | "${priv[@]}" tee /etc/sddm.conf.d/99-aurora-shell.conf >/dev/null
+        if ! "${priv[@]}" python3 - /etc/sddm.conf.d/99-aurora-shell.conf <<'PY'
+import configparser, os, sys, tempfile
+
+cfg_path = sys.argv[1]
+cp = configparser.ConfigParser(interpolation=None)
+cp.optionxform = str
+if os.path.isfile(cfg_path):
+    try:
+        cp.read(cfg_path, encoding="utf-8")
+    except Exception:
+        pass
+if not cp.has_section("Theme"):
+    cp.add_section("Theme")
+cp.set("Theme", "Current", "aurora-island")
+parent = os.path.dirname(cfg_path) or "/etc/sddm.conf.d"
+os.makedirs(parent, exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp_sddm_", text=True)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        cp.write(fh, space_around_delimiters=False)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, cfg_path)
+except Exception:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    raise
+PY
+        then
+            printf '[Theme]\nCurrent=aurora-island\n' | "${priv[@]}" tee /etc/sddm.conf.d/99-aurora-shell.conf >/dev/null
+        fi
         "${priv[@]}" chmod 644 /etc/sddm.conf.d/99-aurora-shell.conf
         if [[ -e /etc/sddm.conf.d/99-mango-island.conf ]]; then
             "${priv[@]}" rm -f /etc/sddm.conf.d/99-mango-island.conf
@@ -1553,8 +1901,8 @@ install_system_powerd() {
         echo "  [dry-run] $CONFIG_DIR/quickshell/scripts/manage-powerd.sh install-service"
         return 0
     fi
-    if [[ ! -d /run/systemd/system ]] && ! command -v rc-service >/dev/null 2>&1; then
-        echo "NOTE: Neither active systemd nor OpenRC detected; skipping aurora-powerd service activation."
+    if [[ ! -d /run/systemd/system ]] && ! command -v rc-service >/dev/null 2>&1 && [[ ! ( -d /etc/sv && -d /var/service ) ]]; then
+        echo "NOTE: Neither systemd, OpenRC, nor runit detected; skipping aurora-powerd service activation."
         return 0
     fi
     if [[ ! -x "$CONFIG_DIR/quickshell/bin/aurora-powerd" ]] && ! command -v aurora-powerd >/dev/null 2>&1; then

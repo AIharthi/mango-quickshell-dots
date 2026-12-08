@@ -1,6 +1,6 @@
 # Aurora Shell 2.1 (MangoWC + Quickshell)
 
-[![Codebase](https://img.shields.io/badge/Codebase-131%2C863%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
+[![Codebase](https://img.shields.io/badge/Codebase-132%2C237%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
 
 A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC** (`mangowm` + `scenefx`) and **Quickshell**, hardened for **NixOS, Arch Linux / CachyOS, Fedora, Debian / Ubuntu, Gentoo, openSUSE, and Void Linux** (`systemd`, `OpenRC + elogind`, and `runit`), across both **desktop PCs and laptops** with multi-monitor support.
 
@@ -92,14 +92,14 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 | Component | Files | Total Lines | Non-Blank Lines |
 | --- | ---: | ---: | ---: |
 | QML (Quickshell UI & SDDM) | 93 | 83,622 | 75,092 |
-| Shell (Bash / POSIX sh) | 26 | 13,838 | 12,671 |
+| Shell (Bash / POSIX sh) | 26 | 14,212 | 13,031 |
 | Rust (`aurora-backend`) | 24 | 18,955 | 17,872 |
 | Rust (`aurora-fm`) | 11 | 4,924 | 4,602 |
 | Rust (`aurora-editor`) | 10 | 3,505 | 3,217 |
 | Rust (`aurora-player`) | 8 | 2,060 | 1,917 |
 | Rust (`aurora-powerd`) | 6 | 1,659 | 1,513 |
 | Config, CSS Templates, Nix & CI | 48 | 3,300 | 3,054 |
-| **Total (Code & Config)** | **226** | **131,863** | **119,938** |
+| **Total (Code & Config)** | **226** | **132,237** | **120,298** |
 
 ---
 
@@ -118,10 +118,18 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 | **Aurora Zsh & CLI (Recommended)** | `zsh`, `fzf`, `zoxide`, `eza`, `bat`, `fd`, `ripgrep`, `starship`, `yazi`, `fastfetch` | Modular XDG Zsh with async Git prompt, OSC 7/133, FZF previews, live Matugen palette sync |
 | **Display Manager & System** | `sddm` (Qt6 greeter), `networkmanager` (`nmcli`), `bluez`, `upower`, `flatpak`, `wf-recorder`, `playerctl`, `brightnessctl`, `wlsunset`, `hyprpicker`, `satty`/`swappy`, `swaylock`, `pavucontrol`, `qt6ct`, `zip`, `unzip` | Configurable SDDM login theme (`aurora-island`), networking/BT/battery daemons, Flathub apps, recording, media/OSD, night light, archives |
 
-<details>
-<summary><strong>Distro Package Install Commands (NixOS, Arch Linux, Fedora, Debian / Ubuntu, Gentoo, openSUSE & Void Linux)</strong></summary>
+> **One-Command Full Auto-Install (`./install.sh`)**: You do **not** need to run manual package commands below. Running `./install.sh` automatically detects your distro (**NixOS, Arch / CachyOS, Fedora, Debian / Ubuntu, Gentoo, openSUSE, or Void Linux**), installs every runtime app, audio/video codec, Qt6 module (`qt6-wayland`, `qt6-declarative`, `qt6-svg`, `qt6-imageformats`, `qt6-multimedia`, `qt6-5compat`), `cava`, `mpv`, `ffmpeg`, `hunspell`, browser fallback (`firefox` if no browser is installed), Zsh suite & plugins, compiles/links upstream `scenefx` / `mangowm` / `quickshell` / `awww` / `matugen` when absent, compiles all 5 pure-Rust binaries, installs fonts, SDDM `aurora-island` theme, XDG user dirs, and enables systemd / OpenRC / runit, PipeWire, and Flathub daemons:
+>
+> ```bash
+> git clone https://github.com/AIharthi/mango-quickshell-dots.git
+> cd mango-quickshell-dots
+> ./install.sh
+> ```
 
-`./install.sh` automatically detects your distribution, installs runtime apps/codecs/daemons, builds missing upstream Wayland components (`scenefx`, `mangowm`, `quickshell`, `awww`), and enables system services (`NetworkManager`, `bluetooth`, `upower`, `sddm`, `pipewire`/`wireplumber`, `aurora-powerd`, Flathub). Pass `--skip-deps` if you already manage packages yourself. For manual or declarative setup:
+<details>
+<summary><strong>Manual Package Reference Only (Not Needed — ./install.sh Installs All of These Automatically Unless You Pass --skip-deps)</strong></summary>
+
+`./install.sh` automatically installs all of the following (pass `--skip-deps` only if you manage packages yourself):
 
 #### NixOS (Flakes & Home Manager)
 
@@ -163,25 +171,29 @@ nix --extra-experimental-features "nix-command flakes" profile install .#aurora-
 #### Arch Linux
 
 ```bash
-# Official repositories
+# Official repositories (installed automatically by ./install.sh)
 sudo pacman -S --needed \
-  mangowm matugen foot curl pacman-contrib fontconfig xdg-utils \
+  base-devel pkgconf cmake meson ninja \
+  mangowm matugen foot curl jq bc socat pacman-contrib fontconfig xdg-utils xdg-user-dirs \
   wlr-randr grim slurp wl-clipboard brightnessctl libnotify \
-  pipewire wireplumber pipewire-pulse playerctl \
+  pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack playerctl pavucontrol cava \
   ffmpeg mpv hunspell hunspell-en_us flatpak \
-  gst-plugins-good gst-plugins-bad gst-libav \
+  gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav \
   xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
-  gnome-keyring polkit-gnome python adw-gtk-theme rust \
-  ttf-ibm-plex ttf-jetbrains-mono ttf-nerd-fonts-symbols \
-  qt6-svg qt6-imageformats qt6-multimedia qt6-5compat
+  dbus polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit python \
+  adw-gtk-theme papirus-icon-theme qt6ct rust firefox \
+  ttf-ibm-plex ttf-jetbrains-mono ttf-nerd-fonts-symbols noto-fonts noto-fonts-emoji \
+  qt6-declarative qt6-wayland qt6-svg qt6-imageformats qt6-multimedia qt6-5compat \
+  sddm networkmanager bluez bluez-utils upower \
+  wlsunset wf-recorder hyprpicker satty swaylock zip unzip p7zip \
+  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship yazi fastfetch
 
-# AUR packages (Quickshell + awww wallpaper daemon)
+# AUR packages (paru bootstrapped & installed automatically by ./install.sh)
 yay -S --needed quickshell awww-git
 
-# SDDM Qt6 login screen + daemons & desktop extras:
-sudo pacman -S --needed sddm qt6-declarative wlsunset wf-recorder hyprpicker satty pavucontrol qt6ct bluez bluez-utils networkmanager upower swaylock zip unzip
-sudo systemctl enable --now NetworkManager bluetooth upower
-sudo systemctl enable sddm
+# Core services enabled automatically by ./install.sh:
+sudo systemctl enable --now NetworkManager bluetooth upower udisks2 rtkit-daemon polkit
+sudo systemctl enable --force sddm
 ```
 
 #### Fedora
@@ -191,26 +203,26 @@ sudo dnf install -y dnf5-plugins || sudo dnf install -y dnf-plugins-core
 sudo dnf copr enable -y dennemann/MangoWC
 sudo dnf copr enable -y errornointernet/quickshell
 sudo dnf copr enable -y scottames/awww
+sudo dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
 
 sudo dnf install -y --skip-unavailable \
   mangowc quickshell awww \
-  foot curl fontconfig xdg-utils wlr-randr grim slurp wl-clipboard brightnessctl libnotify \
-  pipewire pipewire-pulseaudio wireplumber playerctl \
-  ffmpeg mpv hunspell hunspell-en flatpak \
-  gstreamer1-plugins-good gstreamer1-plugins-bad-free \
+  foot curl jq bc socat fontconfig xdg-utils xdg-user-dirs wlr-randr grim slurp wl-clipboard brightnessctl libnotify \
+  dbus polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit \
+  pipewire pipewire-pulseaudio pipewire-alsa pipewire-jack-audio-connection-kit wireplumber playerctl cava \
+  ffmpeg mpv hunspell hunspell-en flatpak firefox \
+  gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav \
   xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
-  gnome-keyring polkit-gnome python3 adw-gtk3-theme \
-  jetbrains-mono-fonts ibm-plex-sans-fonts ibm-plex-mono-fonts \
-  qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat \
-  cargo rust
+  python3 adw-gtk3-theme papirus-icon-theme jetbrains-mono-fonts ibm-plex-sans-fonts ibm-plex-mono-fonts \
+  google-noto-sans-fonts google-noto-emoji-fonts \
+  qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat \
+  sddm wlsunset satty swappy wf-recorder hyprpicker pavucontrol qt6ct bluez NetworkManager upower swaylock zip unzip p7zip p7zip-plugins \
+  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep fastfetch yazi \
+  gcc gcc-c++ pkgconf-pkg-config cmake meson ninja-build cargo rust
 
 cargo install --locked matugen
-# Ensure ~/.cargo/bin is in your PATH
-
-# SDDM Qt6 login screen + daemons & desktop extras:
-sudo dnf install -y sddm qt6-qtdeclarative wlsunset swappy wf-recorder hyprpicker pavucontrol qt6ct bluez NetworkManager upower swaylock zip unzip
-sudo systemctl enable --now NetworkManager bluetooth upower
-sudo systemctl enable sddm
+sudo systemctl enable --now NetworkManager bluetooth upower udisks2 rtkit-daemon polkit
+sudo systemctl enable --force sddm
 ```
 
 #### Debian / Ubuntu
@@ -218,24 +230,24 @@ sudo systemctl enable sddm
 ```bash
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
-  python3 git curl foot wlr-randr grim slurp wl-clipboard \
-  brightnessctl libnotify-bin pipewire wireplumber pipewire-pulse \
-  pulseaudio-utils playerctl ffmpeg mpv hunspell hunspell-en-us flatpak \
-  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
-  sddm network-manager bluez upower xdg-desktop-portal \
-  xdg-desktop-portal-wlr xdg-desktop-portal-gtk gnome-keyring \
-  polkit-kde-agent-1 policykit-1-gnome fontconfig xdg-utils \
-  fonts-ibm-plex fonts-jetbrains-mono zip unzip pavucontrol qt6ct swaylock wlsunset wf-recorder swappy \
-  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza \
-  bat fd-find ripgrep fastfetch starship cargo rustc \
-  build-essential pkg-config cmake meson ninja-build qt6-base-dev qt6-declarative-dev \
-  qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev qml6-module-qtmultimedia \
+  python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard \
+  brightnessctl libnotify-bin dbus-user-session polkitd policykit-1-gnome gnome-keyring udisks2 gvfs rtkit \
+  pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack pulseaudio-utils playerctl cava \
+  ffmpeg mpv hunspell hunspell-en-us flatpak firefox \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+  sddm network-manager bluez upower xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
+  xdg-user-dirs fontconfig xdg-utils fonts-ibm-plex fonts-jetbrains-mono fonts-noto-core fonts-noto-color-emoji \
+  adwaita-icon-theme papirus-icon-theme zip unzip p7zip-full pavucontrol qt6ct swaylock wlsunset wf-recorder swappy \
+  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd-find ripgrep fastfetch starship yazi cargo rustc \
+  build-essential pkg-config cmake meson ninja-build qt6-base-dev qt6-declarative-dev qt6-wayland qt6-wayland-dev \
+  qt6-tools-dev qt6-tools-dev-tools qt6-shadertools-dev libqt6svg6 qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev \
+  qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtmultimedia \
   qml6-module-qt5compat-graphicaleffects libwayland-dev libwlroots-dev wayland-protocols \
-  libdrm-dev libgbm-dev libxkbcommon-dev libpixman-1-dev libinput-dev
+  libdrm-dev libgbm-dev libxkbcommon-dev libpixman-1-dev libinput-dev libpam0g-dev libpipewire-0.3-dev \
+  libjemalloc-dev libcli11-dev spirv-tools glslang-tools libdisplay-info-dev libliftoff-dev
 
-cargo install --locked matugen
-# ./install.sh automatically builds missing upstream Wayland components (scenefx, mangowm, quickshell, awww)
-# or installs everything declaratively via: nix profile install .#aurora-deps
+# ./install.sh automatically installs cargo tools (matugen) and compiles missing upstream Wayland components (scenefx, mangowm, quickshell, awww),
+# configures Flathub + SDDM + system daemons, or on NixOS-enabled hosts uses flake bundle .#aurora-deps
 ```
 
 #### Gentoo (`systemd` or `OpenRC + elogind`)
@@ -246,61 +258,48 @@ Enable the **GURU** overlay (`eselect repository enable guru && emaint sync -r g
 sudo emerge --ask --verbose \
   gui-wm/mangowm gui-apps/quickshell x11-misc/matugen gui-apps/awww \
   gui-apps/wlr-randr gui-apps/foot gui-apps/grim gui-apps/slurp \
-  gui-apps/wl-clipboard app-misc/brightnessctl x11-libs/libnotify net-misc/curl \
-  media-fonts/jetbrains-mono media-fonts/symbols-nerd-font media-libs/fontconfig x11-misc/xdg-utils \
-  x11-themes/adw-gtk3 sys-apps/xdg-desktop-portal \
-  gui-libs/xdg-desktop-portal-wlr sys-apps/xdg-desktop-portal-gtk \
-  gnome-base/gnome-keyring gnome-extra/polkit-gnome \
-  media-video/pipewire media-video/wireplumber media-sound/playerctl \
-  media-video/ffmpeg media-video/mpv app-text/hunspell app-dicts/myspell-en \
-  net-misc/networkmanager net-wireless/bluez sys-power/upower sys-apps/flatpak \
-  dev-qt/qtsvg dev-qt/qtimageformats dev-qt/qtmultimedia dev-qt/qt5compat \
-  dev-lang/rust
-
-# SDDM Qt6 login screen + full-desktop extras:
-# Ensure USE="qt6" (or distro Qt6 profile) is enabled for x11-misc/sddm so sddm-greeter-qt6 is built:
-sudo emerge --ask --verbose x11-misc/sddm dev-qt/qtdeclarative gui-apps/wlsunset gui-apps/wf-recorder gui-apps/satty gui-apps/swaylock media-sound/pavucontrol x11-misc/qt6ct app-arch/zip app-arch/unzip
-# Enable SDDM & services:
-#   systemd: sudo systemctl enable --now NetworkManager bluetooth upower && sudo systemctl enable sddm
-#   OpenRC:  set DISPLAYMANAGER="sddm" in /etc/conf.d/display-manager && sudo rc-update add display-manager default
-# OpenRC users: ensure sys-auth/elogind is installed & enabled; media-video/pipewire provides gentoo-pipewire-launcher or WirePlumber.
-# Native lock screen (LockScreen.qml) uses user-space PAM (config/quickshell/pam/lock + unix_chkpwd) and native PolkitModal uses Quickshell.Services.Polkit without extra root setup.
+  gui-apps/wl-clipboard gui-apps/wlsunset gui-apps/wf-recorder gui-apps/satty gui-apps/swaylock \
+  app-misc/brightnessctl x11-libs/libnotify net-misc/curl app-misc/jq sys-devel/bc \
+  media-fonts/ibm-plex media-fonts/jetbrains-mono media-fonts/symbols-nerd-font media-fonts/noto-emoji \
+  media-libs/fontconfig x11-misc/xdg-utils x11-misc/xdg-user-dirs x11-themes/adw-gtk3 x11-themes/papirus-icon-theme \
+  sys-apps/xdg-desktop-portal gui-libs/xdg-desktop-portal-wlr sys-apps/xdg-desktop-portal-gtk \
+  sys-auth/polkit gnome-base/gnome-keyring gnome-extra/polkit-gnome sys-fs/udisks gnome-base/gvfs \
+  media-video/pipewire media-video/wireplumber media-sound/playerctl media-sound/pavucontrol media-sound/cava \
+  media-video/ffmpeg media-video/mpv app-text/hunspell app-dicts/myspell-en www-client/firefox-bin \
+  net-misc/networkmanager net-wireless/bluez sys-power/upower sys-apps/flatpak x11-misc/sddm x11-misc/qt6ct \
+  dev-qt/qtdeclarative dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtimageformats dev-qt/qtmultimedia dev-qt/qt5compat \
+  app-shells/zsh app-shells/fzf app-shells/zoxide sys-apps/eza sys-apps/bat sys-apps/fd sys-apps/ripgrep \
+  app-shells/starship app-misc/yazi app-misc/fastfetch app-arch/zip app-arch/unzip app-arch/p7zip dev-lang/rust
 ```
 
 #### openSUSE (`Tumbleweed` / `Leap`)
 
 ```bash
 sudo zypper --non-interactive install --no-recommends \
-  python3 git curl foot wlr-randr grim slurp wl-clipboard \
-  brightnessctl libnotify-tools pipewire pipewire-pulseaudio wireplumber playerctl \
-  xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
-  gnome-keyring polkit-gnome sddm NetworkManager bluez upower flatpak \
-  ffmpeg mpv hunspell myspell-en_US \
-  qt6-svg qt6-imageformats qt6-multimedia cargo rust \
-  zsh fzf zoxide eza bat fd ripgrep starship fastfetch \
-  pavucontrol qt6ct zip unzip gcc-c++ cmake meson ninja
-
-cargo install --locked matugen
-# ./install.sh automatically builds missing upstream Wayland components (scenefx, mangowm, quickshell, awww)
-# and enables NetworkManager, bluetooth, upower, sddm, and user PipeWire/WirePlumber services.
+  python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard \
+  brightnessctl libnotify-tools polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit \
+  pipewire pipewire-pulseaudio pipewire-alsa pipewire-jack wireplumber playerctl cava \
+  xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs \
+  sddm NetworkManager bluez upower flatpak ffmpeg mpv hunspell myspell-en_US MozillaFirefox \
+  qt6-declarative-imports qt6-wayland libQt6Svg6 qt6-svg qt6-imageformats qt6-multimedia qt6-qt5compat-imports cargo rust \
+  adw-gtk3 papirus-icon-theme google-noto-coloremoji-fonts \
+  zsh fzf zoxide eza bat fd ripgrep starship yazi fastfetch \
+  wlsunset wf-recorder swaylock swappy pavucontrol qt6ct zip unzip 7zip gcc-c++ pkg-config cmake meson ninja
 ```
 
 #### Void Linux (`XBPS` + `runit` / `elogind`)
 
 ```bash
 sudo xbps-install -Sy \
-  python3 git curl foot wlr-randr grim slurp wl-clipboard \
-  brightnessctl libnotify pipewire wireplumber playerctl \
-  xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
-  gnome-keyring polkit-gnome sddm NetworkManager bluez upower flatpak \
-  ffmpeg mpv hunspell hunspell-en_US \
-  qt6-svg qt6-imageformats qt6-multimedia cargo rust \
-  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship fastfetch \
-  pavucontrol qt6ct zip unzip base-devel cmake meson ninja pkg-config
-
-cargo install --locked matugen
-# ./install.sh automatically builds missing upstream Wayland components (scenefx, mangowm, quickshell, awww)
-# and links runit services under /var/service (NetworkManager, bluetoothd, elogind, dbus, sddm).
+  python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard \
+  brightnessctl libnotify dbus elogind polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit \
+  pipewire alsa-pipewire libjack-pipewire wireplumber playerctl cava \
+  xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs xdg-utils \
+  sddm NetworkManager bluez upower flatpak ffmpeg mpv hunspell hunspell-en_US firefox \
+  qt6-declarative qt6-wayland qt6-svg qt6-imageformats qt6-multimedia qt6-5compat cargo rust \
+  adw-gtk3 papirus-icon-theme noto-fonts-emoji \
+  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd ripgrep starship yazi fastfetch \
+  wlsunset wf-recorder swaylock swappy pavucontrol qt6ct zip unzip p7zip base-devel cmake meson ninja pkg-config
 ```
 
 </details>

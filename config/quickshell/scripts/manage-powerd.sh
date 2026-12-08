@@ -91,12 +91,21 @@ daemon_installed = any(
     os.path.exists(u)
     for u in (
         "/etc/init.d/aurora-powerd",
+        "/etc/sv/aurora-powerd/run",
         "/etc/systemd/system/aurora-powerd.service",
         "/usr/lib/systemd/system/aurora-powerd.service",
         "/run/current-system/etc/systemd/system/aurora-powerd.service",
     )
 )
-init_sys = "systemd" if os.path.isdir("/run/systemd/system") else ("openrc" if shutil.which("rc-service") else "unknown")
+init_sys = (
+    "systemd"
+    if os.path.isdir("/run/systemd/system")
+    else (
+        "openrc"
+        if shutil.which("rc-service")
+        else ("runit" if (os.path.isdir("/etc/sv") and os.path.isdir("/var/service")) else "unknown")
+    )
+)
 has_pp = has_cpufreq or (ppd is not None)
 active = ppd or ("performance" if epp == "performance" or gov == "performance" else ("power-saver" if epp in ("power", "balance_power") else "balanced"))
 print(json.dumps({
@@ -225,8 +234,19 @@ EOF
         chmod 755 /etc/init.d/aurora-powerd
         rc-update add aurora-powerd default >/dev/null 2>&1 || true
         rc-service aurora-powerd restart >/dev/null 2>&1
+    elif [[ -d /etc/sv && -d /var/service ]]; then
+        mkdir -p /etc/sv/aurora-powerd
+        cat > /etc/sv/aurora-powerd/run <<'EOF'
+#!/bin/sh
+exec /usr/local/bin/aurora-powerd daemon
+EOF
+        chmod 755 /etc/sv/aurora-powerd/run
+        ln -sfn /etc/sv/aurora-powerd /var/service/aurora-powerd
+        if command -v sv >/dev/null 2>&1; then
+            sv restart aurora-powerd >/dev/null 2>&1 || true
+        fi
     else
-        echo '{"ok":false,"error":"Unsupported init system (requires systemd or OpenRC)"}'
+        echo '{"ok":false,"error":"Unsupported init system (requires systemd, OpenRC, or runit)"}'
         exit 1
     fi
 
@@ -249,6 +269,12 @@ if [[ "$CMD" == "uninstall-service" ]]; then
             rc-update del aurora-powerd default >/dev/null 2>&1 || true
         fi
         rm -f /etc/init.d/aurora-powerd
+    fi
+    if [[ -e /var/service/aurora-powerd || -d /etc/sv/aurora-powerd ]]; then
+        if command -v sv >/dev/null 2>&1; then
+            sv down aurora-powerd >/dev/null 2>&1 || true
+        fi
+        rm -rf /var/service/aurora-powerd /etc/sv/aurora-powerd
     fi
     rm -f /usr/local/bin/aurora-powerd /run/aurora-powerd.sock
     if BIN="$(find_powerd_bin 2>/dev/null)"; then
