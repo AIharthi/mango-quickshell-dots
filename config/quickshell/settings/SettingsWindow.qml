@@ -168,6 +168,7 @@ PanelWindow {
             items.push({ id: "network",   section: "Hardware", label: "Network",          icon: "󰤨", source: "NetworkPage.qml",   sub: "Ethernet Wi-Fi share, interfaces, IP/DNS presets, and Wi-Fi" });
         if (DeviceCaps.hasBluetooth)
             items.push({ id: "bluetooth", section: "Hardware", label: "Bluetooth",        icon: "󰂯", source: "BluetoothPage.qml", sub: "Adapter power and paired Bluetooth devices" });
+        items.push({     id: "phonelink", section: "Hardware", label: "Phone & Link",     icon: "󰄜", source: "PhoneLinkPage.qml", sub: "Android Quick Share over Wi-Fi and bidirectional Wi-Fi audio bridge" });
         items.push({     id: "apps",      section: "Apps & Terminal", label: "Apps & Startup", icon: "󰀻", source: "AppsPage.qml", sub: "Default browsers/editors, launcher visibility, startup commands, and env" });
         items.push({     id: "terminals", section: "Apps & Terminal", label: "Terminal & Zsh", icon: "󰆍", source: "TerminalPage.qml", sub: "Aurora Zsh prompt/plugins/tools studio and Foot terminal" });
         items.push({     id: "privacy",   section: "System",   label: "Privacy & Lock",   icon: "󰌾", source: "PrivacyPage.qml",   sub: "Clipboard, recent history, sensors, idle lock, and SDDM sync" });
@@ -209,7 +210,8 @@ PanelWindow {
                     { groupId: "audio",     label: "Audio",            icon: "󰋋", pages: ["audio"],     defaultActive: false },
                     { groupId: "input",     label: "Input & Touchpad", icon: "󰌌", pages: ["input"],     defaultActive: false },
                     { groupId: "network",   label: "Network",          icon: "󰤨", pages: ["network"],   defaultActive: false },
-                    { groupId: "bluetooth", label: "Bluetooth",        icon: "󰂯", pages: ["bluetooth"], defaultActive: false }
+                    { groupId: "bluetooth", label: "Bluetooth",        icon: "󰂯", pages: ["bluetooth"], defaultActive: false },
+                    { groupId: "phonelink", label: "Phone & Link",     icon: "󰄜", pages: ["phonelink"], defaultActive: false }
                 ]
             },
             {
@@ -321,6 +323,8 @@ PanelWindow {
         { label: "Keyboard, Mouse & Touchpad",        pageId: "input",        subTab: "",          keywords: "keyboard layout repeat mouse left handed touchpad msi i2c fix" },
         { label: "Ethernet Wi-Fi Share & Network",    pageId: "network",      subTab: "",          keywords: "network ethernet ip gateway dns nmcli wifi ssid share bridge dhcp" },
         { label: "Bluetooth Devices",                 pageId: "bluetooth",    subTab: "",          keywords: "bluetooth pair connect audio device" },
+        { label: "Android Quick Share (Wi-Fi Files)", pageId: "phonelink",    subTab: "quickshare",keywords: "android quick share quicksend nearby share wifi file transfer send receive" },
+        { label: "Wi-Fi Audio Bridge (Android)",      pageId: "phonelink",    subTab: "audio",     keywords: "wifi audio android virtual mic speaker bridge stream output input apk" },
         { label: "Default Apps, Startup & Env Vars",  pageId: "apps",         subTab: "",          keywords: "default browser terminal editor hidden apps launcher startup exec_once env" },
         { label: "Aurora Zsh, Default Shell & Plugins", pageId: "terminals",    subTab: "zsh",       keywords: "zsh oh-my starship prompt autosuggestions syntax highlighting fzf zoxide eza bat yazi aliases default shell bash chsh login shell" },
         { label: "Foot Terminal Settings",           pageId: "terminals",    subTab: "foot",      keywords: "terminal foot opacity alpha padding cursor blink scrollback" },

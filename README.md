@@ -1,6 +1,6 @@
 # Aurora Shell 2.1 (MangoWC + Quickshell)
 
-[![Codebase](https://img.shields.io/badge/Codebase-132%2C698%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
+[![Codebase](https://img.shields.io/badge/Codebase-141%2C115%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
 
 A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC** (`mangowm` + `scenefx`) and **Quickshell**, hardened for **NixOS, Arch Linux / CachyOS, Fedora, Debian / Ubuntu, Gentoo, openSUSE, and Void Linux** (`systemd`, `OpenRC + elogind`, and `runit`), across both **desktop PCs and laptops** with multi-monitor support.
 
@@ -41,6 +41,7 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 - **Organized Categorized Aurora Settings (`Super + S`)**: Labeled 5-section sidebar (**Look & Shell**, **Workspace**, **Hardware**, **Apps & Terminal**, **System**) with inline `Ctrl+K`/`Ctrl+F` search (deep-linking straight to inner tabs), smart grouped **Top Bar** switcher, **Login & SDDM**, **Files & Capture**, warm RAM panel caching (`warmPanelCache`), **UI Animation Speed**, **Terminal & Zsh Studio** (`Foot` + `Aurora Zsh`), **App Store**, **Debloater** (`Super + Alt + D`), **System Doctor**, and Backup/Safe Resets.
 - **Modular XDG Aurora Zsh Customization (`config/zsh/` + `config/starship.toml`)**: Clean XDG setup linked via `~/.zshenv` (`ZDOTDIR=~/.config/zsh`) featuring a zero-blocking async Git worker prompt, **Foot** OSC 7 & OSC 133 shell integration, live wallpaper/Matugen `zstat` theme hot-reload (including FZF + syntax highlighting colors), 24h cached styled completion menu, power ZLE shortcuts (`Esc Esc` sudo toggle, `Ctrl+Z` fg resume, `Ctrl+O` Wayland clipboard copy), Gentoo/Arch/Fedora helpers, Starship preset & plugins.
 - **Full Cross-Distro Auto-Installer (`install.sh`)**: Automatically installs full runtime apps, codecs, Qt6 Multimedia, `hunspell`, `sddm`, polkit, NetworkManager/BlueZ/UPower, PipeWire/WirePlumber, Flatpak + Flathub, and daemons across **NixOS**, **Arch / CachyOS**, **Fedora**, **Debian / Ubuntu**, **Gentoo**, **openSUSE**, and **Void Linux** (including upstream source builds for `scenefx`/`mangowm`/`quickshell`/`awww`/`matugen` when missing from distro repos), bootstraps `rustup` if absent, builds all **5** `--locked` std-only Rust crates (`aurora-fm`, `aurora-backend`, `aurora-powerd`, `aurora-editor`, `aurora-player`), links `~/.local/bin/` & `.desktop` entries, and configures SDDM & services.
+- **Android Quick Share & Bidirectional Wi-Fi Audio Bridge (`rust/aurora-link` + [`AIharthi/aurora-link-android`](https://github.com/AIharthi/aurora-link-android))**: Zero-dependency `std`-only Rust daemon (`#![forbid(unsafe_code)]`) implementing Google/Samsung **Android Quick Share** (`_FC9F5ED42C8A._tcp`, UKEY2 P-256 ECDH + SecureMessage AES-256-CBC/HMAC-SHA256 + 4-digit PIN consent) to receive and send files/text over local Wi-Fi with no extra phone app, plus a low-latency **Wi-Fi Audio Bridge** (`PC Output -> Android Speaker`, `Android Mic -> PipeWire Virtual Mic`, `Android Audio -> PC Speakers`) paired with the companion Material 3 Android APK in [`AIharthi/aurora-link-android`](https://github.com/AIharthi/aurora-link-android).
 - **Zero-Dependency Rust File Manager (`rust/aurora-fm`)**: `std`-only pure Rust backend (`Cargo.lock` tracked) with **Batch Rename** modal (`F2` + atomic undo), **Properties & 3×3 Chmod Matrix** modal (`Alt+Return`), async **Git Status**, streaming SHA-256 checksums, folder sizing, customizable UI (`List`, `Grid`, `Miller`, `Dual-Pane F3`), archives, Lightbox, XDG Trash, and 1-click launch to **Aurora Writer** / **Aurora Video Player**. See [`docs/FILE_MANAGER.md`](docs/FILE_MANAGER.md).
 - **Idempotent Multi-Machine Configs**: Machine-specific overrides stay in `~/.config/mango/local.conf` (`source_optional`) and `~/.config/quickshell/shell-prefs.json`, preserved cleanly across `./install.sh` re-runs.
 
@@ -70,7 +71,8 @@ A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC**
 │   ├── aurora-backend/           # Zero-dependency std-only Rust backend (SDDM manager, Sleep Timer, telemetry, store, debloat, weather, doctor)
 │   ├── aurora-powerd/            # Zero-dependency std-only Rust power profile & cpufreq daemon
 │   ├── aurora-editor/            # Zero-dependency std-only Rust school & career editor engine (Markdown, citations, PDF/RTF/HTML export)
-│   └── aurora-player/            # Zero-dependency std-only Rust video player backend (ffprobe, SRT/VTT subtitles, library, bookmarks, mpv handoff)
+│   ├── aurora-player/            # Zero-dependency std-only Rust video player backend (ffprobe, SRT/VTT subtitles, library, bookmarks, mpv handoff)
+│   └── aurora-link/              # Zero-dependency std-only Rust Android Quick Share & bidirectional Wi-Fi audio bridge daemon
 ├── config/
 │   ├── mango/                    # MangoWC config, mode.conf, theme.conf, autostart.sh
 │   ├── quickshell/               # shell.qml, Theme, ShellState, components/, settings/, files/, editor/, player/, scripts/
@@ -91,15 +93,16 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 
 | Component | Files | Total Lines | Non-Blank Lines |
 | --- | ---: | ---: | ---: |
-| QML (Quickshell UI & SDDM) | 93 | 83,686 | 75,152 |
-| Shell (Bash / POSIX sh) | 26 | 14,227 | 13,045 |
-| Rust (`aurora-backend`) | 24 | 19,337 | 18,222 |
+| QML (Quickshell UI & SDDM) | 94 | 85,013 | 76,322 |
+| Shell (Bash / POSIX sh) | 27 | 14,292 | 13,105 |
+| Rust (`aurora-backend`) | 24 | 19,339 | 18,224 |
 | Rust (`aurora-fm`) | 11 | 4,924 | 4,602 |
 | Rust (`aurora-editor`) | 10 | 3,505 | 3,217 |
 | Rust (`aurora-player`) | 8 | 2,060 | 1,917 |
 | Rust (`aurora-powerd`) | 6 | 1,659 | 1,513 |
-| Config, CSS Templates, Nix & CI | 48 | 3,300 | 3,054 |
-| **Total (Code & Config)** | **226** | **132,698** | **120,722** |
+| Rust (`aurora-link`) | 11 | 6,992 | 6,533 |
+| Config, CSS Templates, Nix & CI | 49 | 3,331 | 3,081 |
+| **Total (Code & Config)** | **240** | **141,115** | **128,514** |
 
 ---
 
@@ -110,13 +113,13 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 | Category | Tools / Packages | Purpose |
 | --- | --- | --- |
 | **Core (Required)** | `mango` (`mangowm` + `scenefx`), `quickshell` (`qs`), `python3`, `qt6-svg`, `qt6-imageformats`, `qt6-multimedia`, `qt6-5compat` | Compositor, QML bar/island/lock/polkit/settings/player, helper backend scripts |
-| **Build (Rust Backends)** | `cargo` + `rustc` (auto-bootstrapped via `rustup` if absent) | Compiles all 5 zero-dependency Rust backends (`aurora-fm`, `aurora-backend`, `aurora-powerd`, `aurora-editor`, `aurora-player`) offline |
+| **Build (Rust Backends)** | `cargo` + `rustc` (auto-bootstrapped via `rustup` if absent) | Compiles all 6 zero-dependency Rust backends (`aurora-fm`, `aurora-backend`, `aurora-powerd`, `aurora-editor`, `aurora-player`, `aurora-link`) offline |
 | **Writer & Video Player** | `mpv`, `ffmpeg` (`ffprobe`), `hunspell` + dictionaries, `qt6-multimedia` | Cinema playback (`QtMultimedia` + `mpv` handoff), track/chapter probe, frame capture, school/career spellcheck |
 | **Theming & Wallpapers** | `matugen`, `awww` (or `swww`), `adw-gtk-theme` / `adw-gtk3` | Material You wallpaper extraction, Wayland transitions, GTK/Qt6/Zed/SDDM sync |
 | **Audio & Displays** | `pipewire`, `wireplumber`, `pipewire-pulse` (`pactl`), `wlr-randr` | Volume/mic mixer sliders, sink cycler, audio fade on sleep timer, per-monitor layout, scaling, VRR |
 | **Utilities (Recommended)** | `grim`, `slurp`, `wl-clipboard` (`wl-copy`, `wl-paste`), `libnotify`, `gnome-keyring`, `xdg-desktop-portal{,-wlr,-gtk}`, `foot`, `curl` | Area/window/full screenshots, color picker, clipboard history, weather/lyrics fetch, keyring |
 | **Aurora Zsh & CLI (Recommended)** | `zsh`, `fzf`, `zoxide`, `eza`, `bat`, `fd`, `ripgrep`, `starship`, `yazi`, `fastfetch` | Modular XDG Zsh with async Git prompt, OSC 7/133, FZF previews, live Matugen palette sync |
-| **Display Manager & System** | `sddm` (Qt6 greeter), `networkmanager` (`nmcli`), `bluez`, `upower`, `flatpak`, `wf-recorder`, `playerctl`, `brightnessctl`, `wlsunset`, `hyprpicker`, `satty`/`swappy`, `swaylock`, `pavucontrol`, `qt6ct`, `zip`, `unzip` | Configurable SDDM login theme (`aurora-island`), networking/BT/battery daemons, Flathub apps, recording, media/OSD, night light, archives |
+| **Display Manager & System** | `sddm` (Qt6 greeter), `networkmanager` (`nmcli`), `bluez`, `avahi`, `upower`, `flatpak`, `wf-recorder`, `playerctl`, `brightnessctl`, `wlsunset`, `hyprpicker`, `satty`/`swappy`, `swaylock`, `pavucontrol`, `qt6ct`, `zip`, `unzip` | Configurable SDDM login theme (`aurora-island`), networking/BT/mDNS/battery daemons, Flathub apps, recording, media/OSD, night light, archives |
 
 > **One-Command Full Auto-Install (`./install.sh`)**: You do **not** need to run manual package commands below. Running `./install.sh` automatically detects your distro (**NixOS, Arch / CachyOS, Fedora, Debian / Ubuntu, Gentoo, openSUSE, or Void Linux**), installs every runtime app, audio/video codec, Qt6 module (`qt6-wayland`, `qt6-declarative`, `qt6-svg`, `qt6-imageformats`, `qt6-multimedia`, `qt6-5compat`), `cava`, `mpv`, `ffmpeg`, `hunspell`, browser fallback (`firefox` if no browser is installed), Zsh suite & plugins, compiles/links upstream `scenefx` / `mangowm` / `quickshell` / `awww` / `matugen` when absent, compiles all 5 pure-Rust binaries, installs fonts, SDDM `aurora-island` theme, XDG user dirs, and enables systemd / OpenRC / runit, PipeWire, and Flathub daemons:
 >

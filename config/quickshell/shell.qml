@@ -189,6 +189,29 @@ ShellRoot {
         root.settingsOpen = true;
     }
 
+    function openPhoneLink(subTab: string): void {
+        if (subTab === "quickshare" || subTab === "audio")
+            ShellState.pendingPhoneLinkSubTab = subTab;
+        root.openSettings("phonelink");
+    }
+
+    function quickShareSend(pathsJsonOrSingle: string): void {
+        const raw = String(pathsJsonOrSingle || "").trim();
+        let list = [];
+        if (raw.startsWith("[")) {
+            try {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed))
+                    list = parsed.map(x => String(x || "").trim()).filter(x => x.length > 0);
+            } catch (err) {}
+        } else if (raw.length > 0) {
+            list = [raw];
+        }
+        ShellState.pendingQuickShareFiles = list;
+        ShellState.pendingPhoneLinkSubTab = "quickshare";
+        root.openSettings("phonelink");
+    }
+
     function closeSettings(): void {
         root.settingsOpen = false;
         if (root._settingsLoaded)
@@ -1396,6 +1419,9 @@ ShellRoot {
         function cycleBarUiStyle(): void { ShellState.cycleBarUiStyle(); }
         function toggleSettings(): void { root.toggleSettings(); }
         function openSettings(page: string): void { root.openSettings(page); }
+        function openPhoneLink(): void { root.openPhoneLink(""); }
+        function openPhoneLinkTab(tab: string): void { root.openPhoneLink(tab); }
+        function quickShareSend(path: string): void { root.quickShareSend(path); }
         function openDoctor(): void { root.openSettings("system"); }
         function closeSettings(): void { root.closeSettings(); }
         function toggleStore(): void { root.toggleStore(); }
@@ -1494,6 +1520,9 @@ ShellRoot {
         function cycleBarUiStyle(): void { ShellState.cycleBarUiStyle(); }
         function toggleSettings(): void { root.toggleSettings(); }
         function openSettings(page: string): void { root.openSettings(page); }
+        function openPhoneLink(): void { root.openPhoneLink(""); }
+        function openPhoneLinkTab(tab: string): void { root.openPhoneLink(tab); }
+        function quickShareSend(path: string): void { root.quickShareSend(path); }
         function openDoctor(): void { root.openSettings("system"); }
         function closeSettings(): void { root.closeSettings(); }
         function toggleStore(): void { root.toggleStore(); }

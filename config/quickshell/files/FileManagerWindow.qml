@@ -3091,6 +3091,7 @@ PanelWindow {
                             if (!e.isDir && String(e.category || "") === "video") items.push({ act: "play_player", label: "Play in Aurora Player", icon: "󰕧" });
                             if (!e.isDir) items.push({ act: "writer", label: "Open in Aurora Writer", icon: "󰈙" });
                             if (!e.isDir) items.push({ act: "edit", label: "Open in Editor", icon: "󰅩" });
+                            if (!e.isDir) items.push({ act: "quick_share", label: selLen > 1 ? ("Quick Share " + selLen + " Files to Android") : "Quick Share to Android", icon: "󰒢" });
                             if (e.isDir) items.push({ act: "term", label: "Open Terminal Here", icon: "󰆍" });
                             if (e.isDir) items.push({ act: "newtab", label: "Open in New Tab", icon: "󰐕" });
                             if (String(e.category || "") === "image") items.push({ act: "wallpaper", label: "Set as Wallpaper", icon: "󰸉" });
@@ -3158,6 +3159,11 @@ PanelWindow {
                                 else if (act === "play_player") Quickshell.execDetached(["qs", "ipc", "call", "island", "openPlayer", String(e.path)]);
                                 else if (act === "writer") Quickshell.execDetached(["qs", "ipc", "call", "island", "openEditor", String(e.path)]);
                                 else if (act === "edit") backend.openWith(String(e.path), ShellState.defaultEditor, null);
+                                else if (act === "quick_share") {
+                                    const sel = root.activeSelectionPaths();
+                                    const paths = (sel && sel.length > 0) ? sel : [String(e.path)];
+                                    Quickshell.execDetached(["qs", "ipc", "call", "aurora", "quickShareSend", JSON.stringify(paths)]);
+                                }
                                 else if (act === "term") backend.openTerminal(String(e.path), null);
                                 else if (act === "newtab") root.addTab(String(e.path));
                                 else if (act === "wallpaper") { Theme.applyWallpaperWithCurrentMode(String(e.path)); root.showToast("Applied wallpaper", false); }

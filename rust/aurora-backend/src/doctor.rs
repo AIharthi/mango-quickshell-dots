@@ -58,6 +58,7 @@ fn check_bins(qs_dir: &Path) -> CheckItem {
     let be = qs_dir.join("bin/aurora-backend").exists() || which("aurora-backend").is_some();
     let ed = qs_dir.join("bin/aurora-editor").exists() || which("aurora-editor").is_some();
     let pl = qs_dir.join("bin/aurora-player").exists() || which("aurora-player").is_some();
+    let lk = qs_dir.join("bin/aurora-link").exists() || which("aurora-link").is_some();
     let pd = qs_dir.join("bin/aurora-powerd").exists()
         || Path::new("/usr/local/bin/aurora-powerd").exists()
         || which("aurora-powerd").is_some();
@@ -70,6 +71,7 @@ fn check_bins(qs_dir: &Path) -> CheckItem {
         ("aurora-powerd", pd),
         ("aurora-editor", ed),
         ("aurora-player", pl),
+        ("aurora-link", lk),
     ] {
         if ok {
             present.push(name);
@@ -83,7 +85,7 @@ fn check_bins(qs_dir: &Path) -> CheckItem {
             id: "aurora-bins",
             label: "Aurora Rust Backends",
             status: "ok",
-            detail: "All 5 Rust backends & apps installed".to_string(),
+            detail: "All 6 Rust backends & apps installed".to_string(),
         }
     } else if !present.is_empty() {
         CheckItem {

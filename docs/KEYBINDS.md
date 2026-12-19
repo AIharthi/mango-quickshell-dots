@@ -38,6 +38,7 @@ Default compositor keybindings live in [`config/mango/config.conf`](../config/ma
 | `Super + Alt + G` | Toggle Interactive Desktop Widgets Layer (`toggleWidgets`) |
 | `Super + Alt + V` | Toggle Live Audio Spectrum Visualizer (`toggleSpectrum`) |
 | `Super + Alt + Y` | Toggle Synced Track Lyrics (`toggleLyrics`) |
+| `Super + Alt + Q` | Open Phone & Link (Android Quick Share & Wi-Fi Audio Bridge) (`openPhoneLink`) |
 | `Super + Shift + L` | Lock screen (`lock.sh`: native `WlSessionLock` PAM screen, or `hyprlock`/`swaylock`/`waylock` fallback) |
 | `Super + Shift + S` | Toggle Capture Studio (`CaptureHubModal.qml` gallery, preview lightbox, modes, recordings) |
 | `Print` / `Super + =` | Interactive Photo/Video Snip Overlay (`SnipOverlay.qml`: 2-tap corners, drag/resize handles, window hover, freeze-frame) |
@@ -188,7 +189,10 @@ qs ipc call aurora syncRecordingState
 qs ipc call aurora cycleMediaPlayer
 qs ipc call aurora toggleNightLight
 qs ipc call aurora toggleSettings
-qs ipc call aurora openSettings <appearance|themes|island|split|sequoia|showcase|shell|windows|input|shortcuts|notifications|apps|audio|displays|network|bluetooth|terminals|privacy|sddm|monitor|store|debloat|system>
+qs ipc call aurora openSettings <appearance|themes|island|split|sequoia|showcase|shell|windows|input|shortcuts|notifications|apps|audio|displays|network|bluetooth|phonelink|terminals|privacy|sddm|monitor|store|debloat|system>
+qs ipc call aurora openPhoneLink
+qs ipc call aurora openPhoneLinkTab <quickshare|audio>
+qs ipc call aurora quickShareSend <path|json-array>
 qs ipc call aurora openDoctor
 qs ipc call aurora closeSettings
 qs ipc call aurora toggleStore

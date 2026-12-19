@@ -120,6 +120,10 @@ in {
             source = "${auroraPkgs.aurora-player}/bin/aurora-player";
             force = true;
           };
+          "quickshell/bin/aurora-link" = {
+            source = "${auroraPkgs.aurora-link}/bin/aurora-link";
+            force = true;
+          };
         }
     );
   };

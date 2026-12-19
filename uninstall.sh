@@ -177,7 +177,10 @@ done
 if [[ -e "$CONFIG_DIR/starship.toml" || -L "$CONFIG_DIR/starship.toml" ]]; then
     run_cmd rm -f "$CONFIG_DIR/starship.toml"
 fi
-for bin_name in aurora-fm aurora-editor aurora-player; do
+if [[ "$DRY_RUN" -eq 0 ]]; then
+    pkill -u "$(id -u)" -f 'aurora-link daemon' >/dev/null 2>&1 || true
+fi
+for bin_name in aurora-fm aurora-editor aurora-player aurora-link; do
     if [[ -e "$HOME/.local/bin/$bin_name" || -L "$HOME/.local/bin/$bin_name" ]]; then
         run_cmd rm -f "$HOME/.local/bin/$bin_name"
     fi

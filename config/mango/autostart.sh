@@ -76,6 +76,13 @@ if ! pgrep -u "$UID_CUR" -f 'aurora-backend clipboard watch|manage-clipboard\.sh
     fi
 fi
 
+# Phone & Link Daemon (Android Quick Share + Wi-Fi Audio Bridge)
+if ! pgrep -u "$UID_CUR" -f 'aurora-link daemon' >/dev/null 2>&1; then
+    if [[ -x "${CONFIG_BASE}/quickshell/scripts/manage-link.sh" ]]; then
+        "${CONFIG_BASE}/quickshell/scripts/manage-link.sh" ensure </dev/null >/dev/null 2>&1 &
+    fi
+fi
+
 # Wallpaper daemon (prefer already-running daemon, else awww -> swww)
 if ! pgrep -u "$UID_CUR" -x awww-daemon >/dev/null 2>&1 && ! pgrep -u "$UID_CUR" -x swww-daemon >/dev/null 2>&1; then
     if command -v awww-daemon >/dev/null 2>&1; then

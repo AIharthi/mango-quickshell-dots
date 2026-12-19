@@ -98,6 +98,8 @@ Singleton {
     property string sddmCustomBg: ""
     property real sddmScrimOpacity: 0.68
     property real sddmCardOpacity: 0.84
+    property var pendingQuickShareFiles: []
+    property string pendingPhoneLinkSubTab: ""
     property bool sddmShowClock: true
     property bool sddmShowDate: true
     property bool sddmShowGreeting: true

@@ -44,7 +44,7 @@ Options:
   --reload              Reload live MangoWC config and restart qs -d after installing
   --dry-run             Print planned actions without modifying files, building, or running sudo
   --no-system           Skip root/system actions (package managers/daemons/session/sddm/powerd/chsh)
-  --skip-build          Skip compiling rust/aurora-{fm,backend,powerd,editor,player}
+  --skip-build          Skip compiling rust/aurora-{fm,backend,powerd,editor,player,link}
   --skip-fonts          Skip installing bundled fonts into ~/.local/share/fonts
   --skip-daemons        Skip enabling NetworkManager, bluetooth, upower, SDDM, PipeWire & Flathub
   --with-session        Install /usr/local/bin/mango-session and
@@ -636,7 +636,7 @@ install_system_deps() {
                 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs xdg-utils
                 dbus polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit
                 adw-gtk-theme papirus-icon-theme qt6ct rust
-                pacman-contrib fontconfig sddm networkmanager bluez bluez-utils upower flatpak matugen
+                pacman-contrib fontconfig sddm networkmanager bluez bluez-utils avahi upower flatpak matugen
                 qt6-declarative qt6-wayland qt6-svg qt6-imageformats qt6-multimedia qt6-5compat
                 gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav ffmpeg mpv
                 hunspell hunspell-en_us
@@ -767,7 +767,7 @@ install_system_deps() {
                 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs xdg-utils
                 adw-gtk3-theme papirus-icon-theme jetbrains-mono-fonts ibm-plex-sans-fonts ibm-plex-mono-fonts
                 google-noto-sans-fonts google-noto-emoji-fonts fontconfig wf-recorder starship eza
-                sddm NetworkManager bluez upower flatpak
+                sddm NetworkManager bluez avahi-tools upower flatpak
                 ffmpeg ffmpeg-free mpv hunspell hunspell-en gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav
                 qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats qt6-qtmultimedia qt6-qt5compat cargo rust
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep fastfetch yazi
@@ -814,7 +814,7 @@ install_system_deps() {
                 pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack
                 pulseaudio-utils playerctl cava xdg-desktop-portal
                 xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs fontconfig xdg-utils
-                sddm network-manager bluez upower flatpak
+                sddm network-manager bluez avahi-utils upower flatpak
                 ffmpeg mpv hunspell hunspell-en-us fonts-ibm-plex fonts-jetbrains-mono fonts-noto-core fonts-noto-color-emoji
                 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
                 adwaita-icon-theme papirus-icon-theme zip unzip p7zip-full pavucontrol qt6ct swaylock wlsunset wf-recorder swappy
@@ -922,6 +922,7 @@ install_system_deps() {
                 "x11-misc/sddm|sddm"
                 "net-misc/networkmanager|nmcli"
                 "net-wireless/bluez|bluetoothctl"
+                "net-dns/avahi|avahi-publish"
                 "sys-power/upower|upower"
                 "media-video/ffmpeg|ffmpeg"
                 "media-video/mpv|mpv"
@@ -1016,7 +1017,7 @@ install_system_deps() {
                 brightnessctl libnotify-tools polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit
                 pipewire pipewire-pulseaudio pipewire-alsa pipewire-jack wireplumber playerctl cava
                 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs
-                sddm NetworkManager bluez upower flatpak
+                sddm NetworkManager bluez avahi-tools upower flatpak
                 ffmpeg mpv hunspell myspell-en_US
                 qt6-declarative-imports qt6-wayland libQt6Svg6 qt6-svg qt6-imageformats qt6-multimedia qt6-qt5compat-imports cargo rust
                 adw-gtk3 papirus-icon-theme google-noto-coloremoji-fonts
@@ -1043,7 +1044,7 @@ install_system_deps() {
                 brightnessctl libnotify dbus elogind polkit polkit-gnome gnome-keyring udisks2 gvfs rtkit
                 pipewire alsa-pipewire libjack-pipewire wireplumber playerctl cava
                 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs xdg-utils
-                sddm NetworkManager bluez upower flatpak
+                sddm NetworkManager bluez avahi-tools upower flatpak
                 ffmpeg mpv hunspell hunspell-en_US
                 qt6-declarative qt6-wayland qt6-svg qt6-imageformats qt6-multimedia qt6-5compat cargo rust
                 adw-gtk3 papirus-icon-theme noto-fonts-emoji
@@ -1123,7 +1124,7 @@ check_dependencies() {
         return 0
     fi
 
-    if [[ "$SKIP_BUILD" -eq 0 && ( -f "$SCRIPT_DIR/rust/aurora-fm/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-backend/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-powerd/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-editor/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-player/Cargo.toml" ) ]]; then
+    if [[ "$SKIP_BUILD" -eq 0 && ( -f "$SCRIPT_DIR/rust/aurora-fm/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-backend/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-powerd/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-editor/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-player/Cargo.toml" || -f "$SCRIPT_DIR/rust/aurora-link/Cargo.toml" ) ]]; then
         if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
             if [[ "$distro" == "nixos" ]] && command -v aurora-backend >/dev/null 2>&1; then
                 echo "  Nix binaries detected on PATH; Rust toolchain not needed."
@@ -1401,7 +1402,7 @@ ensure_rust_toolchain() {
     fi
     if [[ "$(detect_distro_family)" == "nixos" ]]; then
         local nix_found=0 crate nix_bin
-        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
+        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player aurora-link; do
             nix_bin="$(command -v "$crate" 2>/dev/null || true)"
             if [[ -n "$nix_bin" && ( "$nix_bin" == /nix/store/* || "$nix_bin" == *nix-profile* || "$nix_bin" == /run/current-system/* || "$nix_bin" == /etc/profiles/* ) ]]; then
                 nix_found=$((nix_found + 1))
@@ -1444,7 +1445,7 @@ build_rust_backends() {
     distro="$(detect_distro_family)"
     if [[ "$distro" == "nixos" ]]; then
         local nix_linked=0 crate nix_bin
-        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
+        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player aurora-link; do
             nix_bin="$(command -v "$crate" 2>/dev/null || true)"
             if [[ -n "$nix_bin" && ( "$nix_bin" == /nix/store/* || "$nix_bin" == *nix-profile* || "$nix_bin" == /run/current-system/* || "$nix_bin" == /etc/profiles/* ) ]]; then
                 if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -1457,7 +1458,7 @@ build_rust_backends() {
                 nix_linked=$((nix_linked + 1))
             fi
         done
-        if [[ "$nix_linked" -eq 5 ]]; then
+        if [[ "$nix_linked" -eq 6 ]]; then
             if [[ "$DRY_RUN" -eq 1 ]]; then
                 echo "  [dry-run] ln -sfn aurora-fm $CONFIG_DIR/quickshell/bin/mango-fm"
             elif [[ -e "$CONFIG_DIR/quickshell/bin/aurora-fm" ]]; then
@@ -1472,9 +1473,9 @@ build_rust_backends() {
         return 0
     fi
 
-    echo "==> Building zero-dependency Rust binaries (aurora-fm, aurora-backend, aurora-powerd, aurora-editor, aurora-player)"
+    echo "==> Building zero-dependency Rust binaries (aurora-fm, aurora-backend, aurora-powerd, aurora-editor, aurora-player, aurora-link)"
     local crate built_ok=() built_missing=()
-    for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
+    for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player aurora-link; do
         if [[ "$distro" == "nixos" && -L "$CONFIG_DIR/quickshell/bin/$crate" ]]; then
             built_ok+=("$crate")
             continue
@@ -1497,26 +1498,26 @@ build_rust_backends() {
 
     if [[ "$DRY_RUN" -eq 1 ]]; then
         echo "  [dry-run] ln -sfn aurora-fm $CONFIG_DIR/quickshell/bin/mango-fm"
-        echo "  [dry-run] link aurora-fm aurora-editor aurora-player into $HOME/.local/bin"
+        echo "  [dry-run] link aurora-fm aurora-editor aurora-player aurora-link into $HOME/.local/bin"
     else
         if [[ -x "$CONFIG_DIR/quickshell/bin/aurora-fm" ]]; then
             ln -sfn aurora-fm "$CONFIG_DIR/quickshell/bin/mango-fm"
         fi
         mkdir -p "$HOME/.local/bin"
         local user_bin
-        for user_bin in aurora-fm aurora-editor aurora-player; do
+        for user_bin in aurora-fm aurora-editor aurora-player aurora-link; do
             if [[ -x "$CONFIG_DIR/quickshell/bin/$user_bin" ]]; then
                 ln -sfn "$CONFIG_DIR/quickshell/bin/$user_bin" "$HOME/.local/bin/$user_bin"
             fi
         done
-        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
+        for crate in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player aurora-link; do
             if [[ -x "$CONFIG_DIR/quickshell/bin/$crate" ]] || command -v "$crate" >/dev/null 2>&1; then
                 built_ok+=("$crate")
             else
                 built_missing+=("$crate")
             fi
         done
-        echo "==> Verified Rust binaries (${#built_ok[@]}/5): ${built_ok[*]:-none}"
+        echo "==> Verified Rust binaries (${#built_ok[@]}/6): ${built_ok[*]:-none}"
         if [[ "${#built_missing[@]}" -gt 0 ]]; then
             echo "WARNING: Missing Rust binaries after build: ${built_missing[*]}" >&2
         fi

@@ -55,6 +55,7 @@ in {
 
     security.polkit.enable = true;
     services.gnome.gnome-keyring.enable = lib.mkDefault true;
+    services.avahi.enable = lib.mkDefault true;
 
     services.pipewire = {
       enable = lib.mkDefault true;

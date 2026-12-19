@@ -1113,4 +1113,77 @@ ColumnLayout {
             }
         }
     }
+
+    // --- Wi-Fi Audio Bridge Banner ---
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: wifiAudioRow.implicitHeight + 20
+        radius: Theme.r(22)
+        color: Theme.m3SurfaceC
+        border.width: 1
+        border.color: Theme.m3Line
+
+        RowLayout {
+            id: wifiAudioRow
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 10
+
+            Text {
+                text: "󰄜"
+                font.family: Theme.iconFont
+                font.pixelSize: Theme.fs(16)
+                color: Theme.m3Primary
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                Text {
+                    text: "Wi-Fi Audio Bridge (Android)"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(12)
+                    font.weight: Font.Bold
+                    color: Theme.m3Ink
+                }
+
+                Text {
+                    text: "Stream PC audio to Android, use Android mic as a PipeWire virtual mic, or play Android audio on PC speakers"
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    color: Theme.m3InkDim
+                }
+            }
+
+            Rectangle {
+                implicitHeight: 28
+                implicitWidth: openPhoneAudioLbl.implicitWidth + 16
+                radius: Theme.r(8)
+                color: openPhoneAudioMouse.containsMouse ? Theme.hoverBg : Theme.subCardBg
+                border.width: Theme.subBorderWidth
+                border.color: Theme.cardBorder
+
+                Text {
+                    id: openPhoneAudioLbl
+                    anchors.centerIn: parent
+                    text: "Open"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(10)
+                    font.weight: Font.Bold
+                    color: Theme.fgSurface
+                }
+
+                MouseArea {
+                    id: openPhoneAudioMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Quickshell.execDetached(["qs", "ipc", "call", "aurora", "openPhoneLinkTab", "audio"])
+                }
+            }
+        }
+    }
 }

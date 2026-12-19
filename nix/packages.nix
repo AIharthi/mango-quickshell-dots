@@ -46,6 +46,7 @@
   aurora-powerd = mkAuroraCrate "aurora-powerd" "";
   aurora-editor = mkAuroraCrate "aurora-editor" "";
   aurora-player = mkAuroraCrate "aurora-player" "";
+  aurora-link = mkAuroraCrate "aurora-link" "";
 
   qtExtraModules = lib.filter (p: p != null) [
     (pkgs.qt6.qtsvg or null)
@@ -172,6 +173,7 @@ EOF
     (pkgs.jq or null)
     (pkgs.xdg-utils or null)
     (pkgs.procps or null)
+    (pkgs.avahi or null)
   ];
 
   aurora-deps = pkgs.symlinkJoin {
@@ -186,6 +188,7 @@ EOF
         aurora-powerd
         aurora-editor
         aurora-player
+        aurora-link
         aurora-mango-session
         aurora-fonts
         pkgs.matugen
@@ -246,6 +249,7 @@ in {
     aurora-powerd
     aurora-editor
     aurora-player
+    aurora-link
     aurora-quickshell
     aurora-mango-session
     aurora-fonts
