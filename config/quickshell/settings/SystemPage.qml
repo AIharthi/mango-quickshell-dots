@@ -1087,7 +1087,7 @@ ColumnLayout {
                     radius: Theme.r(11)
                     color: !root.updaterState.repoFound
                         ? Theme.subCardBg
-                        : (Number(root.updaterState.behindCount || 0) > 0
+                        : ((Number(root.updaterState.aheadCount || 0) > 0 && Number(root.updaterState.behindCount || 0) > 0) || Number(root.updaterState.behindCount || 0) > 0
                             ? Theme.withAlpha(Theme.warning, 0.20)
                             : (root.updaterState.upToDate
                                 ? Theme.withAlpha(Theme.success, 0.18)
@@ -1098,15 +1098,17 @@ ColumnLayout {
                         anchors.centerIn: parent
                         text: !root.updaterState.repoFound
                             ? "Not linked"
-                            : (Number(root.updaterState.behindCount || 0) > 0
-                                ? (root.updaterState.behindCount + " update(s) ready")
-                                : (root.updaterState.needsInstall ? "Sync needed" : "Up to date"))
+                            : ((Number(root.updaterState.aheadCount || 0) > 0 && Number(root.updaterState.behindCount || 0) > 0)
+                                ? "Diverged"
+                                : (Number(root.updaterState.behindCount || 0) > 0
+                                    ? (root.updaterState.behindCount + " update(s) ready")
+                                    : (root.updaterState.needsInstall ? "Sync needed" : "Up to date")))
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fs(9)
                         font.weight: Font.Bold
                         color: !root.updaterState.repoFound
                             ? Theme.fgSurfaceVariant
-                            : (Number(root.updaterState.behindCount || 0) > 0
+                            : ((Number(root.updaterState.aheadCount || 0) > 0 && Number(root.updaterState.behindCount || 0) > 0) || Number(root.updaterState.behindCount || 0) > 0
                                 ? Theme.warning
                                 : (root.updaterState.upToDate ? Theme.success : Theme.secondary))
                     }
@@ -1207,6 +1209,36 @@ ColumnLayout {
                         hoverEnabled: true
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: root.runUpdater(root.updaterRebuildRust ? ["apply", "--no-pull"] : ["apply", "--no-pull", "--skip-build"], "Syncing local repository files...")
+                    }
+                }
+
+                Rectangle {
+                    visible: !!root.updaterState.repoFound
+                        && ((Number(root.updaterState.aheadCount || 0) > 0 && Number(root.updaterState.behindCount || 0) > 0)
+                            || root.updaterErr.toLowerCase().indexOf("fast-forward") >= 0
+                            || root.updaterErr.toLowerCase().indexOf("diverg") >= 0)
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    radius: Theme.r(8)
+                    color: resetOrigMouse.containsMouse ? Theme.withAlpha(Theme.error, 0.24) : Theme.withAlpha(Theme.error, 0.14)
+                    opacity: root.updaterBusy ? 0.55 : 1.0
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Reset to Origin"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fs(10)
+                        font.weight: Font.Bold
+                        color: Theme.error
+                    }
+
+                    MouseArea {
+                        id: resetOrigMouse
+                        anchors.fill: parent
+                        enabled: !root.updaterBusy
+                        hoverEnabled: true
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.runUpdater(root.updaterRebuildRust ? ["apply", "--reset"] : ["apply", "--reset", "--skip-build"], "Backing up local commits, resetting to origin, and installing...")
                     }
                 }
 

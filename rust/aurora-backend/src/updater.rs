@@ -515,28 +515,93 @@ fn cmd_clone(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_apply(args: &[String]) -> Result<(), String> {
-    let mut skip_build = false;
-    let mut no_pull = false;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct ApplyFlags {
+    skip_build: bool,
+    no_pull: bool,
+    reset: bool,
+}
+
+fn parse_apply_flags(args: &[String]) -> Result<ApplyFlags, String> {
+    let mut flags = ApplyFlags::default();
     for arg in args {
         match arg.as_str() {
-            "--skip-build" => skip_build = true,
-            "--no-pull" => no_pull = true,
+            "--skip-build" => flags.skip_build = true,
+            "--no-pull" => flags.no_pull = true,
+            "--reset" => flags.reset = true,
             other => {
                 return Err(format!("Unknown option '{other}' for config-update apply"));
             }
         }
     }
+    if flags.no_pull && flags.reset {
+        return Err("Cannot combine --no-pull with --reset".to_string());
+    }
+    Ok(flags)
+}
+
+fn git_first_err(stderr: &[u8], fallback: &str) -> String {
+    let err_msg = String::from_utf8_lossy(stderr)
+        .lines()
+        .next()
+        .unwrap_or(fallback)
+        .trim()
+        .to_string();
+    if err_msg.is_empty() {
+        fallback.to_string()
+    } else {
+        err_msg
+    }
+}
+
+fn cmd_apply(args: &[String]) -> Result<(), String> {
+    let flags = parse_apply_flags(args)?;
 
     let mut meta = load_meta();
     let repo = discover_repo(&meta)
         .ok_or_else(|| "Repository not found; set repo path or clone first".to_string())?;
-    if !no_pull {
+    if !flags.no_pull {
         fetch_origin(&repo)?;
     }
     let pre = gather_status(&meta);
+    let repo_str = repo.to_string_lossy().into_owned();
+    let target_branch = if pre.branch.is_empty() || pre.branch == "HEAD" {
+        "main"
+    } else {
+        pre.branch.as_str()
+    };
 
-    if !no_pull && pre.behind_count > 0 {
+    if flags.reset {
+        let ts = now_unix_secs();
+        let backup_branch = format!("backup/aurora-pre-reset-{ts}");
+        let _ = run_git(&repo, &["branch", &backup_branch, "HEAD"]);
+        if pre.dirty {
+            let stash_msg = format!("aurora-updater-pre-reset-{ts}");
+            let _ = run_git(&repo, &["stash", "push", "-u", "-m", &stash_msg]);
+        }
+        let origin_ref = format!("origin/{target_branch}");
+        let detached = run_git(&repo, &["symbolic-ref", "-q", "HEAD"]).is_none();
+        let reset_args: Vec<&str> = if detached {
+            vec![
+                "-C",
+                &repo_str,
+                "checkout",
+                "-B",
+                target_branch,
+                &origin_ref,
+            ]
+        } else {
+            vec!["-C", &repo_str, "reset", "--hard", &origin_ref]
+        };
+        let out = Command::new("git")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .args(&reset_args)
+            .output()
+            .map_err(|e| format!("Failed executing git reset: {e}"))?;
+        if !out.status.success() {
+            return Err(git_first_err(&out.stderr, "git reset --hard failed"));
+        }
+    } else if !flags.no_pull && pre.behind_count > 0 {
         if pre.dirty {
             return Err(
                 "Local repository has uncommitted changes; commit/stash them or sync local files without pulling"
@@ -549,14 +614,20 @@ fn cmd_apply(args: &[String]) -> Result<(), String> {
                     .to_string(),
             );
         }
-        let repo_str = repo.to_string_lossy().into_owned();
         let has_upstream = run_git(&repo, &["rev-parse", "--abbrev-ref", "@{u}"])
             .filter(|s| !s.is_empty())
             .is_some();
         let pull_args: Vec<&str> = if has_upstream {
             vec!["-C", &repo_str, "pull", "--ff-only"]
         } else {
-            vec!["-C", &repo_str, "pull", "--ff-only", "origin", &pre.branch]
+            vec![
+                "-C",
+                &repo_str,
+                "pull",
+                "--ff-only",
+                "origin",
+                target_branch,
+            ]
         };
         let out = Command::new("git")
             .env("GIT_TERMINAL_PROMPT", "0")
@@ -564,17 +635,25 @@ fn cmd_apply(args: &[String]) -> Result<(), String> {
             .output()
             .map_err(|e| format!("Failed executing git pull: {e}"))?;
         if !out.status.success() {
-            let err_msg = String::from_utf8_lossy(&out.stderr)
-                .lines()
-                .next()
-                .unwrap_or("git pull --ff-only failed")
-                .trim()
-                .to_string();
-            return Err(if err_msg.is_empty() {
-                "git pull --ff-only failed".to_string()
+            if pre.ahead_count > 0 {
+                let rebase_out = Command::new("git")
+                    .env("GIT_TERMINAL_PROMPT", "0")
+                    .args(["-C", &repo_str, "pull", "--rebase", "origin", target_branch])
+                    .output()
+                    .map_err(|e| format!("Failed executing git pull --rebase: {e}"))?;
+                if !rebase_out.status.success() {
+                    let _ = Command::new("git")
+                        .env("GIT_TERMINAL_PROMPT", "0")
+                        .args(["-C", &repo_str, "rebase", "--abort"])
+                        .output();
+                    return Err(
+                        "Branches diverged with conflicts; click 'Reset to Origin' to back up local commits and match GitHub."
+                            .to_string(),
+                    );
+                }
             } else {
-                err_msg
-            });
+                return Err(git_first_err(&out.stderr, "git pull --ff-only failed"));
+            }
         }
     }
 
@@ -588,7 +667,7 @@ fn cmd_apply(args: &[String]) -> Result<(), String> {
 
     let install_str = install_sh.to_string_lossy().into_owned();
     let mut install_args = vec![install_str.as_str(), "--no-system", "--skip-deps"];
-    if skip_build {
+    if flags.skip_build {
         install_args.push("--skip-build");
     }
 
@@ -686,5 +765,28 @@ mod tests {
         assert!(validate_remote_url("https://example.com/repo.git extra").is_err());
         assert!(expand_user_path("~/../etc", "mango-quickshell-dots").is_err());
         assert!(expand_user_path("~/mango-quickshell-dots", "mango-quickshell-dots").is_ok());
+    }
+
+    #[test]
+    fn parses_apply_flags() {
+        assert_eq!(parse_apply_flags(&[]).unwrap(), ApplyFlags::default());
+        assert_eq!(
+            parse_apply_flags(&["--skip-build".into(), "--reset".into()]).unwrap(),
+            ApplyFlags {
+                skip_build: true,
+                no_pull: false,
+                reset: true
+            }
+        );
+        assert_eq!(
+            parse_apply_flags(&["--no-pull".into()]).unwrap(),
+            ApplyFlags {
+                skip_build: false,
+                no_pull: true,
+                reset: false
+            }
+        );
+        assert!(parse_apply_flags(&["--no-pull".into(), "--reset".into()]).is_err());
+        assert!(parse_apply_flags(&["--unknown".into()]).is_err());
     }
 }
