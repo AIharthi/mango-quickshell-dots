@@ -2,7 +2,8 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -76,6 +77,140 @@ impl DaemonState {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirewallStatus {
+    pub backend: String,
+    pub active: bool,
+    pub open: bool,
+    pub missing_ports: Vec<String>,
+}
+
+fn is_systemd_unit_active(unit: &str) -> bool {
+    let Some(systemctl) = which("systemctl") else {
+        return false;
+    };
+    Command::new(systemctl)
+        .args(["is-active", "--quiet", unit])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+pub fn parse_ufw_user_rules(
+    rules_txt: &str,
+    qs_port: u16,
+    audio_ctrl_port: u16,
+    audio_udp_port: u16,
+) -> Vec<String> {
+    let required = [
+        ("tcp", qs_port, format!("{qs_port}/tcp")),
+        ("tcp", audio_ctrl_port, format!("{audio_ctrl_port}/tcp")),
+        ("udp", audio_udp_port, format!("{audio_udp_port}/udp")),
+    ];
+    let mut allowed: Vec<(String, u16)> = Vec::new();
+    for line in rules_txt.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix("### tuple ### ") else {
+            continue;
+        };
+        let parts: Vec<&str> = rest.split_whitespace().collect();
+        if parts.len() < 3 || parts[0] != "allow" {
+            continue;
+        }
+        let proto = parts[1].to_ascii_lowercase();
+        if let Ok(port) = parts[2].parse::<u16>() {
+            allowed.push((proto, port));
+        }
+    }
+    let mut missing = Vec::new();
+    for (req_proto, req_port, label) in required {
+        let found = allowed
+            .iter()
+            .any(|(p, pt)| *pt == req_port && (p == req_proto || p == "any"));
+        if !found {
+            missing.push(label);
+        }
+    }
+    missing
+}
+
+pub fn detect_firewall_status(
+    qs_port: u16,
+    audio_ctrl_port: u16,
+    audio_udp_port: u16,
+) -> FirewallStatus {
+    let ufw_conf_enabled = fs::read_to_string("/etc/ufw/ufw.conf")
+        .map(|raw| raw.lines().any(|l| l.trim() == "ENABLED=yes"))
+        .unwrap_or(false);
+    if which("ufw").is_some() && (ufw_conf_enabled || is_systemd_unit_active("ufw")) {
+        let missing = if let Ok(rules) = fs::read_to_string("/etc/ufw/user.rules") {
+            parse_ufw_user_rules(&rules, qs_port, audio_ctrl_port, audio_udp_port)
+        } else {
+            vec![
+                format!("{qs_port}/tcp"),
+                format!("{audio_ctrl_port}/tcp"),
+                format!("{audio_udp_port}/udp"),
+            ]
+        };
+        return FirewallStatus {
+            backend: "ufw".to_string(),
+            active: true,
+            open: missing.is_empty(),
+            missing_ports: missing,
+        };
+    }
+
+    if is_systemd_unit_active("firewalld") {
+        let mut zones_txt = String::new();
+        if let Ok(rd) = fs::read_dir(Path::new("/etc/firewalld/zones")) {
+            for ent in rd.flatten() {
+                if ent.path().extension().and_then(|s| s.to_str()) == Some("xml") {
+                    if let Ok(content) = fs::read_to_string(ent.path()) {
+                        zones_txt.push_str(&content);
+                    }
+                }
+            }
+        }
+        let mut missing = Vec::new();
+        for (proto, port) in [
+            ("tcp", qs_port),
+            ("tcp", audio_ctrl_port),
+            ("udp", audio_udp_port),
+        ] {
+            let needle = format!("protocol=\"{proto}\" port=\"{port}\"");
+            let needle2 = format!("port=\"{port}\" protocol=\"{proto}\"");
+            if !zones_txt.contains(&needle) && !zones_txt.contains(&needle2) {
+                missing.push(format!("{port}/{proto}"));
+            }
+        }
+        return FirewallStatus {
+            backend: "firewalld".to_string(),
+            active: true,
+            open: missing.is_empty(),
+            missing_ports: missing,
+        };
+    }
+
+    FirewallStatus {
+        backend: "none".to_string(),
+        active: false,
+        open: true,
+        missing_ports: Vec::new(),
+    }
+}
+
+fn write_firewall_json(o: &mut JsonOut, fw: &FirewallStatus) {
+    o.kv_str("firewallBackend", &fw.backend);
+    o.kv_bool("firewallActive", fw.active);
+    o.kv_bool("firewallOpen", fw.open);
+    o.key("firewallMissingPorts");
+    o.arr_start();
+    for p in &fw.missing_ports {
+        o.str(p);
+    }
+    o.arr_end();
+}
+
 fn serialize_status(
     st: &DaemonState,
     qs_hub: &QuickShareHub,
@@ -86,6 +221,7 @@ fn serialize_status(
     let transfers = qs_hub.snapshot();
     let has_avahi = which("avahi-publish").is_some() && which("avahi-browse").is_some();
     let has_pactl = which("pactl").is_some();
+    let fw = detect_firewall_status(st.qs_port, st.audio_ctrl_port, st.audio_udp_port);
 
     let mut o = JsonOut::with_capacity(2048);
     o.obj_start();
@@ -94,6 +230,7 @@ fn serialize_status(
     o.kv_str("deviceName", &st.config.device_name);
     o.kv_bool("hasAvahi", has_avahi);
     o.kv_bool("hasPactl", has_pactl);
+    write_firewall_json(&mut o, &fw);
 
     o.key("localIps");
     o.arr_start();
@@ -201,6 +338,12 @@ pub fn offline_status_json() -> String {
         which("avahi-publish").is_some() && which("avahi-browse").is_some(),
     );
     o.kv_bool("hasPactl", which("pactl").is_some());
+    let fw = detect_firewall_status(
+        cfg.quick_share_port,
+        cfg.audio_ctrl_port,
+        cfg.audio_udp_port,
+    );
+    write_firewall_json(&mut o, &fw);
     o.key("localIps");
     o.arr_start();
     for ip in &ips {
@@ -630,5 +773,28 @@ pub fn send_ipc(sock: &PathBuf, json_req: &str) -> Result<String, String> {
         Err("Empty IPC response".to_string())
     } else {
         Ok(t)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_ufw_user_rules_tuples() {
+        let sample = "\
+### tuple ### allow tcp 53317 0.0.0.0/0 any 0.0.0.0/0 in
+### tuple ### allow tcp 48721 0.0.0.0/0 any 0.0.0.0/0 in
+### tuple ### allow udp 48723 0.0.0.0/0 any 0.0.0.0/0 in
+";
+        let missing = parse_ufw_user_rules(sample, 48721, 48722, 48723);
+        assert_eq!(missing, vec!["48722/tcp"]);
+
+        let full = "\
+### tuple ### allow tcp 48721 0.0.0.0/0 any 0.0.0.0/0 in
+### tuple ### allow tcp 48722 0.0.0.0/0 any 0.0.0.0/0 in
+### tuple ### allow udp 48723 0.0.0.0/0 any 0.0.0.0/0 in
+";
+        assert!(parse_ufw_user_rules(full, 48721, 48722, 48723).is_empty());
     }
 }

@@ -32,6 +32,12 @@ in {
       description = "Enable the aurora-powerd hardware power profile systemd daemon.";
     };
 
+    link.openFirewall = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Open local firewall ports (48721/tcp, 48722/tcp, 48723/udp, 5353/udp) for Aurora Link Quick Share and Wi-Fi Audio.";
+    };
+
     extraPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = [];
@@ -56,6 +62,11 @@ in {
     security.polkit.enable = true;
     services.gnome.gnome-keyring.enable = lib.mkDefault true;
     services.avahi.enable = lib.mkDefault true;
+
+    networking.firewall = lib.mkIf cfg.link.openFirewall {
+      allowedTCPPorts = [48721 48722];
+      allowedUDPPorts = [48723 5353];
+    };
 
     services.pipewire = {
       enable = lib.mkDefault true;

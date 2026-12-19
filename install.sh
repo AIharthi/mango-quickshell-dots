@@ -1621,7 +1621,7 @@ enable_system_daemons() {
     if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
         echo "==> Enabling core system daemons (NetworkManager, bluetooth, upower, udisks2, rtkit, polkit, sddm)"
         local svc
-        for svc in NetworkManager bluetooth upower udisks2 rtkit-daemon polkit; do
+        for svc in NetworkManager bluetooth avahi-daemon upower udisks2 rtkit-daemon polkit; do
             if [[ "$DRY_RUN" -eq 1 && "$INSTALL_DEPS" -eq 1 ]] || systemctl cat "${svc}.service" >/dev/null 2>&1; then
                 run_cmd "${priv[@]}" systemctl enable --now "$svc" >/dev/null 2>&1 || true
             fi
@@ -1669,6 +1669,18 @@ enable_system_daemons() {
         if [[ "$INSTALL_SDDM" != "no" && "$INSTALL_SDDM" != "0" ]] && [[ -d /etc/sv/sddm ]]; then
             run_cmd "${priv[@]}" ln -sfn /etc/sv/sddm /var/service/sddm || true
         fi
+    fi
+
+    if command -v ufw >/dev/null 2>&1 && { systemctl is-active --quiet ufw 2>/dev/null || grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; }; then
+        echo "==> Allowing Aurora Link ports in UFW (48721/tcp, 48722/tcp, 48723/udp, 5353/udp)"
+        run_cmd "${priv[@]}" ufw allow 48721/tcp comment "Aurora Link Quick Share" >/dev/null 2>&1 || true
+        run_cmd "${priv[@]}" ufw allow 48722/tcp comment "Aurora Link Wi-Fi Audio Control" >/dev/null 2>&1 || true
+        run_cmd "${priv[@]}" ufw allow 48723/udp comment "Aurora Link Wi-Fi Audio Stream" >/dev/null 2>&1 || true
+        run_cmd "${priv[@]}" ufw allow 5353/udp comment "Aurora Link mDNS" >/dev/null 2>&1 || true
+    elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
+        echo "==> Allowing Aurora Link ports in firewalld (48721/tcp, 48722/tcp, 48723/udp, mdns)"
+        run_cmd "${priv[@]}" firewall-cmd --permanent --add-port=48721/tcp --add-port=48722/tcp --add-port=48723/udp --add-service=mdns >/dev/null 2>&1 || true
+        run_cmd "${priv[@]}" firewall-cmd --reload >/dev/null 2>&1 || true
     fi
 }
 

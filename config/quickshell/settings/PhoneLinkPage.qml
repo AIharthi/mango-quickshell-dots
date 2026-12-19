@@ -36,8 +36,13 @@ ColumnLayout {
     }
 
     readonly property var localIps: (linkStatus && Array.isArray(linkStatus.localIps)) ? linkStatus.localIps : []
+    readonly property int qsPort: (linkStatus && linkStatus.quickSharePort) ? Number(linkStatus.quickSharePort) : 48721
     readonly property int audioCtrlPort: (linkStatus && linkStatus.audioCtrlPort) ? Number(linkStatus.audioCtrlPort) : 48722
     readonly property int audioUdpPort: (linkStatus && linkStatus.audioUdpPort) ? Number(linkStatus.audioUdpPort) : 48723
+    readonly property string firewallBackend: (linkStatus && linkStatus.firewallBackend) ? String(linkStatus.firewallBackend) : "none"
+    readonly property bool firewallActive: !!(linkStatus && linkStatus.firewallActive)
+    readonly property bool firewallOpen: (linkStatus && typeof linkStatus.firewallOpen === "boolean") ? linkStatus.firewallOpen : true
+    readonly property var firewallMissingPorts: (linkStatus && Array.isArray(linkStatus.firewallMissingPorts)) ? linkStatus.firewallMissingPorts : []
     readonly property string audioPin: (linkStatus && linkStatus.audioPin) ? String(linkStatus.audioPin) : "------"
     readonly property bool audioRequirePin: !!(linkStatus && linkStatus.audioRequirePin)
     readonly property bool audioPcToPhone: !!(linkStatus && linkStatus.audioPcToPhone)
@@ -71,6 +76,12 @@ ColumnLayout {
             if (d.ok === false && d.error) {
                 root.statusMsg = String(d.error);
                 root.statusIsError = true;
+                return;
+            }
+            if (d.message && d.ok === true && !("daemonRunning" in d)) {
+                root.statusMsg = String(d.message);
+                root.statusIsError = false;
+                root.refresh();
                 return;
             }
             root.linkStatus = d;
@@ -266,6 +277,61 @@ ColumnLayout {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fs(11)
                 color: root.statusIsError ? Theme.m3Error : Theme.m3Primary
+            }
+        }
+    }
+
+    // --- Firewall Warning Banner ---
+    Rectangle {
+        Layout.fillWidth: true
+        visible: root.firewallActive && !root.firewallOpen
+        implicitHeight: fwRow.implicitHeight + 24
+        radius: Theme.r(22)
+        color: Theme.m3ErrorContainer
+        border.width: 1
+        border.color: Theme.m3Error
+
+        RowLayout {
+            id: fwRow
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 10
+
+            Text {
+                text: "󰒃"
+                font.family: Theme.iconFont
+                font.pixelSize: Theme.fs(18)
+                color: Theme.m3OnErrorContainer
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                Text {
+                    text: "Firewall (" + root.firewallBackend + ") is blocking Aurora Link"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fs(12)
+                    font.weight: Font.Bold
+                    color: Theme.m3OnErrorContainer
+                }
+
+                Text {
+                    text: "Blocked ports: " + (root.firewallMissingPorts.length > 0 ? root.firewallMissingPorts.join(", ") : (root.qsPort + "/tcp, " + root.audioCtrlPort + "/tcp, " + root.audioUdpPort + "/udp"))
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    font.family: Theme.monoFont
+                    font.pixelSize: Theme.fs(10)
+                    color: Theme.m3OnErrorContainer
+                }
+            }
+
+            M3Btn {
+                compact: true
+                variant: "danger"
+                icon: "󰒃"
+                text: "Allow in Firewall"
+                onClicked: root.runAction(["open-firewall", String(root.qsPort), String(root.audioCtrlPort), String(root.audioUdpPort)], "Requesting permission to open firewall ports...")
             }
         }
     }
