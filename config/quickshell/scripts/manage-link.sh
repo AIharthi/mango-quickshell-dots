@@ -102,8 +102,10 @@ case "$CMD" in
         exec "$RUN_BIN" aurora-link status
         ;;
     restart)
-        pkill -u "$UID_CUR" -f 'aurora-link daemon' >/dev/null 2>&1 || true
+        "$RUN_BIN" aurora-link stop >/dev/null 2>&1 || true
         sleep 0.25
+        pkill -u "$UID_CUR" -f 'aurora-link daemon' >/dev/null 2>&1 || true
+        sleep 0.2
         if BIN="$(find_link_bin)"; then
             "$BIN" daemon </dev/null >/dev/null 2>&1 &
             sleep 0.35

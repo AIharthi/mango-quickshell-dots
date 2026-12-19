@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -220,6 +220,74 @@ impl AudioBridgeHub {
     }
 }
 
+fn pick_real_hardware_sink_from_list(sinks_short: &str) -> Option<String> {
+    for line in sinks_short.lines() {
+        let mut cols = line.split_whitespace();
+        let _id = cols.next();
+        if let Some(name) = cols.next() {
+            if !name.is_empty() && !name.starts_with("aurora_") {
+                return Some(name.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn find_real_hardware_sink() -> Option<String> {
+    if let Some(def) = PipeWireGuard::get_default("get-default-sink") {
+        if !def.starts_with("aurora_") {
+            return Some(def);
+        }
+    }
+    let pactl = which("pactl")?;
+    let out = Command::new(pactl)
+        .args(["list", "short", "sinks"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    pick_real_hardware_sink_from_list(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn cleanup_stale_aurora_modules() {
+    let Some(pactl) = which("pactl") else {
+        return;
+    };
+    if let Ok(out) = Command::new(&pactl)
+        .args(["list", "short", "modules"])
+        .output()
+    {
+        if out.status.success() {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            let mut ids = Vec::new();
+            for line in txt.lines() {
+                if line.contains("aurora_wifi_speaker")
+                    || line.contains("aurora_android_mic_sink")
+                    || line.contains("aurora_android_mic")
+                {
+                    if let Some(id) = line.split_whitespace().next() {
+                        if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+                            ids.push(id.to_string());
+                        }
+                    }
+                }
+            }
+            for id in ids.into_iter().rev() {
+                let _ = Command::new(&pactl).args(["unload-module", &id]).output();
+            }
+        }
+    }
+    let should_restore = PipeWireGuard::get_default("get-default-sink")
+        .map(|s| s.starts_with("aurora_"))
+        .unwrap_or(true);
+    if should_restore {
+        if let Some(real_sink) = find_real_hardware_sink() {
+            PipeWireGuard::set_default("set-default-sink", &real_sink);
+        }
+    }
+}
+
 struct PipeWireGuard {
     module_ids: Vec<String>,
     prev_sink: Option<String>,
@@ -271,15 +339,17 @@ impl PipeWireGuard {
         }
     }
 
-    fn setup(&mut self, cfg: &LinkConfig) -> (Option<String>, Option<String>) {
-        // Returns (pc_capture_source_name, mic_playback_sink_name)
+    fn setup(&mut self, cfg: &LinkConfig) -> (Option<String>, Option<String>, Option<String>) {
+        // Returns (pc_capture_source_name, mic_playback_sink_name, real_speaker_sink)
+        cleanup_stale_aurora_modules();
+        let real_speaker_sink = find_real_hardware_sink();
         let mut cap_source = None;
         let mut mic_sink = None;
 
         if cfg.audio_pc_to_phone {
             if cfg.audio_pc_to_phone_mode == "virtual_sink" {
                 if cfg.audio_auto_switch_sink {
-                    self.prev_sink = Self::get_default("get-default-sink");
+                    self.prev_sink = real_speaker_sink.clone();
                 }
                 if self
                     .load_module(&[
@@ -296,16 +366,23 @@ impl PipeWireGuard {
                     }
                     cap_source = Some("aurora_wifi_speaker.monitor".to_string());
                 } else {
-                    cap_source = Some("@DEFAULT_MONITOR@".to_string());
+                    cap_source = real_speaker_sink
+                        .as_ref()
+                        .map(|s| format!("{s}.monitor"))
+                        .or_else(|| Some("@DEFAULT_MONITOR@".to_string()));
                 }
             } else {
-                cap_source = Some("@DEFAULT_MONITOR@".to_string());
+                cap_source = real_speaker_sink
+                    .as_ref()
+                    .map(|s| format!("{s}.monitor"))
+                    .or_else(|| Some("@DEFAULT_MONITOR@".to_string()));
             }
         }
 
         if cfg.audio_phone_mic_to_pc {
             if cfg.audio_auto_switch_source {
-                self.prev_source = Self::get_default("get-default-source");
+                self.prev_source =
+                    Self::get_default("get-default-source").filter(|s| !s.starts_with("aurora_"));
             }
             if self
                 .load_module(&[
@@ -347,7 +424,7 @@ impl PipeWireGuard {
             }
         }
 
-        (cap_source, mic_sink)
+        (cap_source, mic_sink, real_speaker_sink)
     }
 }
 
@@ -429,10 +506,11 @@ fn spawn_playback_process(target: Option<&str>, channels: u8, stream_name: &str)
     if let Some(pacat) = which("pacat") {
         let mut args = vec![
             "--playback".to_string(),
+            "--raw".to_string(),
             "--format=s16le".to_string(),
             "--rate=48000".to_string(),
             format!("--channels={ch_str}"),
-            "--latency-msec=15".to_string(),
+            "--latency-msec=30".to_string(),
             format!("--stream-name={stream_name}"),
             "--client-name=Aurora_Link".to_string(),
         ];
@@ -453,12 +531,15 @@ fn spawn_playback_process(target: Option<&str>, channels: u8, stream_name: &str)
     if let Some(pw) = which("pw-cat") {
         let mut args = vec![
             "--playback".to_string(),
+            "--raw".to_string(),
             "--format".to_string(),
             "s16".to_string(),
             "--rate".to_string(),
             "48000".to_string(),
             "--channels".to_string(),
             ch_str,
+            "--latency".to_string(),
+            "30ms".to_string(),
         ];
         if let Some(t) = target {
             args.push("--target".to_string());
@@ -476,6 +557,28 @@ fn spawn_playback_process(target: Option<&str>, channels: u8, stream_name: &str)
         }
     }
     None
+}
+
+fn spawn_playback_stdin(
+    target: Option<&str>,
+    channels: u8,
+    stream_name: &str,
+) -> Option<(Child, ChildStdin)> {
+    let mut child = spawn_playback_process(target, channels, stream_name)?;
+    let Some(stdin) = child.stdin.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    Some((child, stdin))
+}
+
+fn stop_playback_child(slot: &mut Option<(Child, ChildStdin)>) {
+    if let Some((mut child, stdin)) = slot.take() {
+        drop(stdin);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 pub fn authenticate_hello(
@@ -537,6 +640,7 @@ pub fn spawn_audio_bridge(
     udp_port: u16,
     hub: Arc<AudioBridgeHub>,
 ) -> Result<(u16, u16, Arc<AtomicBool>), String> {
+    cleanup_stale_aurora_modules();
     let tcp_listener = TcpListener::bind(("0.0.0.0", ctrl_port))
         .or_else(|_| TcpListener::bind(("0.0.0.0", 0)))
         .map_err(|e| format!("Failed binding audio TCP listener: {e}"))?;
@@ -553,7 +657,7 @@ pub fn spawn_audio_bridge(
         .local_addr()
         .map_err(|e| format!("UDP local_addr failed: {e}"))?
         .port();
-    let _ = udp_sock.set_read_timeout(Some(Duration::from_millis(10)));
+    let _ = udp_sock.set_read_timeout(Some(Duration::from_millis(4)));
 
     let stop_flag = Arc::new(AtomicBool::new(false));
     let stop_clone = Arc::clone(&stop_flag);
@@ -652,29 +756,13 @@ fn run_audio_session(
     }
 
     let mut pw_guard = PipeWireGuard::new();
-    let (cap_source, mic_sink) = pw_guard.setup(&cfg_snapshot);
+    let (cap_source, mic_sink, real_speaker_sink) = pw_guard.setup(&cfg_snapshot);
 
     let session_stop = Arc::new(AtomicBool::new(false));
     let phone_udp_port = Arc::new(AtomicU32::new(0));
-
-    // Playback child processes
-    let mut mic_play_child = mic_sink
-        .as_deref()
-        .and_then(|s| spawn_playback_process(Some(s), 1, "Aurora_Android_Mic"));
-    let mut mic_stdin = mic_play_child.as_mut().and_then(|c| c.stdin.take());
-    if let Some(c) = mic_play_child {
-        pw_guard.children.push(c);
-    }
-
-    let mut media_play_child = if cfg_snapshot.audio_phone_media_to_pc {
-        spawn_playback_process(None, 2, "Aurora_Android_Audio")
-    } else {
-        None
-    };
-    let mut media_stdin = media_play_child.as_mut().and_then(|c| c.stdin.take());
-    if let Some(c) = media_play_child {
-        pw_guard.children.push(c);
-    }
+    let session_pc_to_phone = Arc::new(AtomicBool::new(cfg_snapshot.audio_pc_to_phone));
+    let session_mic_to_pc = Arc::new(AtomicBool::new(cfg_snapshot.audio_phone_mic_to_pc));
+    let session_media_to_pc = Arc::new(AtomicBool::new(cfg_snapshot.audio_phone_media_to_pc));
 
     // Thread 1: PC Output -> Phone (Stream 1)
     let tx_handle = if let Some(src) = cap_source {
@@ -683,6 +771,7 @@ fn run_audio_session(
         let dstop_tx = Arc::clone(daemon_stop);
         let hub_tx = Arc::clone(hub);
         let port_tx = Arc::clone(&phone_udp_port);
+        let sess_pc_tx = Arc::clone(&session_pc_to_phone);
         Some(std::thread::spawn(move || {
             let Some(sock) = udp_tx else { return };
             let Some(mut cap) = spawn_capture_process(&src) else {
@@ -702,12 +791,12 @@ fn run_audio_session(
                 if target_port == 0 {
                     continue;
                 }
-                let enabled = hub_tx
+                let pc_enabled = hub_tx
                     .config
                     .lock()
                     .map(|c| c.audio_pc_to_phone)
                     .unwrap_or(true);
-                if !enabled {
+                if !pc_enabled || !sess_pc_tx.load(Ordering::Relaxed) {
                     hub_tx.set_level(STREAM_PC_TO_PHONE, 0.0);
                     continue;
                 }
@@ -747,6 +836,12 @@ fn run_audio_session(
             let mut buf = [0u8; 2048];
             let mut last_mic_drain = Instant::now();
             let mut last_media_drain = Instant::now();
+            let mut mic_child: Option<(Child, ChildStdin)> = None;
+            let mut media_child: Option<(Child, ChildStdin)> = None;
+            let mut last_mic_pkt: Option<Instant> = None;
+            let mut last_media_pkt: Option<Instant> = None;
+            let mut last_mic_spawn_try: Option<Instant> = None;
+            let mut last_media_spawn_try: Option<Instant> = None;
 
             while !stop_rx.load(Ordering::Relaxed) && !dstop_rx.load(Ordering::Relaxed) {
                 if let Ok((n, src_addr)) = udp_rx.recv_from(&mut buf) {
@@ -757,15 +852,22 @@ fn run_audio_session(
                         if let Ok(hdr) = AudioHeader::decode(&buf[..n]) {
                             if hdr.session_id == session_id {
                                 let payload = buf[16..16 + hdr.payload_len as usize].to_vec();
+                                let (allow_mic, allow_media) = hub_rx
+                                    .config
+                                    .lock()
+                                    .map(|c| (c.audio_phone_mic_to_pc, c.audio_phone_media_to_pc))
+                                    .unwrap_or((true, true));
                                 match hdr.stream_id {
-                                    STREAM_PHONE_MIC_TO_PC => {
+                                    STREAM_PHONE_MIC_TO_PC if allow_mic => {
+                                        last_mic_pkt = Some(Instant::now());
                                         hub_rx.set_level(
                                             STREAM_PHONE_MIC_TO_PC,
                                             compute_rms_level(&payload),
                                         );
                                         jb_mic.push(hdr.seq, payload);
                                     }
-                                    STREAM_PHONE_MEDIA_TO_PC => {
+                                    STREAM_PHONE_MEDIA_TO_PC if allow_media => {
+                                        last_media_pkt = Some(Instant::now());
                                         hub_rx.set_level(
                                             STREAM_PHONE_MEDIA_TO_PC,
                                             compute_rms_level(&payload),
@@ -779,29 +881,84 @@ fn run_audio_session(
                     }
                 }
 
-                if last_mic_drain.elapsed() >= Duration::from_millis(8) {
-                    while let Some(pcm) = jb_mic.pop() {
-                        if let Some(w) = mic_stdin.as_mut() {
-                            if w.write_all(&pcm).is_err() {
-                                mic_stdin = None;
+                let (allow_mic, allow_media) = hub_rx
+                    .config
+                    .lock()
+                    .map(|c| (c.audio_phone_mic_to_pc, c.audio_phone_media_to_pc))
+                    .unwrap_or((true, true));
+
+                if mic_child.is_some()
+                    && (!allow_mic
+                        || last_mic_pkt
+                            .map(|t| t.elapsed() > Duration::from_secs(2))
+                            .unwrap_or(true))
+                {
+                    stop_playback_child(&mut mic_child);
+                    hub_rx.set_level(STREAM_PHONE_MIC_TO_PC, 0.0);
+                }
+
+                if media_child.is_some()
+                    && (!allow_media
+                        || last_media_pkt
+                            .map(|t| t.elapsed() > Duration::from_secs(2))
+                            .unwrap_or(true))
+                {
+                    stop_playback_child(&mut media_child);
+                    hub_rx.set_level(STREAM_PHONE_MEDIA_TO_PC, 0.0);
+                }
+
+                if last_mic_drain.elapsed() >= Duration::from_millis(10) {
+                    let catchup = usize::from(jb_mic.packets.len() > jb_mic.target_packets + 3);
+                    for _ in 0..(1 + catchup) {
+                        let Some(pcm) = jb_mic.pop() else {
+                            break;
+                        };
+                        if allow_mic && mic_child.is_none() {
+                            let can_try = last_mic_spawn_try
+                                .map(|t| t.elapsed() >= Duration::from_secs(1))
+                                .unwrap_or(true);
+                            if can_try {
+                                last_mic_spawn_try = Some(Instant::now());
+                                if let Some(sink) = mic_sink.as_deref() {
+                                    mic_child =
+                                        spawn_playback_stdin(Some(sink), 1, "Aurora_Android_Mic");
+                                }
                             }
                         }
-                        if jb_mic.packets.len() < 2 {
-                            break;
+                        if let Some((_, w)) = mic_child.as_mut() {
+                            if w.write_all(&pcm).is_err() {
+                                stop_playback_child(&mut mic_child);
+                            }
                         }
                     }
                     last_mic_drain = Instant::now();
                 }
 
-                if last_media_drain.elapsed() >= Duration::from_millis(4) {
-                    while let Some(pcm) = jb_media.pop() {
-                        if let Some(w) = media_stdin.as_mut() {
-                            if w.write_all(&pcm).is_err() {
-                                media_stdin = None;
+                if last_media_drain.elapsed() >= Duration::from_millis(5) {
+                    let catchup = usize::from(jb_media.packets.len() > jb_media.target_packets + 3);
+                    for _ in 0..(1 + catchup) {
+                        let Some(pcm) = jb_media.pop() else {
+                            break;
+                        };
+                        if allow_media && media_child.is_none() {
+                            let can_try = last_media_spawn_try
+                                .map(|t| t.elapsed() >= Duration::from_secs(1))
+                                .unwrap_or(true);
+                            if can_try {
+                                last_media_spawn_try = Some(Instant::now());
+                                let target =
+                                    find_real_hardware_sink().or_else(|| real_speaker_sink.clone());
+                                media_child = spawn_playback_stdin(
+                                    target.as_deref(),
+                                    2,
+                                    "Aurora_Android_Audio",
+                                );
                             }
                         }
-                        if jb_media.packets.len() < 2 {
-                            break;
+                        if let Some((_, w)) = media_child.as_mut() {
+                            if w.write_all(&pcm).is_err() {
+                                stop_playback_child(&mut media_child);
+                            }
                         }
                     }
                     last_media_drain = Instant::now();
@@ -812,6 +969,9 @@ fn run_audio_session(
                     Ordering::Relaxed,
                 );
             }
+
+            stop_playback_child(&mut mic_child);
+            stop_playback_child(&mut media_child);
         }))
     } else {
         None
@@ -878,16 +1038,14 @@ fn run_audio_session(
                             }
                         }
                         Some("config") => {
-                            if let Ok(mut cfg) = hub.config.lock() {
-                                if let Some(b) = v.get_bool("pcToPhone") {
-                                    cfg.audio_pc_to_phone = b;
-                                }
-                                if let Some(b) = v.get_bool("phoneMicToPc") {
-                                    cfg.audio_phone_mic_to_pc = b;
-                                }
-                                if let Some(b) = v.get_bool("phoneMediaToPc") {
-                                    cfg.audio_phone_media_to_pc = b;
-                                }
+                            if let Some(b) = v.get_bool("pcToPhone") {
+                                session_pc_to_phone.store(b, Ordering::Relaxed);
+                            }
+                            if let Some(b) = v.get_bool("phoneMicToPc") {
+                                session_mic_to_pc.store(b, Ordering::Relaxed);
+                            }
+                            if let Some(b) = v.get_bool("phoneMediaToPc") {
+                                session_media_to_pc.store(b, Ordering::Relaxed);
                             }
                         }
                         Some("bye") => break,
@@ -973,5 +1131,18 @@ mod tests {
         let reconnect = r#"{"type":"hello","deviceId":"dev1","deviceName":"Pixel","pin":""}"#;
         let (_, _, _, newly2) = authenticate_hello(reconnect, &mut cfg, 43, 48723).unwrap();
         assert!(!newly2);
+    }
+
+    #[test]
+    fn pick_real_hardware_sink_skips_aurora_virtual_sinks() {
+        let sinks = "\
+162\taurora_wifi_speaker\tPipeWire\tfloat32le 2ch 48000Hz\tIDLE
+163\taurora_android_mic_sink\tPipeWire\tfloat32le 1ch 48000Hz\tSUSPENDED
+57\talsa_output.pci-0000_00_1f.3.analog-stereo\tPipeWire\ts32le 2ch 48000Hz\tSUSPENDED
+";
+        assert_eq!(
+            pick_real_hardware_sink_from_list(sinks).as_deref(),
+            Some("alsa_output.pci-0000_00_1f.3.analog-stereo")
+        );
     }
 }
