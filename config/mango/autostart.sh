@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# MangoWC Session Autostart (NixOS / Fedora / Arch / Gentoo - systemd & OpenRC + elogind)
+# MangoWC Session Autostart (NixOS / Fedora / Arch / Debian / Gentoo - systemd & OpenRC + elogind)
 
+export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
 CONFIG_BASE="${XDG_CONFIG_HOME:-$HOME/.config}"
 UID_CUR="$(id -u)"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_CUR}}"
