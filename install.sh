@@ -1412,6 +1412,37 @@ PY
     echo "==> Linked ZDOTDIR in $zshenv_path -> $CONFIG_DIR/zsh"
 }
 
+adapt_mango_exec_once() {
+    local mango_cfg="$CONFIG_DIR/mango/config.conf"
+    [[ -f "$mango_cfg" ]] || return 0
+    command -v mango >/dev/null 2>&1 || return 0
+    local probe tmp
+    probe="$(mktemp)" || return 0
+    printf 'exec_once=true\n' >"$probe"
+    if mango -c "$probe" -p >/dev/null 2>&1; then
+        rm -f "$probe"
+        return 0
+    fi
+    printf 'exec-once=true\n' >"$probe"
+    if mango -c "$probe" -p >/dev/null 2>&1; then
+        rm -f "$probe"
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "  [dry-run] adapt $mango_cfg exec_once= -> exec-once= for legacy MangoWC"
+            return 0
+        fi
+        tmp="$(mktemp "$CONFIG_DIR/mango/.config.conf.XXXXXX")" || return 0
+        if sed 's/^exec_once=/exec-once=/' "$mango_cfg" >"$tmp"; then
+            chmod 644 "$tmp" 2>/dev/null || true
+            mv -f "$tmp" "$mango_cfg"
+            echo "==> Adapted mango/config.conf to legacy exec-once= syntax (MangoWC <= 0.14)"
+        else
+            rm -f "$tmp"
+        fi
+        return 0
+    fi
+    rm -f "$probe"
+}
+
 install_configs() {
     echo "==> Installing dotfiles to $CONFIG_DIR (preserving user state & local.conf)"
     run_cmd mkdir -p "$CONFIG_DIR" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots" "$HOME/Videos/Recordings"
@@ -1463,6 +1494,8 @@ install_configs() {
     if [[ -f "$CONFIG_DIR/mango/local.conf" ]]; then
         echo "==> Preserved per-device overrides: $CONFIG_DIR/mango/local.conf"
     fi
+
+    adapt_mango_exec_once
 
     if [[ -f "$SCRIPT_DIR/config/starship.toml" ]]; then
         if [[ -e "$CONFIG_DIR/starship.toml" ]]; then

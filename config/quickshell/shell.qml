@@ -6,6 +6,10 @@ import Quickshell.Wayland
 import Quickshell.Services.Notifications
 import Quickshell.Services.Mpris
 import "components"
+import "settings"
+import "files"
+import "editor"
+import "player"
 
 ShellRoot {
     id: root

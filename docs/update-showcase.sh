@@ -182,7 +182,7 @@ if [[ -n "$TERM_BIN" ]]; then
         "$TERM_BIN" -e bash -c "$DEMO_CMD" >/dev/null 2>&1 &
     fi
     DEMO_PID="$!"
-    capture_shot "showcase-simple.png" 1.0
+    capture_shot "showcase-simple.png" 2.2
     kill "$DEMO_PID" 2>/dev/null || true
     wait "$DEMO_PID" 2>/dev/null || true
     DEMO_PID=""
@@ -206,7 +206,7 @@ sleep 0.35
 # 7. Built-in Settings App (System Doctor & Distro Card)
 echo "==> Capturing showcase-settings.png..."
 qs ipc call aurora openSettings system >/dev/null
-capture_shot "showcase-settings.png" 0.95
+capture_shot "showcase-settings.png" 1.4
 close_all_surfaces
 sleep 0.35
 
@@ -217,7 +217,7 @@ if [[ -d "$HOME/Pictures/Wallpapers" ]]; then
     FILES_DIR="$HOME/Pictures/Wallpapers"
 fi
 qs ipc call aurora openFiles "$FILES_DIR" >/dev/null
-capture_shot "showcase-files.png" 1.0
+capture_shot "showcase-files.png" 1.4
 close_all_surfaces
 sleep 0.35
 
