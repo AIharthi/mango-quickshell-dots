@@ -277,7 +277,7 @@ PanelWindow {
             if (dirs.length === 0)
                 return;
             let failMsg = "";
-            function stepMove(idx: int): void {
+            function stepMove(idx) {
                 if (idx >= dirs.length) {
                     root.reloadBothActivePanes(false);
                     if (failMsg.length > 0)
@@ -332,7 +332,7 @@ PanelWindow {
                 }
                 let failMsg = "";
                 let restoredCount = 0;
-                function stepRestore(idx: int): void {
+                function stepRestore(idx) {
                     if (idx >= matched.length) {
                         root.reloadBothActivePanes(false);
                         if (failMsg.length > 0 && restoredCount === 0)
