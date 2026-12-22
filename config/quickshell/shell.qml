@@ -6,17 +6,20 @@ import Quickshell.Wayland
 import Quickshell.Services.Notifications
 import Quickshell.Services.Mpris
 import "components"
-import "settings"
-import "files"
-import "editor"
-import "player"
 
 ShellRoot {
     id: root
 
-    Component.onCompleted: LauncherIndex.scheduleWarmup()
+    Component.onCompleted: {
+        if (ShellState.dockEnabled || ShellState.warmPanelCache)
+            LauncherIndex.scheduleWarmup();
+    }
 
     // --- Modal Lazy States ---
+    property bool _lockLoaded: false
+    property bool _sessionLocked: false
+    property bool _simpleIslandLoaded: false
+
     property bool settingsOpen: false
     property bool _settingsLoaded: false
     property string settingsPage: "appearance"
@@ -611,6 +614,41 @@ ShellRoot {
         root.splitHubOpen = true;
     }
 
+    function _anyIslandActive(): bool {
+        const list = screenVariants.instances;
+        if (!list)
+            return false;
+        for (let i = 0; i < list.length; i++) {
+            const isl = list[i] ? list[i].island : null;
+            if (isl && isl.islandState && isl.islandState !== "collapsed")
+                return true;
+        }
+        return false;
+    }
+
+    function _ensureSimpleIsland(): void {
+        if (!Theme.isSimple)
+            return;
+        simpleIslandUnloadTimer.stop();
+        if (!root._simpleIslandLoaded)
+            root._simpleIslandLoaded = true;
+    }
+
+    function lockSession(): void {
+        if (root._sessionLocked)
+            return;
+        root._closeOtherModals("");
+        lockUnloadTimer.stop();
+        root._sessionLocked = true;
+        root._lockLoaded = true;
+        if (lockScreenLoader.item)
+            lockScreenLoader.item.lock();
+    }
+
+    function _scheduleGc(): void {
+        gcTimer.restart();
+    }
+
     // --- Shared IPC Dispatchers (Sequoia Hub vs Split Hub vs Dynamic Island) ---
     function dispatchDashboard(): void {
         if (root.isSequoiaActive) {
@@ -622,6 +660,7 @@ ShellRoot {
             return;
         }
         root._closeOtherModals("island");
+        root._ensureSimpleIsland();
         const isl = root.primaryIsland();
         if (isl) isl.toggleDashboard();
     }
@@ -637,6 +676,7 @@ ShellRoot {
             return;
         }
         root._closeOtherModals("island");
+        root._ensureSimpleIsland();
         const isl = root.primaryIsland();
         if (!isl) return;
         if (norm === "clip") isl.toggleClipboard();
@@ -655,6 +695,7 @@ ShellRoot {
             return;
         }
         root._closeOtherModals("island");
+        root._ensureSimpleIsland();
         const isl = root.primaryIsland();
         if (isl) isl.toggleNotifications();
     }
@@ -669,6 +710,7 @@ ShellRoot {
             return;
         }
         root._closeOtherModals("island");
+        root._ensureSimpleIsland();
         const isl = root.primaryIsland();
         if (isl) isl.toggleThemeTab();
     }
@@ -683,6 +725,7 @@ ShellRoot {
             return;
         }
         root._closeOtherModals("island");
+        root._ensureSimpleIsland();
         const isl = root.primaryIsland();
         if (isl) isl.toggleFilesTab();
     }
@@ -696,6 +739,7 @@ ShellRoot {
             root.showSplitOsd(osdType);
             return;
         }
+        root._ensureSimpleIsland();
         root.forEachIsland(isl => isl.triggerOsd(osdType));
     }
 
@@ -705,12 +749,53 @@ ShellRoot {
 
     // --- Unload Timers (honors ShellState.warmPanelCache for 0ms reopens) ---
     Timer {
+        id: gcTimer
+        interval: 1500
+        repeat: false
+        onTriggered: {
+            if (!root.settingsOpen && !root.storeOpen && !root.filesOpen
+                && !root.editorOpen && !root.playerOpen && !root.keybindsOpen
+                && !root.windowSwitcherOpen && !root.powerOverlayOpen
+                && !root.captureHubOpen && !root.snipOpen
+                && !root.sequoiaHubOpen && !root.splitHubOpen && !root._sessionLocked) {
+                gc();
+            }
+        }
+    }
+
+    Timer {
+        id: lockUnloadTimer
+        interval: 150
+        repeat: false
+        onTriggered: {
+            if (!root._sessionLocked) {
+                root._lockLoaded = false;
+                root._scheduleGc();
+            }
+        }
+    }
+
+    Timer {
+        id: simpleIslandUnloadTimer
+        interval: Theme.reducedMotion ? 20 : (Theme.animSlow + 80)
+        repeat: false
+        onTriggered: {
+            if (Theme.isSimple && !root._anyIslandActive()) {
+                root._simpleIslandLoaded = false;
+                root._scheduleGc();
+            }
+        }
+    }
+
+    Timer {
         id: settingsUnloadTimer
         interval: ShellState.warmPanelCache ? 180000 : (Theme.reducedMotion ? 10 : (Theme.animNormal + 30))
         repeat: false
         onTriggered: {
-            if (!root.settingsOpen)
+            if (!root.settingsOpen) {
                 root._settingsLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -719,8 +804,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.storeOpen)
+            if (!root.storeOpen) {
                 root._storeLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -729,8 +816,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.filesOpen)
+            if (!root.filesOpen) {
                 root._filesLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -739,8 +828,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.editorOpen)
+            if (!root.editorOpen) {
                 root._editorLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -749,8 +840,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.playerOpen)
+            if (!root.playerOpen) {
                 root._playerLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -759,8 +852,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.keybindsOpen)
+            if (!root.keybindsOpen) {
                 root._keybindsLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -769,8 +864,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.windowSwitcherOpen)
+            if (!root.windowSwitcherOpen) {
                 root._windowSwitcherLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -779,8 +876,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.powerOverlayOpen)
+            if (!root.powerOverlayOpen) {
                 root._powerOverlayLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -789,8 +888,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 30)
         repeat: false
         onTriggered: {
-            if (!root.captureHubOpen)
+            if (!root.captureHubOpen) {
                 root._captureHubLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -799,8 +900,10 @@ ShellRoot {
         interval: Theme.reducedMotion ? 10 : (Theme.animNormal + 40)
         repeat: false
         onTriggered: {
-            if (!root.snipOpen)
+            if (!root.snipOpen) {
                 root._snipLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -809,8 +912,10 @@ ShellRoot {
         interval: ShellState.warmPanelCache ? 300000 : (Theme.reducedMotion ? 10 : (Theme.animNormal + 30))
         repeat: false
         onTriggered: {
-            if (!root.sequoiaHubOpen)
+            if (!root.sequoiaHubOpen) {
                 root._sequoiaHubLoaded = false;
+                root._scheduleGc();
+            }
         }
     }
 
@@ -819,8 +924,36 @@ ShellRoot {
         interval: ShellState.warmPanelCache ? 300000 : (Theme.reducedMotion ? 10 : (Theme.animNormal + 30))
         repeat: false
         onTriggered: {
-            if (!root.splitHubOpen)
+            if (!root.splitHubOpen) {
                 root._splitHubLoaded = false;
+                root._scheduleGc();
+            }
+        }
+    }
+
+    // Wayland ext-idle-notify-v1 Idle Power Manager (keeps LockScreen QML unloaded until locked)
+    IdleMonitor {
+        id: idleLockMonitor
+        enabled: ShellState.idleLockEnabled && !ShellState.keepAwake && !root._sessionLocked
+        timeout: Math.max(30, ShellState.idleLockSeconds)
+        respectInhibitors: true
+        onIsIdleChanged: {
+            if (isIdle && enabled)
+                root.lockSession();
+        }
+    }
+
+    IdleMonitor {
+        id: idleSuspendMonitor
+        enabled: ShellState.idleSuspendEnabled && !ShellState.keepAwake
+        timeout: Math.max(60, ShellState.idleSuspendSeconds)
+        respectInhibitors: true
+        onIsIdleChanged: {
+            if (isIdle && enabled) {
+                if (ShellState.idleLockEnabled && !root._sessionLocked)
+                    root.lockSession();
+                Quickshell.execDetached(["loginctl", "suspend"]);
+            }
         }
     }
 
@@ -860,12 +993,14 @@ ShellRoot {
             ShellState.recordNotification(notification);
             const allowBanner = !ShellState.dnd || (ShellState.dndAllowCritical && Number(notification.urgency || 0) === 2);
             if (allowBanner) {
-                if (root.isSequoiaActive)
+                if (root.isSequoiaActive) {
                     root.showSequoiaNotification(notification);
-                else if (root.isSplitActive)
+                } else if (root.isSplitActive) {
                     root.showSplitNotification(notification);
-                else
+                } else {
+                    root._ensureSimpleIsland();
                     root.forEachIsland(isl => isl.showNotification(notification));
+                }
                 if (ShellState.notifSoundEnabled && !ShellState.dnd) {
                     Quickshell.execDetached([
                         "sh", "-c",
@@ -884,7 +1019,7 @@ ShellRoot {
         delegate: Scope {
             id: screenScope
             required property var modelData
-            readonly property var island: (islandLoader.item && islandLoader.item.island) ? islandLoader.item.island : null
+            readonly property var island: islandLoader.item ? islandLoader.item.island : null
 
             // Mode A: Minimal Flat Edge Bar
             LazyLoader {
@@ -916,25 +1051,40 @@ ShellRoot {
                         window: simpleBarWin
                     }
 
-                    SimpleBar {
+                    Loader {
+                        id: simpleBarContent
                         anchors.fill: parent
-                        active: Theme.isSimple
-                        screenName: screenScope.modelData ? screenScope.modelData.name : ""
-                        player: root.activePlayer
-                        onToggleDashboardRequested: {
+                        asynchronous: false
+                        source: Qt.resolvedUrl("components/SimpleBar.qml")
+                        onLoaded: {
+                            if (!item)
+                                return;
+                            item.active = Qt.binding(() => Theme.isSimple);
+                            item.screenName = Qt.binding(() => screenScope.modelData ? screenScope.modelData.name : "");
+                            item.player = Qt.binding(() => root.activePlayer);
+                        }
+                    }
+
+                    Connections {
+                        target: simpleBarContent.item
+                        ignoreUnknownSignals: true
+                        function onToggleDashboardRequested(): void {
                             root._closeOtherModals("island");
+                            root._ensureSimpleIsland();
                             if (screenScope.island) screenScope.island.toggleDashboard();
                         }
-                        onToggleLauncherRequested: {
+                        function onToggleLauncherRequested(): void {
                             root._closeOtherModals("island");
+                            root._ensureSimpleIsland();
                             if (screenScope.island) screenScope.island.toggleLauncher();
                         }
-                        onToggleSettingsRequested: root.toggleSettings()
-                        onOpenSettingsRequested: page => root.openSettings(page)
-                        onToggleFilesRequested: root.toggleFiles()
-                        onOpenStoreRequested: root.openStore()
-                        onToggleNotificationsRequested: {
+                        function onToggleSettingsRequested(): void { root.toggleSettings(); }
+                        function onOpenSettingsRequested(page): void { root.openSettings(page); }
+                        function onToggleFilesRequested(): void { root.toggleFiles(); }
+                        function onOpenStoreRequested(): void { root.openStore(); }
+                        function onToggleNotificationsRequested(): void {
                             root._closeOtherModals("island");
+                            root._ensureSimpleIsland();
                             if (screenScope.island) screenScope.island.toggleNotifications();
                         }
                     }
@@ -970,17 +1120,35 @@ ShellRoot {
                         window: sequoiaBarWin
                     }
 
-                    SequoiaBar {
+                    Loader {
+                        id: sequoiaBarContent
                         anchors.fill: parent
-                        screenName: screenScope.modelData ? screenScope.modelData.name : ""
-                        player: root.activePlayer
-                        openPanelMode: root.sequoiaHubOpen ? root.sequoiaHubMode : ""
-                        onToggleControlCenterRequested: root.toggleSequoiaControls("controls", screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleNotificationsRequested: root.toggleSequoiaNotifications(screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleSpotlightRequested: root.toggleSequoiaLauncher("apps", screenScope.modelData ? screenScope.modelData.name : "")
-                        onOpenSettingsRequested: page => root.openSettings(page)
-                        onOpenFilesRequested: path => root.openFiles(path)
-                        onOpenStoreRequested: root.openStore()
+                        asynchronous: false
+                        source: Qt.resolvedUrl("components/SequoiaBar.qml")
+                        onLoaded: {
+                            if (!item)
+                                return;
+                            item.screenName = Qt.binding(() => screenScope.modelData ? screenScope.modelData.name : "");
+                            item.player = Qt.binding(() => root.activePlayer);
+                            item.openPanelMode = Qt.binding(() => root.sequoiaHubOpen ? root.sequoiaHubMode : "");
+                        }
+                    }
+
+                    Connections {
+                        target: sequoiaBarContent.item
+                        ignoreUnknownSignals: true
+                        function onToggleControlCenterRequested(): void {
+                            root.toggleSequoiaControls("controls", screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onToggleNotificationsRequested(): void {
+                            root.toggleSequoiaNotifications(screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onToggleSpotlightRequested(): void {
+                            root.toggleSequoiaLauncher("apps", screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onOpenSettingsRequested(page): void { root.openSettings(page); }
+                        function onOpenFilesRequested(path): void { root.openFiles(path); }
+                        function onOpenStoreRequested(): void { root.openStore(); }
                     }
                 }
             }
@@ -1005,10 +1173,12 @@ ShellRoot {
                     implicitHeight: ShellState.splitBarHeight + ShellState.splitTopMargin + 4
                     color: "transparent"
 
+                    Item { id: splitEmptyMask; width: 0; height: 0 }
+
                     mask: Region {
-                        Region { item: splitBarItem.leftMask }
-                        Region { item: splitBarItem.centerMask }
-                        Region { item: splitBarItem.rightMask }
+                        Region { item: (splitBarContent.item && splitBarContent.item.leftMask) ? splitBarContent.item.leftMask : splitEmptyMask }
+                        Region { item: (splitBarContent.item && splitBarContent.item.centerMask) ? splitBarContent.item.centerMask : splitEmptyMask }
+                        Region { item: (splitBarContent.item && splitBarContent.item.rightMask) ? splitBarContent.item.rightMask : splitEmptyMask }
                     }
 
                     WlrLayershell.layer: WlrLayer.Top
@@ -1020,34 +1190,90 @@ ShellRoot {
                         window: splitBarWin
                     }
 
-                    SplitBar {
-                        id: splitBarItem
+                    Loader {
+                        id: splitBarContent
                         anchors.fill: parent
-                        screenName: screenScope.modelData ? screenScope.modelData.name : ""
-                        player: root.activePlayer
-                        openPanelMode: root.splitHubOpen ? root.splitHubMode : ""
-                        onToggleLeftRequested: root.toggleSplitLeft(screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleCenterRequested: root.toggleSplitCenter(screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleControlCenterRequested: root.toggleSplitControls("controls", screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleNotificationsRequested: root.toggleSplitNotifications(screenScope.modelData ? screenScope.modelData.name : "")
-                        onToggleSpotlightRequested: root.toggleSplitLauncher("apps", screenScope.modelData ? screenScope.modelData.name : "")
-                        onOpenSettingsRequested: page => root.openSettings(page)
-                        onOpenFilesRequested: path => root.openFiles(path)
-                        onOpenStoreRequested: root.openStore()
+                        asynchronous: false
+                        source: Qt.resolvedUrl("components/SplitBar.qml")
+                        onLoaded: {
+                            if (!item)
+                                return;
+                            item.screenName = Qt.binding(() => screenScope.modelData ? screenScope.modelData.name : "");
+                            item.player = Qt.binding(() => root.activePlayer);
+                            item.openPanelMode = Qt.binding(() => root.splitHubOpen ? root.splitHubMode : "");
+                        }
+                    }
+
+                    Connections {
+                        target: splitBarContent.item
+                        ignoreUnknownSignals: true
+                        function onToggleLeftRequested(): void {
+                            root.toggleSplitLeft(screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onToggleCenterRequested(): void {
+                            root.toggleSplitCenter(screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onToggleControlCenterRequested(): void {
+                            root.toggleSplitControls("controls", screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onToggleNotificationsRequested(): void {
+                            root.toggleSplitNotifications(screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onToggleSpotlightRequested(): void {
+                            root.toggleSplitLauncher("apps", screenScope.modelData ? screenScope.modelData.name : "");
+                        }
+                        function onOpenSettingsRequested(page): void { root.openSettings(page); }
+                        function onOpenFilesRequested(path): void { root.openFiles(path); }
+                        function onOpenStoreRequested(): void { root.openStore(); }
                     }
                 }
             }
 
-            // Mode D (or Simple Mode popup layer): Morphing Dynamic Island / Modular Pill
+            // Mode D (or Simple Mode on-demand popup layer): Morphing Dynamic Island / Modular Pill
             LazyLoader {
                 id: islandLoader
-                active: Theme.isSimple || (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split")
+                active: Theme.isSimple ? root._simpleIslandLoaded : (ShellState.barUiStyle !== "menubar" && ShellState.barUiStyle !== "split")
 
                 PanelWindow {
                     id: islandWindow
-                    readonly property alias island: islandItem
+                    readonly property var island: islandContent.item
+                    readonly property string _islState: islandContent.item ? islandContent.item.islandState : "collapsed"
+                    property int _surfaceHeightMode: 0
+                    readonly property int _collapsedSurfaceHeight: Math.max(48, ShellState.pillHeight + ShellState.islandTopMargin + 16)
+                    readonly property int _compactOverlayHeight: Math.max(200, ShellState.islandTopMargin + 184)
+
                     screen: screenScope.modelData
-                    visible: !Theme.isSimple || islandItem.islandState !== "collapsed"
+                    visible: !Theme.isSimple || islandWindow._islState !== "collapsed"
+
+                    Timer {
+                        id: surfaceShrinkTimer
+                        interval: Theme.reducedMotion ? 10 : (Theme.animSlow + 60)
+                        repeat: false
+                        onTriggered: {
+                            if (islandWindow._islState === "collapsed")
+                                islandWindow._surfaceHeightMode = 0;
+                        }
+                    }
+
+                    on_IslStateChanged: {
+                        if (islandWindow._islState === "expanded") {
+                            surfaceShrinkTimer.stop();
+                            simpleIslandUnloadTimer.stop();
+                            islandWindow._surfaceHeightMode = 2;
+                        } else if (islandWindow._islState === "osd" || islandWindow._islState === "notification") {
+                            surfaceShrinkTimer.stop();
+                            simpleIslandUnloadTimer.stop();
+                            if (islandWindow._surfaceHeightMode < 1)
+                                islandWindow._surfaceHeightMode = 1;
+                        } else {
+                            if (Theme.reducedMotion)
+                                islandWindow._surfaceHeightMode = 0;
+                            else
+                                surfaceShrinkTimer.restart();
+                            if (Theme.isSimple)
+                                simpleIslandUnloadTimer.restart();
+                        }
+                    }
 
                     anchors {
                         top: true
@@ -1064,35 +1290,56 @@ ShellRoot {
                         )
                     )
                     exclusionMode: Theme.isSimple ? ExclusionMode.Ignore : ExclusionMode.Normal
-                    implicitHeight: 660
+                    implicitHeight: Theme.isSimple
+                        ? (screenScope.modelData ? screenScope.modelData.height : 1080)
+                        : (islandWindow._surfaceHeightMode === 2
+                            ? 660
+                            : (islandWindow._surfaceHeightMode === 1
+                                ? islandWindow._compactOverlayHeight
+                                : islandWindow._collapsedSurfaceHeight))
                     color: "transparent"
 
+                    Item { id: islandEmptyMask; width: 0; height: 0 }
+
                     mask: Region {
-                        item: islandItem.maskTarget
+                        item: (islandContent.item && islandContent.item.maskTarget) ? islandContent.item.maskTarget : islandEmptyMask
                     }
 
                     WlrLayershell.layer: WlrLayer.Top
                     WlrLayershell.namespace: "quickshell-island"
-                    WlrLayershell.keyboardFocus: islandItem.needsKeyboardFocus
+                    WlrLayershell.keyboardFocus: (islandContent.item && islandContent.item.needsKeyboardFocus)
                         ? WlrKeyboardFocus.Exclusive
-                        : (islandItem.islandState === "expanded" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
+                        : (islandWindow._islState === "expanded" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
 
                     IdleInhibitor {
                         enabled: !Theme.isSimple && ShellState.keepAwake && (Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
                         window: islandWindow
                     }
 
-                    DynamicIsland {
-                        id: islandItem
+                    Loader {
+                        id: islandContent
                         anchors.fill: parent
-                        screenName: screenScope.modelData ? screenScope.modelData.name : ""
-                        externalPlayer: root.activePlayer
-                        onOpenSettingsRequested: page => root.openSettings(page)
-                        onOpenMonitorRequested: root.openSettings("monitor")
-                        onOpenFilesRequested: path => root.openFiles(path)
-                        onOpenKeybindsRequested: root.openKeybinds()
-                        onOpenCaptureHubRequested: root.openCaptureHub()
-                        onOpenStoreRequested: root.openStore()
+                        asynchronous: false
+                        source: Qt.resolvedUrl("components/DynamicIsland.qml")
+                        onLoaded: {
+                            if (!item)
+                                return;
+                            item.screenName = Qt.binding(() => screenScope.modelData ? screenScope.modelData.name : "");
+                            item.screenHeight = Qt.binding(() => screenScope.modelData ? screenScope.modelData.height : 1080);
+                            item.externalPlayer = Qt.binding(() => root.activePlayer);
+                        }
+                    }
+
+                    Connections {
+                        target: islandContent.item
+                        ignoreUnknownSignals: true
+                        function onOpenSettingsRequested(page): void { root.openSettings(page); }
+                        function onOpenMonitorRequested(): void { root.openSettings("monitor"); }
+                        function onOpenFilesRequested(path): void { root.openFiles(path); }
+                        function onOpenKeybindsRequested(): void { root.openKeybinds(); }
+                        function onOpenCaptureHubRequested(): void { root.openCaptureHub(); }
+                        function onOpenStoreRequested(): void { root.openStore(); }
+                        function onExpandedUnloaded(): void { root._scheduleGc(); }
                     }
                 }
             }
@@ -1102,16 +1349,23 @@ ShellRoot {
                 id: floatingDockLoader
                 active: ShellState.dockEnabled && !Theme.isSimple
                     && (ShellState.dockAllMonitors || Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
-
-                FloatingDock {
-                    screenObj: screenScope.modelData
-                    screenName: screenScope.modelData ? screenScope.modelData.name : ""
-                    onOpenLauncherRequested: root.dispatchLauncher("apps")
-                    onOpenFilesRequested: path => root.openFiles(path)
-                    onOpenStoreRequested: root.openStore()
-                    onOpenCaptureHubRequested: root.openCaptureHub()
-                    onOpenSettingsRequested: page => root.openSettings(page)
+                source: Qt.resolvedUrl("components/FloatingDock.qml")
+                onItemChanged: {
+                    if (!item)
+                        return;
+                    item.screenObj = Qt.binding(() => screenScope.modelData);
+                    item.screenName = Qt.binding(() => screenScope.modelData ? screenScope.modelData.name : "");
                 }
+            }
+
+            Connections {
+                target: floatingDockLoader.item
+                ignoreUnknownSignals: true
+                function onOpenLauncherRequested(): void { root.dispatchLauncher("apps"); }
+                function onOpenFilesRequested(path): void { root.openFiles(path); }
+                function onOpenStoreRequested(): void { root.openStore(); }
+                function onOpenCaptureHubRequested(): void { root.openCaptureHub(); }
+                function onOpenSettingsRequested(page): void { root.openSettings(page); }
             }
 
             // Optional Interactive Desktop Widgets Layer (WlrLayer.Bottom)
@@ -1119,14 +1373,21 @@ ShellRoot {
                 id: desktopWidgetsLoader
                 active: ShellState.desktopWidgetsEnabled && !Theme.isSimple
                     && (ShellState.widgetsAllMonitors || Quickshell.screens.length === 0 || screenScope.modelData === Quickshell.screens[0])
-
-                DesktopWidgetsLayer {
-                    screenObj: screenScope.modelData
-                    screenName: screenScope.modelData ? screenScope.modelData.name : ""
-                    player: root.activePlayer
-                    onOpenSettingsRequested: page => root.openSettings(page)
-                    onOpenNotificationsRequested: root.dispatchNotifications()
+                source: Qt.resolvedUrl("components/DesktopWidgetsLayer.qml")
+                onItemChanged: {
+                    if (!item)
+                        return;
+                    item.screenObj = Qt.binding(() => screenScope.modelData);
+                    item.screenName = Qt.binding(() => screenScope.modelData ? screenScope.modelData.name : "");
+                    item.player = Qt.binding(() => root.activePlayer);
                 }
+            }
+
+            Connections {
+                target: desktopWidgetsLoader.item
+                ignoreUnknownSignals: true
+                function onOpenSettingsRequested(page): void { root.openSettings(page); }
+                function onOpenNotificationsRequested(): void { root.dispatchNotifications(); }
             }
         }
     }
@@ -1135,46 +1396,54 @@ ShellRoot {
     LazyLoader {
         id: sequoiaHubLoader
         active: root._sequoiaHubLoaded && root.isSequoiaActive
+        source: Qt.resolvedUrl("components/SequoiaHub.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.panelMode = Qt.binding(() => root.sequoiaHubMode);
+            item.launcherMode = Qt.binding(() => root.sequoiaLauncherMode);
+            item.controlsTab = Qt.binding(() => root.sequoiaControlsTab);
+            item.powerMenuOpen = Qt.binding(() => root.sequoiaPowerMenuOpen);
+            item.screenName = Qt.binding(() => root.sequoiaScreenName);
+            item.player = Qt.binding(() => root.activePlayer);
+            item.osdType = Qt.binding(() => root.sequoiaOsdType);
+            item.pendingNotif = Qt.binding(() => root.sequoiaPendingNotif);
+            item.osdTriggerSeq = Qt.binding(() => root.sequoiaOsdSeq);
+            item.notifTriggerSeq = Qt.binding(() => root.sequoiaNotifSeq);
+            item.isOpen = Qt.binding(() => root.sequoiaHubOpen);
+        }
+    }
 
-        SequoiaHub {
-            isOpen: root.sequoiaHubOpen
-            panelMode: root.sequoiaHubMode
-            launcherMode: root.sequoiaLauncherMode
-            controlsTab: root.sequoiaControlsTab
-            powerMenuOpen: root.sequoiaPowerMenuOpen
-            screenName: root.sequoiaScreenName
-            player: root.activePlayer
-            osdType: root.sequoiaOsdType
-            osdTriggerSeq: root.sequoiaOsdSeq
-            pendingNotif: root.sequoiaPendingNotif
-            notifTriggerSeq: root.sequoiaNotifSeq
-
-            onCloseRequested: root.closeSequoiaHub()
-            onOpenSettingsRequested: page => {
-                root.closeSequoiaHub();
-                root.openSettings(page);
-            }
-            onOpenFilesRequested: path => {
-                root.closeSequoiaHub();
-                root.openFiles(path);
-            }
-            onOpenKeybindsRequested: {
-                root.closeSequoiaHub();
-                root.openKeybinds();
-            }
-            onOpenCaptureHubRequested: {
-                root.closeSequoiaHub();
-                root.openCaptureHub();
-            }
-            onOpenStoreRequested: {
-                root.closeSequoiaHub();
-                root.openStore();
-            }
-            onSwitchControlsTab: tab => {
-                root.sequoiaPowerMenuOpen = false;
-                root.sequoiaControlsTab = tab;
-            }
-            onTogglePowerMenuRequested: root.sequoiaPowerMenuOpen = !root.sequoiaPowerMenuOpen
+    Connections {
+        target: sequoiaHubLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeSequoiaHub(); }
+        function onOpenSettingsRequested(page): void {
+            root.closeSequoiaHub();
+            root.openSettings(page);
+        }
+        function onOpenFilesRequested(path): void {
+            root.closeSequoiaHub();
+            root.openFiles(path);
+        }
+        function onOpenKeybindsRequested(): void {
+            root.closeSequoiaHub();
+            root.openKeybinds();
+        }
+        function onOpenCaptureHubRequested(): void {
+            root.closeSequoiaHub();
+            root.openCaptureHub();
+        }
+        function onOpenStoreRequested(): void {
+            root.closeSequoiaHub();
+            root.openStore();
+        }
+        function onSwitchControlsTab(tab): void {
+            root.sequoiaPowerMenuOpen = false;
+            root.sequoiaControlsTab = tab;
+        }
+        function onTogglePowerMenuRequested(): void {
+            root.sequoiaPowerMenuOpen = !root.sequoiaPowerMenuOpen;
         }
     }
 
@@ -1182,47 +1451,57 @@ ShellRoot {
     LazyLoader {
         id: splitHubLoader
         active: root._splitHubLoaded && root.isSplitActive
+        source: Qt.resolvedUrl("components/SplitHub.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.panelMode = Qt.binding(() => root.splitHubMode);
+            item.launcherMode = Qt.binding(() => root.splitLauncherMode);
+            item.controlsTab = Qt.binding(() => root.splitControlsTab);
+            item.powerMenuOpen = Qt.binding(() => root.splitPowerMenuOpen);
+            item.screenName = Qt.binding(() => root.splitScreenName);
+            item.player = Qt.binding(() => root.activePlayer);
+            item.osdType = Qt.binding(() => root.splitOsdType);
+            item.pendingNotif = Qt.binding(() => root.splitPendingNotif);
+            item.osdTriggerSeq = Qt.binding(() => root.splitOsdSeq);
+            item.notifTriggerSeq = Qt.binding(() => root.splitNotifSeq);
+            item.isOpen = Qt.binding(() => root.splitHubOpen);
+        }
+    }
 
-        SplitHub {
-            isOpen: root.splitHubOpen
-            panelMode: root.splitHubMode
-            launcherMode: root.splitLauncherMode
-            controlsTab: root.splitControlsTab
-            powerMenuOpen: root.splitPowerMenuOpen
-            screenName: root.splitScreenName
-            player: root.activePlayer
-            osdType: root.splitOsdType
-            osdTriggerSeq: root.splitOsdSeq
-            pendingNotif: root.splitPendingNotif
-            notifTriggerSeq: root.splitNotifSeq
-
-            onCloseRequested: root.closeSplitHub()
-            onOpenSettingsRequested: page => {
-                root.closeSplitHub();
-                root.openSettings(page);
-            }
-            onOpenFilesRequested: path => {
-                root.closeSplitHub();
-                root.openFiles(path);
-            }
-            onOpenKeybindsRequested: {
-                root.closeSplitHub();
-                root.openKeybinds();
-            }
-            onOpenCaptureHubRequested: {
-                root.closeSplitHub();
-                root.openCaptureHub();
-            }
-            onOpenStoreRequested: {
-                root.closeSplitHub();
-                root.openStore();
-            }
-            onOpenNotificationsRequested: root.toggleSplitNotifications(root.splitScreenName)
-            onSwitchControlsTab: tab => {
-                root.splitPowerMenuOpen = false;
-                root.splitControlsTab = tab;
-            }
-            onTogglePowerMenuRequested: root.splitPowerMenuOpen = !root.splitPowerMenuOpen
+    Connections {
+        target: splitHubLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeSplitHub(); }
+        function onOpenSettingsRequested(page): void {
+            root.closeSplitHub();
+            root.openSettings(page);
+        }
+        function onOpenFilesRequested(path): void {
+            root.closeSplitHub();
+            root.openFiles(path);
+        }
+        function onOpenKeybindsRequested(): void {
+            root.closeSplitHub();
+            root.openKeybinds();
+        }
+        function onOpenCaptureHubRequested(): void {
+            root.closeSplitHub();
+            root.openCaptureHub();
+        }
+        function onOpenStoreRequested(): void {
+            root.closeSplitHub();
+            root.openStore();
+        }
+        function onOpenNotificationsRequested(): void {
+            root.toggleSplitNotifications(root.splitScreenName);
+        }
+        function onSwitchControlsTab(tab): void {
+            root.splitPowerMenuOpen = false;
+            root.splitControlsTab = tab;
+        }
+        function onTogglePowerMenuRequested(): void {
+            root.splitPowerMenuOpen = !root.splitPowerMenuOpen;
         }
     }
 
@@ -1230,77 +1509,119 @@ ShellRoot {
     LazyLoader {
         id: settingsLoader
         active: root._settingsLoaded
-
-        SettingsWindow {
-            isOpen: root.settingsOpen
-            activePage: root.settingsPage
-            onPageSelected: page => { root.settingsPage = page; }
-            onCloseRequested: root.closeSettings()
-            onOpenStoreRequested: root.openStore()
+        source: Qt.resolvedUrl("settings/SettingsWindow.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.activePage = Qt.binding(() => root.settingsPage);
+            item.isOpen = Qt.binding(() => root.settingsOpen);
         }
+    }
+
+    Connections {
+        target: settingsLoader.item
+        ignoreUnknownSignals: true
+        function onPageSelected(page): void { root.settingsPage = page; }
+        function onCloseRequested(): void { root.closeSettings(); }
+        function onOpenStoreRequested(): void { root.openStore(); }
     }
 
     // Native Aurora App Store Window
     LazyLoader {
         id: storeLoader
         active: root._storeLoaded
-
-        StoreWindow {
-            isOpen: root.storeOpen
-            onCloseRequested: root.closeStore()
-            onOpenSettingsRequested: page => root.openSettings(page)
+        source: Qt.resolvedUrl("components/StoreWindow.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.isOpen = Qt.binding(() => root.storeOpen);
         }
+    }
+
+    Connections {
+        target: storeLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeStore(); }
+        function onOpenSettingsRequested(page): void { root.openSettings(page); }
     }
 
     // Rust-Backed Dynamic File Manager Window
     LazyLoader {
         id: filesLoader
         active: root._filesLoaded
-
-        FileManagerWindow {
-            isOpen: root.filesOpen
-            initialPath: root.filesStartPath
-            onCloseRequested: root.closeFiles()
-            onOpenSettingsRequested: page => root.openSettings(page)
+        source: Qt.resolvedUrl("files/FileManagerWindow.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.initialPath = Qt.binding(() => root.filesStartPath);
+            item.isOpen = Qt.binding(() => root.filesOpen);
         }
+    }
+
+    Connections {
+        target: filesLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeFiles(); }
+        function onOpenSettingsRequested(page): void { root.openSettings(page); }
     }
 
     // Rust-Backed School & Jobs Text/Document Editor (Aurora Writer)
     LazyLoader {
         id: editorLoader
         active: root._editorLoaded
-
-        EditorWindow {
-            isOpen: root.editorOpen
-            initialPath: root.editorStartPath
-            onCloseRequested: root.closeEditor()
+        source: Qt.resolvedUrl("editor/EditorWindow.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.initialPath = Qt.binding(() => root.editorStartPath);
+            item.isOpen = Qt.binding(() => root.editorOpen);
         }
+    }
+
+    Connections {
+        target: editorLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeEditor(); }
     }
 
     // Rust-Backed Video Player (Aurora Video Player)
     LazyLoader {
         id: playerLoader
         active: root._playerLoaded
-
-        PlayerWindow {
-            isOpen: root.playerOpen
-            initialPath: root.playerStartPath
-            onCloseRequested: root.closePlayer()
+        source: Qt.resolvedUrl("player/PlayerWindow.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.initialPath = Qt.binding(() => root.playerStartPath);
+            item.isOpen = Qt.binding(() => root.playerOpen);
         }
+    }
+
+    Connections {
+        target: playerLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closePlayer(); }
     }
 
     // Keybind Cheat Sheet Modal
     LazyLoader {
         id: keybindsLoader
         active: root._keybindsLoaded
+        source: Qt.resolvedUrl("components/KeybindSheet.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.isOpen = Qt.binding(() => root.keybindsOpen);
+        }
+    }
 
-        KeybindSheet {
-            isOpen: root.keybindsOpen
-            onCloseRequested: root.closeKeybinds()
-            onOpenShortcutsRequested: {
-                root.closeKeybinds();
-                root.openSettings("shortcuts");
-            }
+    Connections {
+        target: keybindsLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeKeybinds(); }
+        function onOpenShortcutsRequested(): void {
+            root.closeKeybinds();
+            root.openSettings("shortcuts");
         }
     }
 
@@ -1308,61 +1629,104 @@ ShellRoot {
     LazyLoader {
         id: switcherLoader
         active: root._windowSwitcherLoaded
-
-        WindowSwitcher {
-            isOpen: root.windowSwitcherOpen
-            onCloseRequested: root.closeWindowSwitcher()
+        source: Qt.resolvedUrl("components/WindowSwitcher.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.isOpen = Qt.binding(() => root.windowSwitcherOpen);
         }
+    }
+
+    Connections {
+        target: switcherLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeWindowSwitcher(); }
     }
 
     // Full-Screen Power & Session Overlay
     LazyLoader {
         id: powerOverlayLoader
         active: root._powerOverlayLoaded
-
-        PowerOverlay {
-            isOpen: root.powerOverlayOpen
-            onCloseRequested: root.closePowerOverlay()
-            onLockRequested: lockScreen.lock()
+        source: Qt.resolvedUrl("components/PowerOverlay.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.isOpen = Qt.binding(() => root.powerOverlayOpen);
         }
+    }
+
+    Connections {
+        target: powerOverlayLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closePowerOverlay(); }
+        function onLockRequested(): void { root.lockSession(); }
     }
 
     // Rust-Backed Capture Studio Modal
     LazyLoader {
         id: captureHubLoader
         active: root._captureHubLoaded
-
-        CaptureHubModal {
-            isOpen: root.captureHubOpen
-            onCloseRequested: root.closeCaptureHub()
-            onOpenFilesRequested: path => root.openFiles(path)
-            onOpenSnipRequested: (kind, mode) => root.openSnip(kind, mode)
-            onOpenStoreRequested: root.openStore()
+        source: Qt.resolvedUrl("components/CaptureHubModal.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.isOpen = Qt.binding(() => root.captureHubOpen);
         }
+    }
+
+    Connections {
+        target: captureHubLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeCaptureHub(); }
+        function onOpenFilesRequested(path): void { root.openFiles(path); }
+        function onOpenSnipRequested(kind, mode): void { root.openSnip(kind, mode); }
+        function onOpenStoreRequested(): void { root.openStore(); }
     }
 
     // Laptop-First Interactive Photo & Video Snip Overlay
     LazyLoader {
         id: snipLoader
         active: root._snipLoaded
-
-        SnipOverlay {
-            isOpen: root.snipOpen
-            initialKind: root.snipKind
-            initialMode: root.snipMode
-            waitForModalClose: root.snipFromModal
-            onCloseRequested: root.closeSnip()
-            onOpenCaptureHubRequested: root.openCaptureHub()
-            onOpenStoreRequested: root.openStore()
+        source: Qt.resolvedUrl("components/SnipOverlay.qml")
+        onItemChanged: {
+            if (!item)
+                return;
+            item.initialKind = Qt.binding(() => root.snipKind);
+            item.initialMode = Qt.binding(() => root.snipMode);
+            item.waitForModalClose = Qt.binding(() => root.snipFromModal);
+            item.isOpen = Qt.binding(() => root.snipOpen);
         }
+    }
+
+    Connections {
+        target: snipLoader.item
+        ignoreUnknownSignals: true
+        function onCloseRequested(): void { root.closeSnip(); }
+        function onOpenCaptureHubRequested(): void { root.openCaptureHub(); }
+        function onOpenStoreRequested(): void { root.openStore(); }
     }
 
     // Native Polkit Authentication Agent Modal
     PolkitModal {}
 
-    // Native Wayland Lock Screen + Idle Power Manager
-    LockScreen {
-        id: lockScreen
+    // Native Wayland Lock Screen (lazy-loaded only while locked)
+    LazyLoader {
+        id: lockScreenLoader
+        active: root._lockLoaded
+        source: Qt.resolvedUrl("components/LockScreen.qml")
+        onItemChanged: {
+            if (item && root._sessionLocked)
+                item.lock();
+        }
+    }
+
+    Connections {
+        target: lockScreenLoader.item
+        ignoreUnknownSignals: true
+        function onUnlocked(): void {
+            root._sessionLocked = false;
+            lockUnloadTimer.restart();
+        }
     }
 
     IpcHandler {
@@ -1371,8 +1735,7 @@ ShellRoot {
         function reload(): void { Quickshell.reload(true); }
 
         function lockSession(): void {
-            root._closeOtherModals("");
-            lockScreen.lock();
+            root.lockSession();
         }
 
         function toggleCaptureHub(): void { root.toggleCaptureHub(); }
@@ -1472,8 +1835,7 @@ ShellRoot {
         function reload(): void { Quickshell.reload(true); }
 
         function lockSession(): void {
-            root._closeOtherModals("");
-            lockScreen.lock();
+            root.lockSession();
         }
 
         function toggleCaptureHub(): void { root.toggleCaptureHub(); }

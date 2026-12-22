@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
 use std::net::{Ipv4Addr, UdpSocket};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -427,96 +426,6 @@ fn udp_mdns_scan_quickshare(
         });
     }
     Ok(out)
-}
-
-/// Keeps a background `avahi-browse` watcher when available, updating shared peer map.
-pub fn run_avahi_peer_watcher<F>(own_endpoint_id: [u8; 4], mut on_peers: F)
-where
-    F: FnMut(Vec<DiscoveredPeer>),
-{
-    let Some(bin) = which("avahi-browse") else {
-        return;
-    };
-    let own_service = gen_qs_service_name(own_endpoint_id);
-    loop {
-        let Ok(mut child) = Command::new(&bin)
-            .args(["-r", "-p", "-k", QS_MDNS_TYPE])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-        else {
-            std::thread::sleep(Duration::from_secs(5));
-            continue;
-        };
-        if let Some(stdout) = child.stdout.take() {
-            let reader = BufReader::new(stdout);
-            let mut map: HashMap<String, DiscoveredPeer> = HashMap::new();
-            for line in reader.lines().map_while(Result::ok) {
-                if line.starts_with("-;") {
-                    let cols: Vec<&str> = line.split(';').collect();
-                    if cols.len() >= 4 {
-                        let instance = unescape_avahi(cols[3]);
-                        if map.remove(&instance).is_some() {
-                            on_peers(map.values().cloned().collect());
-                        }
-                    }
-                    continue;
-                }
-                if !line.starts_with("=;") {
-                    continue;
-                }
-                let cols: Vec<&str> = line.split(';').collect();
-                if cols.len() < 10 || cols[2] != "IPv4" {
-                    continue;
-                }
-                let instance = unescape_avahi(cols[3]);
-                if instance == own_service {
-                    continue;
-                }
-                let host = unescape_avahi(cols[6]);
-                let ip_str = cols[7].trim();
-                let Ok(ip) = ip_str.parse::<Ipv4Addr>() else {
-                    continue;
-                };
-                if local_ipv4s().contains(&ip) || ip.is_loopback() {
-                    continue;
-                }
-                let Ok(port) = cols[8].trim().parse::<u16>() else {
-                    continue;
-                };
-                if port == 0 {
-                    continue;
-                }
-                let txt_raw = cols[9..].join(";");
-                let mut dev_type = 1u8;
-                let mut dev_name = clean_host(&host);
-                for tok in split_avahi_txt(&txt_raw) {
-                    if let Some(val) = tok.strip_prefix("n=") {
-                        if let Ok(decoded) = base64url_decode_nopad(val) {
-                            let (dt, dn) = parse_qs_endpoint_info(&decoded, &host);
-                            dev_type = dt;
-                            dev_name = dn;
-                        }
-                    }
-                }
-                map.insert(
-                    instance.clone(),
-                    DiscoveredPeer {
-                        id: instance,
-                        name: dev_name,
-                        device_type: dev_type,
-                        ip: ip_str.to_string(),
-                        port,
-                        last_seen_unix: crate::util::now_unix_secs(),
-                    },
-                );
-                on_peers(map.values().cloned().collect());
-            }
-        }
-        let _ = child.wait();
-        std::thread::sleep(Duration::from_secs(3));
-    }
 }
 
 #[cfg(test)]

@@ -977,7 +977,7 @@ def detect_zsh_distro():
     if "arch" in comb or "endeavouros" in comb or "manjaro" in comb:
         return "arch", "sudo pacman -S zsh starship fzf zoxide eza bat fd ripgrep yazi zsh-autosuggestions zsh-syntax-highlighting"
     if "ubuntu" in comb or "debian" in comb or "mint" in comb or "pop" in comb:
-        return "debian", "sudo apt update && sudo apt install -y zsh fzf zoxide eza bat fd-find ripgrep zsh-autosuggestions zsh-syntax-highlighting"
+        return "debian", "sudo apt update && sudo apt install -y --no-install-recommends zsh fzf zoxide eza bat fd-find ripgrep zsh-autosuggestions zsh-syntax-highlighting"
     return "linux", "Install 'zsh' via your distribution package manager, then run 'chsh -s $(which zsh)'"
 
 

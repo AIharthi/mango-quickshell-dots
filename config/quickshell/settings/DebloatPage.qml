@@ -400,7 +400,14 @@ ColumnLayout {
 
                     Text {
                         anchors.centerIn: parent
-                        text: ({ "fedora": "󰣛", "debian": "󰕈", "nixos": "󱄅", "gentoo": "󰣨" })[String(root.scanData.profile || "")] || "󰣇"
+                        text: {
+                            var p = String(root.scanData.profile || "");
+                            if (p === "fedora") return "󰣛";
+                            if (p === "debian") return String(root.scanData.prettyName || "").toLowerCase().indexOf("ubuntu") !== -1 ? "󰕈" : "󰣚";
+                            if (p === "nixos") return "󱄅";
+                            if (p === "gentoo") return "󰣨";
+                            return "󰣇";
+                        }
                         font.family: Theme.iconFont
                         font.pixelSize: Theme.fs(21)
                         color: Theme.m3OnPrimaryContainer
@@ -465,7 +472,7 @@ ColumnLayout {
                     model: [
                         { id: "cachyos", label: "CachyOS / Arch", icon: "󰣇" },
                         { id: "fedora",  label: "Fedora",         icon: "󰣛" },
-                        { id: "debian",  label: "Ubuntu / Debian", icon: "󰕈" },
+                        { id: "debian",  label: "Debian / Ubuntu", icon: "󰣚" },
                         { id: "nixos",   label: "NixOS",          icon: "󱄅" },
                         { id: "gentoo",  label: "Gentoo",         icon: "󰣨" }
                     ]
@@ -1347,7 +1354,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 8
 
-                            Text { text: ({ "fedora": "Fedora", "debian": "Ubuntu / Debian", "nixos": "NixOS", "gentoo": "Gentoo" })[hRow.hTarget] || "CachyOS / Arch"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.m3Ink }
+                            Text { text: ({ "fedora": "Fedora", "debian": "Debian / Ubuntu", "nixos": "NixOS", "gentoo": "Gentoo" })[hRow.hTarget] || "CachyOS / Arch"; font.family: Theme.fontFamily; font.pixelSize: Theme.fs(11); font.weight: Font.Bold; color: Theme.m3Ink }
                             Text { Layout.fillWidth: true; text: String(hRow.modelData.timeLabel || ""); font.family: Theme.monoFont; font.pixelSize: Theme.fs(9); color: Theme.m3InkDim }
 
                             M3Btn {

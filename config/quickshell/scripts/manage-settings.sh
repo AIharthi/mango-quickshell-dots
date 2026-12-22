@@ -173,7 +173,7 @@ def default_prefs():
         "widgetPositions": {},
         "reducedMotion": False,
         "uiAnimSpeed": "balanced",
-        "warmPanelCache": True,
+        "warmPanelCache": False,
         "highContrast": False,
         "audioOverAmp": False,
         "screenshotDir": "~/Pictures/Screenshots",

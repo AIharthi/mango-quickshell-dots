@@ -309,6 +309,7 @@ install_zsh_plugins() {
             "/usr/share/zsh/plugins/$name/$name.zsh" \
             "/usr/share/zsh/site-functions/$name/$name.plugin.zsh" \
             "/usr/share/$name/$name.plugin.zsh" \
+            "/usr/share/$name/$name.zsh" \
             "$HOME/.nix-profile/share/$name/$name.plugin.zsh" \
             "$HOME/.nix-profile/share/$name/$name.zsh" \
             "$HOME/.nix-profile/share/zsh/site-functions/${name}.plugin.zsh" \
@@ -326,6 +327,7 @@ install_zsh_plugins() {
         if [[ "$name" == "fast-syntax-highlighting" && "$found" -eq 0 ]]; then
             for cand in \
                 "/usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.plugin.zsh" \
+                "/usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" \
                 "$HOME/.nix-profile/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" \
                 "/run/current-system/sw/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"; do
                 if [[ -r "$cand" ]]; then
@@ -359,6 +361,20 @@ install_zsh_plugins() {
             run_cmd git clone --depth=1 "$url" "$pdir/$name" -q || true
         fi
     done
+}
+
+ensure_debian_cli_shims() {
+    local batcat_bin="" fdfind_bin=""
+    if ! command -v bat >/dev/null 2>&1 && command -v batcat >/dev/null 2>&1; then
+        batcat_bin="$(command -v batcat)"
+        run_cmd mkdir -p "$HOME/.local/bin"
+        run_cmd ln -sfn "$batcat_bin" "$HOME/.local/bin/bat"
+    fi
+    if ! command -v fd >/dev/null 2>&1 && command -v fdfind >/dev/null 2>&1; then
+        fdfind_bin="$(command -v fdfind)"
+        run_cmd mkdir -p "$HOME/.local/bin"
+        run_cmd ln -sfn "$fdfind_bin" "$HOME/.local/bin/fd"
+    fi
 }
 
 has_any_browser() {
@@ -522,18 +538,38 @@ build_upstream_wayland_stack() {
     if [[ "$need_matugen" -eq 1 ]] && command -v cargo >/dev/null 2>&1; then
         echo "==> Installing matugen via cargo"
         cargo install --locked matugen || true
+        if [[ -x "$HOME/.cargo/bin/matugen" && ! -e "$HOME/.local/bin/matugen" ]]; then
+            mkdir -p "$HOME/.local/bin"
+            ln -sfn "$HOME/.cargo/bin/matugen" "$HOME/.local/bin/matugen"
+        fi
         refresh_user_path
     fi
 
     local work_dir=""
     work_dir="$(mktemp -d)"
 
+    local multiarch="" pc_path="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig:/usr/local/share/pkgconfig"
+    if command -v dpkg-architecture >/dev/null 2>&1; then
+        multiarch="$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true)"
+    fi
+    if [[ -n "$multiarch" ]]; then
+        pc_path="/usr/local/lib/${multiarch}/pkgconfig:${pc_path}"
+    fi
+    local full_pc_path="${pc_path}${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
     if [[ "$need_mango" -eq 1 ]] && command -v meson >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
         echo "==> Building SceneFX + MangoWC from upstream source"
         if git clone --depth=1 https://github.com/wlrfx/scenefx.git "$work_dir/scenefx" \
-            && (cd "$work_dir/scenefx" && meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
+            && (cd "$work_dir/scenefx" && PKG_CONFIG_PATH="$full_pc_path" meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
+            if [[ -n "$multiarch" && -d "/usr/local/lib/${multiarch}" ]]; then
+                local ld_conf="/etc/ld.so.conf.d/aurora-local.conf"
+                if [[ ! -f "$ld_conf" ]] || ! grep -Fxq "/usr/local/lib/${multiarch}" "$ld_conf" 2>/dev/null; then
+                    printf '/usr/local/lib\n/usr/local/lib/%s\n' "$multiarch" | "${priv[@]}" tee "$ld_conf" >/dev/null || true
+                fi
+            fi
+            "${priv[@]}" ldconfig >/dev/null 2>&1 || true
             if git clone --depth=1 https://github.com/mangowm/mango.git "$work_dir/mangowc" \
-                && (cd "$work_dir/mangowc" && meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
+                && (cd "$work_dir/mangowc" && PKG_CONFIG_PATH="$full_pc_path" meson setup build --prefix=/usr/local && ninja -C build && "${priv[@]}" ninja -C build install); then
                 "${priv[@]}" ldconfig >/dev/null 2>&1 || true
             fi
         fi
@@ -541,8 +577,12 @@ build_upstream_wayland_stack() {
 
     if [[ "$need_qs" -eq 1 ]] && command -v cmake >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
         echo "==> Building Quickshell from upstream source"
+        local qs_cmake_args=(-GNinja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local)
+        if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists cpptrace 2>/dev/null) && [[ ! -d /usr/include/cpptrace ]]; then
+            qs_cmake_args+=(-DCRASH_REPORTER=OFF)
+        fi
         if git clone --depth=1 https://git.outfoxxed.me/outfoxxed/quickshell.git "$work_dir/quickshell" \
-            && (cd "$work_dir/quickshell" && cmake -GNinja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local && cmake --build build && "${priv[@]}" cmake --install build); then
+            && (cd "$work_dir/quickshell" && cmake "${qs_cmake_args[@]}" && cmake --build build && "${priv[@]}" cmake --install build); then
             :
         fi
     fi
@@ -804,35 +844,51 @@ install_system_deps() {
             if [[ "$NO_SYSTEM" -eq 1 ]]; then
                 echo "==> Skipping root apt dependency installation (--no-system)"
                 install_zsh_plugins
+                ensure_debian_cli_shims
                 return 0
             fi
             echo "==> Updating APT package metadata"
             run_cmd "${priv[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
             local deb_pkgs=(
                 python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard
-                brightnessctl libnotify-bin dbus-user-session polkitd gnome-keyring udisks2 gvfs rtkit
+                brightnessctl libnotify-bin dbus-user-session polkitd pkexec gnome-keyring udisks2 gvfs rtkit
                 pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack
                 pulseaudio-utils playerctl cava xdg-desktop-portal
                 xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-user-dirs fontconfig xdg-utils
-                sddm network-manager bluez avahi-utils upower flatpak
-                ffmpeg mpv hunspell hunspell-en-us fonts-ibm-plex fonts-jetbrains-mono fonts-noto-core fonts-noto-color-emoji
+                sddm network-manager bluez avahi-utils upower flatpak xwayland
+                ffmpeg mpv hunspell hunspell-en-us fonts-noto-core fonts-noto-color-emoji
                 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
                 adwaita-icon-theme papirus-icon-theme zip unzip p7zip-full pavucontrol qt6ct swaylock wlsunset wf-recorder swappy
                 zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza
-                bat fd-find ripgrep fastfetch starship yazi cargo rustc
-                build-essential pkg-config cmake meson ninja-build qt6-base-dev qt6-declarative-dev qt6-wayland qt6-wayland-dev
-                qt6-tools-dev qt6-tools-dev-tools qt6-shadertools-dev libqt6svg6 qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev
-                qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtmultimedia
-                qml6-module-qt5compat-graphicaleffects libwayland-dev libwlroots-dev wayland-protocols
-                libdrm-dev libgbm-dev libxkbcommon-dev libpixman-1-dev libinput-dev libpam0g-dev libpipewire-0.3-dev
-                libjemalloc-dev libcli11-dev spirv-tools glslang-tools libdisplay-info-dev libliftoff-dev
+                bat fd-find ripgrep fastfetch starship yazi
+                qt6-wayland qt6-qpa-plugins libqt6svg6 qt6-svg-plugins qt6-image-formats-plugins
+                qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts
+                qml6-module-qtquick-window qml6-module-qtquick-effects qml6-module-qtmultimedia
+                qml6-module-qt5compat-graphicaleffects
             )
+            if [[ "$SKIP_FONTS" -eq 1 ]]; then
+                deb_pkgs+=(fonts-ibm-plex fonts-jetbrains-mono)
+            fi
+
+            local is_pure_debian=0
+            if [[ -r /etc/os-release ]] && grep -qiE '^ID="?debian"?' /etc/os-release 2>/dev/null; then
+                is_pure_debian=1
+            fi
+
+            local qs_from_apt=0 mango_from_apt=0 awww_from_apt=0 matugen_from_apt=0
             if [[ "$DRY_RUN" -eq 1 ]]; then
                 deb_pkgs+=(policykit-1-gnome)
                 if ! has_any_browser; then
-                    deb_pkgs+=(firefox)
+                    if [[ "$is_pure_debian" -eq 1 ]]; then
+                        deb_pkgs+=(firefox-esr)
+                    else
+                        deb_pkgs+=(firefox)
+                    fi
                 fi
             else
+                if apt-cache show adw-gtk3 >/dev/null 2>&1; then
+                    deb_pkgs+=(adw-gtk3)
+                fi
                 if apt-cache show policykit-1-gnome >/dev/null 2>&1; then
                     deb_pkgs+=(policykit-1-gnome)
                 elif apt-cache show mate-polkit >/dev/null 2>&1; then
@@ -841,17 +897,114 @@ install_system_deps() {
                     deb_pkgs+=(polkit-kde-agent-1)
                 fi
                 if ! has_any_browser; then
-                    if apt-cache show firefox >/dev/null 2>&1; then
-                        deb_pkgs+=(firefox)
-                    elif apt-cache show firefox-esr >/dev/null 2>&1; then
-                        deb_pkgs+=(firefox-esr)
-                    elif apt-cache show chromium >/dev/null 2>&1; then
-                        deb_pkgs+=(chromium)
+                    if [[ "$is_pure_debian" -eq 1 ]]; then
+                        if apt-cache show firefox-esr >/dev/null 2>&1; then
+                            deb_pkgs+=(firefox-esr)
+                        elif apt-cache show firefox >/dev/null 2>&1; then
+                            deb_pkgs+=(firefox)
+                        elif apt-cache show chromium >/dev/null 2>&1; then
+                            deb_pkgs+=(chromium)
+                        fi
+                    else
+                        if apt-cache show firefox >/dev/null 2>&1; then
+                            deb_pkgs+=(firefox)
+                        elif apt-cache show firefox-esr >/dev/null 2>&1; then
+                            deb_pkgs+=(firefox-esr)
+                        elif apt-cache show chromium >/dev/null 2>&1; then
+                            deb_pkgs+=(chromium)
+                        fi
+                    fi
+                fi
+                if ! command -v qs >/dev/null 2>&1 && apt-cache show quickshell >/dev/null 2>&1; then
+                    deb_pkgs+=(quickshell)
+                    qs_from_apt=1
+                fi
+                if ! command -v mango >/dev/null 2>&1; then
+                    if apt-cache show mangowm >/dev/null 2>&1; then
+                        deb_pkgs+=(mangowm)
+                        mango_from_apt=1
+                    elif apt-cache show mangowc >/dev/null 2>&1; then
+                        deb_pkgs+=(mangowc)
+                        mango_from_apt=1
+                    fi
+                fi
+                if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1; then
+                    if apt-cache show awww >/dev/null 2>&1; then
+                        deb_pkgs+=(awww)
+                        awww_from_apt=1
+                    elif apt-cache show swww >/dev/null 2>&1; then
+                        deb_pkgs+=(swww)
+                        awww_from_apt=1
+                    fi
+                fi
+                if ! command -v matugen >/dev/null 2>&1 && apt-cache show matugen >/dev/null 2>&1; then
+                    deb_pkgs+=(matugen)
+                    matugen_from_apt=1
+                fi
+            fi
+
+            local need_rust_deb=0
+            if [[ "$SKIP_BUILD" -eq 0 ]]; then
+                need_rust_deb=1
+            elif [[ "$SKIP_UPSTREAM_BUILD" -eq 0 ]]; then
+                if { ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1 && [[ "$awww_from_apt" -eq 0 ]]; } \
+                    || { ! command -v matugen >/dev/null 2>&1 && [[ "$matugen_from_apt" -eq 0 ]]; }; then
+                    need_rust_deb=1
+                fi
+            fi
+            if [[ "$need_rust_deb" -eq 1 ]]; then
+                deb_pkgs+=(cargo rustc)
+            fi
+
+            if [[ "$SKIP_UPSTREAM_BUILD" -eq 0 ]]; then
+                if ! command -v mango >/dev/null 2>&1 && [[ "$mango_from_apt" -eq 0 ]]; then
+                    deb_pkgs+=(
+                        build-essential pkg-config meson ninja-build scdoc hwdata
+                        wayland-protocols libwayland-dev libdrm-dev libgbm-dev
+                        libxkbcommon-dev libpixman-1-dev libinput-dev libseat-dev libudev-dev
+                        libegl-dev libgles-dev libvulkan-dev vulkan-headers
+                        libcjson-dev libpcre2-dev libpango1.0-dev libcairo2-dev
+                        libdisplay-info-dev libliftoff-dev
+                        libxcb1-dev libxcb-icccm4-dev libxcb-composite0-dev libxcb-render-util0-dev
+                        libxcb-res0-dev libxcb-errors-dev libxcb-ewmh-dev libxcb-xinput-dev libxcb-randr0-dev
+                    )
+                    local wlr_cand="" wlr_pkg=""
+                    for wlr_cand in libwlroots-0.20-dev libwlroots-0.19-dev libwlroots-0.18-dev libwlroots-dev; do
+                        if apt-cache show "$wlr_cand" >/dev/null 2>&1; then
+                            wlr_pkg="$wlr_cand"
+                            break
+                        fi
+                    done
+                    if [[ -z "$wlr_pkg" && "$DRY_RUN" -eq 1 ]]; then
+                        wlr_pkg="libwlroots-dev"
+                    fi
+                    if [[ -n "$wlr_pkg" ]]; then
+                        deb_pkgs+=("$wlr_pkg")
+                    fi
+                fi
+                if ! command -v qs >/dev/null 2>&1 && [[ "$qs_from_apt" -eq 0 ]]; then
+                    deb_pkgs+=(
+                        build-essential pkg-config cmake ninja-build wayland-protocols libwayland-dev
+                        qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev
+                        qt6-wayland-dev qt6-wayland-private-dev qt6-tools-dev qt6-tools-dev-tools
+                        qt6-shadertools-dev qt6-svg-dev qt6-multimedia-dev
+                        libpam0g-dev libpipewire-0.3-dev libjemalloc-dev libcli11-dev
+                        libdrm-dev libgbm-dev libdbus-1-dev libpolkit-gobject-1-dev libpolkit-agent-1-dev
+                        spirv-tools glslang-tools
+                    )
+                    if [[ "$DRY_RUN" -eq 0 ]] && apt-cache show libcpptrace-dev >/dev/null 2>&1; then
+                        deb_pkgs+=(libcpptrace-dev)
                     fi
                 fi
             fi
+
+            local -A _seen_deb=()
             local missing_deb=() unavailable_deb=() pkg
             for pkg in "${deb_pkgs[@]}"; do
+                if [[ -n "${_seen_deb[$pkg]:-}" ]]; then
+                    continue
+                fi
+                _seen_deb["$pkg"]=1
                 case "$pkg" in
                     cargo|rustc)
                         if command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1; then
@@ -878,6 +1031,7 @@ install_system_deps() {
                 echo "==> All available Debian/Ubuntu APT dependencies are already installed"
             fi
             refresh_user_path
+            ensure_debian_cli_shims
             build_upstream_wayland_stack
             ;;
         gentoo)
@@ -1321,6 +1475,7 @@ install_configs() {
     fi
 
     install_zshenv_shim
+    ensure_debian_cli_shims
 
     local ff_variant="config-arch.jsonc"
     case "$(detect_distro_family)" in
@@ -1408,7 +1563,7 @@ ensure_rust_toolchain() {
                 nix_found=$((nix_found + 1))
             fi
         done
-        if [[ "$nix_found" -eq 5 ]]; then
+        if [[ "$nix_found" -eq 6 ]]; then
             return 0
         fi
     fi
@@ -1610,7 +1765,7 @@ enable_system_daemons() {
     if command -v usermod >/dev/null 2>&1 && command -v getent >/dev/null 2>&1; then
         local grp cur_groups=""
         cur_groups=" $(id -nG "$target_user" 2>/dev/null || true) "
-        for grp in video input seat; do
+        for grp in video input render seat; do
             if getent group "$grp" >/dev/null 2>&1 && [[ "$cur_groups" != *" $grp "* ]]; then
                 echo "==> Adding $target_user to '$grp' group for Wayland/GPU/input hardware access"
                 run_cmd "${priv[@]}" usermod -aG "$grp" "$target_user" >/dev/null 2>&1 || true
@@ -1628,6 +1783,16 @@ enable_system_daemons() {
         done
         if [[ "$INSTALL_SDDM" != "no" && "$INSTALL_SDDM" != "0" ]]; then
             if [[ "$DRY_RUN" -eq 1 && "$INSTALL_DEPS" -eq 1 ]] || systemctl cat sddm.service >/dev/null 2>&1; then
+                if [[ "$(detect_distro_family)" == "debian" || -f /etc/X11/default-display-manager ]]; then
+                    local sddm_bin=""
+                    sddm_bin="$(command -v sddm || echo /usr/bin/sddm)"
+                    if [[ "$DRY_RUN" -eq 1 ]]; then
+                        echo "  [dry-run] write $sddm_bin to /etc/X11/default-display-manager"
+                    else
+                        run_cmd "${priv[@]}" mkdir -p /etc/X11
+                        printf '%s\n' "$sddm_bin" | "${priv[@]}" tee /etc/X11/default-display-manager >/dev/null || true
+                    fi
+                fi
                 run_cmd "${priv[@]}" systemctl enable --force sddm >/dev/null 2>&1 || true
             fi
         fi
@@ -1775,7 +1940,11 @@ reload_live_session() {
         pkill -u "$(id -u)" -x qs >/dev/null 2>&1 || true
         pkill -u "$(id -u)" -x quickshell >/dev/null 2>&1 || true
         sleep 0.3
-        mmsg dispatch spawn,"qs -d" >/dev/null 2>&1 || true
+        if [[ -x "$CONFIG_DIR/quickshell/scripts/launch-shell.sh" ]]; then
+            mmsg dispatch spawn,"$CONFIG_DIR/quickshell/scripts/launch-shell.sh" >/dev/null 2>&1 || true
+        else
+            mmsg dispatch spawn,"qs -d" >/dev/null 2>&1 || true
+        fi
     fi
 }
 
@@ -2053,7 +2222,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 else
     _rust_ready=()
     _rust_miss=()
-    for _rb in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player; do
+    for _rb in aurora-fm aurora-backend aurora-powerd aurora-editor aurora-player aurora-link; do
         if [[ -x "$CONFIG_DIR/quickshell/bin/$_rb" ]] || command -v "$_rb" >/dev/null 2>&1; then
             _rust_ready+=("$_rb")
         else
@@ -2061,7 +2230,7 @@ else
         fi
     done
     echo "Done! Welcome to Aurora Shell 2.1 (Arch/CachyOS, Fedora, Debian/Ubuntu, Gentoo, openSUSE, Void & NixOS)."
-    echo "  Rust binaries ready (${#_rust_ready[@]}/5): ${_rust_ready[*]:-none}"
+    echo "  Rust binaries ready (${#_rust_ready[@]}/6): ${_rust_ready[*]:-none}"
     if [[ "${#_rust_miss[@]}" -gt 0 ]]; then
         echo "  Missing Rust binaries: ${_rust_miss[*]}"
     fi

@@ -1125,6 +1125,26 @@ fn cmd_status() -> Result<(), String> {
     Ok(())
 }
 
+fn resolve_debian_native_pkg<'a>(
+    deb_pkg: &'a str,
+    pretty_name: &str,
+    native_installed: &BTreeMap<String, String>,
+) -> &'a str {
+    if deb_pkg == "firefox" {
+        if native_installed.contains_key("firefox-esr") {
+            return "firefox-esr";
+        }
+        if native_installed.contains_key("firefox") {
+            return "firefox";
+        }
+        let lower = pretty_name.to_ascii_lowercase();
+        if lower.contains("debian") && !lower.contains("ubuntu") {
+            return "firefox-esr";
+        }
+    }
+    deb_pkg
+}
+
 fn cmd_catalog() -> Result<(), String> {
     let env = detect_store_env();
     let native_installed = collect_installed_native_fast(env.family);
@@ -1142,7 +1162,12 @@ fn cmd_catalog() -> Result<(), String> {
     o.key("items");
     o.arr_start();
     for item in CATALOG {
-        let (native_src, native_pkg) = native_spec_for(item, env.family);
+        let (native_src, raw_native_pkg) = native_spec_for(item, env.family);
+        let native_pkg = if env.family == "debian" {
+            resolve_debian_native_pkg(raw_native_pkg, &env.pretty_name, &native_installed)
+        } else {
+            raw_native_pkg
+        };
         let is_native_inst = !native_pkg.is_empty() && native_installed.contains_key(native_pkg);
         let is_fp_inst =
             !item.flatpak_id.is_empty() && flatpak_installed.contains_key(item.flatpak_id);
@@ -2750,6 +2775,26 @@ libfoo/noble-security 2.0 amd64
         assert_eq!(
             d_upd_all,
             "sudo apt update && sudo apt upgrade && flatpak update -y"
+        );
+
+        let empty_inst = BTreeMap::new();
+        assert_eq!(
+            resolve_debian_native_pkg("firefox", "Debian GNU/Linux 13 (trixie)", &empty_inst),
+            "firefox-esr"
+        );
+        assert_eq!(
+            resolve_debian_native_pkg("firefox", "Ubuntu 24.04.1 LTS", &empty_inst),
+            "firefox"
+        );
+        let mut esr_inst = BTreeMap::new();
+        esr_inst.insert("firefox-esr".to_string(), "128.0".to_string());
+        assert_eq!(
+            resolve_debian_native_pkg("firefox", "Ubuntu 24.04.1 LTS", &esr_inst),
+            "firefox-esr"
+        );
+        assert_eq!(
+            resolve_debian_native_pkg("neovim", "Debian GNU/Linux 13 (trixie)", &esr_inst),
+            "neovim"
         );
     }
 }

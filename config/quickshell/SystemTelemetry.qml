@@ -31,10 +31,33 @@ Singleton {
     property int batteryHealth: 100
     property var cpuHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
+    property int consumers: 0
     property bool _usingFallback: false
     property bool _sawStreamData: false
     property real _prevTotal: 0
     property real _prevIdle: 0
+
+    function acquire(): void {
+        root.consumers += 1;
+    }
+
+    function release(): void {
+        root.consumers = Math.max(0, root.consumers - 1);
+    }
+
+    readonly property bool _barNeedsTelemetry: {
+        if (Theme.isSimple)
+            return ShellState.barShowSystem || ShellState.barShowNetSpeed;
+        if (ShellState.desktopWidgetsEnabled && ShellState.widgetShowTelemetry)
+            return true;
+        if (ShellState.barUiStyle === "menubar")
+            return ShellState.sequoiaShowSystem || ShellState.sequoiaShowNetSpeed;
+        if (ShellState.barUiStyle === "split")
+            return ShellState.splitShowSystem || ShellState.splitShowNetSpeed;
+        return ShellState.barShowSystem || ShellState.barShowNetSpeed;
+    }
+
+    readonly property bool active: root._barNeedsTelemetry || root.consumers > 0
 
     function _pushCpuHistory(pct: int): void {
         const nextHist = (root.cpuHistory || []).slice(-23);
@@ -162,11 +185,16 @@ Singleton {
     Process {
         id: streamProc
         command: [Quickshell.shellPath("scripts/run-bin.sh"), "aurora-backend", "telemetry", "--watch", "2000"]
-        running: true
+        running: root.active && !root._usingFallback
         stdout: SplitParser {
             onRead: line => root._applyLine(line)
         }
         onExited: {
+            if (!root.active) {
+                root._sawStreamData = false;
+                restartTimer.stop();
+                return;
+            }
             if (!root._sawStreamData) {
                 root._usingFallback = true;
             } else {
@@ -181,7 +209,7 @@ Singleton {
         interval: 2500
         repeat: false
         onTriggered: {
-            if (!streamProc.running && !root._usingFallback)
+            if (root.active && !streamProc.running && !root._usingFallback)
                 streamProc.running = true;
         }
     }
@@ -197,7 +225,7 @@ Singleton {
     Timer {
         interval: 3000
         repeat: true
-        running: root._usingFallback
+        running: root.active && root._usingFallback
         triggeredOnStart: true
         onTriggered: {
             if (!fallbackProc.running)

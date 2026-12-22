@@ -1,5 +1,5 @@
 #!/bin/sh
-export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=mango
 export XDG_SESSION_DESKTOP=mango

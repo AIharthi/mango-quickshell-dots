@@ -2461,6 +2461,8 @@ RowLayout {
                                         id: nCardImg
                                         anchors.fill: parent
                                         asynchronous: true
+                                        cache: false
+                                        sourceSize: Qt.size(320, 180)
                                         fillMode: nCard.expanded ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                                         source: nCard.notifImg
                                     }

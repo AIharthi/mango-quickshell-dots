@@ -23,9 +23,30 @@ Rectangle {
     readonly property string loadAvgLabel: SystemTelemetry.loadLabel
     readonly property string diskUsedLabel: SystemTelemetry.diskLabel
 
+    property bool _telemetryAcquired: false
+
+    function _syncTelemetry(): void {
+        if (root.active && !root._telemetryAcquired) {
+            root._telemetryAcquired = true;
+            SystemTelemetry.acquire();
+        } else if (!root.active && root._telemetryAcquired) {
+            root._telemetryAcquired = false;
+            SystemTelemetry.release();
+        }
+    }
+
     onActiveChanged: {
+        _syncTelemetry();
         if (root.active)
             cpuSpark.requestPaint();
+    }
+
+    Component.onCompleted: _syncTelemetry()
+    Component.onDestruction: {
+        if (root._telemetryAcquired) {
+            root._telemetryAcquired = false;
+            SystemTelemetry.release();
+        }
     }
 
     Connections {

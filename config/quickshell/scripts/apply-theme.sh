@@ -178,7 +178,7 @@ apply_wallpaper() {
 
     if ! "$wp_cmd" query >/dev/null 2>&1; then
         if ! pgrep -u "$uid_cur" -x "$daemon_cmd" >/dev/null 2>&1 && command -v "$daemon_cmd" >/dev/null 2>&1; then
-            nohup "$daemon_cmd" </dev/null >/dev/null 2>&1 &
+            MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=65536 MALLOC_TRIM_THRESHOLD_=65536 nohup "$daemon_cmd" </dev/null >/dev/null 2>&1 &
         fi
         local _i
         for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do

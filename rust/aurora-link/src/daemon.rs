@@ -12,8 +12,8 @@ use crate::audio_bridge::{spawn_audio_bridge, AudioBridgeHub};
 use crate::config::{gen_six_digit_pin, LinkConfig};
 use crate::json::{self, JsonOut};
 use crate::mdns::{
-    gen_qs_endpoint_info, gen_qs_service_name, run_avahi_peer_watcher, scan_quickshare_peers,
-    Advertiser, DiscoveredPeer, AUDIO_MDNS_TYPE, QS_MDNS_TYPE,
+    gen_qs_endpoint_info, gen_qs_service_name, scan_quickshare_peers, Advertiser, DiscoveredPeer,
+    AUDIO_MDNS_TYPE, QS_MDNS_TYPE,
 };
 use crate::quickshare::{
     send_outbound, spawn_quickshare_listener, ConsentDecision, InboundConfig, OutboundContent,
@@ -698,16 +698,6 @@ pub fn run_daemon() -> Result<(), String> {
             }
         }));
     }
-
-    // Background Avahi peer watcher
-    let shared_for_peers = Arc::clone(&shared);
-    std::thread::spawn(move || {
-        run_avahi_peer_watcher(endpoint_id, move |list| {
-            if let Ok(mut st) = shared_for_peers.lock() {
-                st.peers = list;
-            }
-        });
-    });
 
     let stop_flag = Arc::new(AtomicBool::new(false));
     while !stop_flag.load(Ordering::Relaxed) {

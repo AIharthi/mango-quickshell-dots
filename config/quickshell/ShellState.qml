@@ -59,7 +59,7 @@ Singleton {
     property bool simpleBarShowDate: true
     property bool reducedMotion: false
     property string uiAnimSpeed: "balanced"      // "snappy" | "balanced" | "relaxed"
-    property bool warmPanelCache: true
+    property bool warmPanelCache: false
     property bool highContrast: false
     property bool audioOverAmp: false
 
@@ -2029,7 +2029,7 @@ Singleton {
         id: sleepSyncTimer
         interval: 30000
         repeat: true
-        running: true
+        running: root.sleepTimerActive
         onTriggered: root.syncSleepTimer()
     }
 

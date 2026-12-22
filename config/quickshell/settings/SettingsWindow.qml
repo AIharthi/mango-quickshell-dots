@@ -9,7 +9,7 @@ import "../m3"
 PanelWindow {
     id: root
 
-    property bool isOpen: true
+    property bool isOpen: false
     property string activePage: "appearance"
     property bool _entered: false
     property bool _closing: false
@@ -63,7 +63,7 @@ PanelWindow {
 
     Component.onCompleted: {
         if (Theme.reducedMotion) {
-            root._entered = true;
+            root._entered = root.isOpen;
             root._pageMountReady = true;
             if (root.isOpen)
                 settingsFocusScope.forceActiveFocus();

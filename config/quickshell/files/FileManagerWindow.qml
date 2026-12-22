@@ -10,8 +10,8 @@ import "../m3"
 PanelWindow {
     id: root
 
-    property bool isOpen: true
-    property string initialPath: "~"
+    property bool isOpen: false
+    property string initialPath: ""
     property bool _entered: false
     property bool _closing: false
     readonly property bool shown: root.isOpen && root._entered

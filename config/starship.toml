@@ -33,6 +33,7 @@ Gentoo = "󰣨"
 NixOS = "󱄅"
 Fedora = "󰣛"
 Ubuntu = "󰕈"
+Debian = "󰣚"
 Linux = "󰌽"
 
 [username]

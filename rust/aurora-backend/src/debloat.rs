@@ -1174,6 +1174,94 @@ const DEBIAN_CATALOG: &[BloatPkg] = &[
         summary: "Large preinstalled office suite shared data (remove only if unused)",
         risk: "caution",
     },
+    BloatPkg {
+        id: "deb-gnome-games",
+        pkg: "gnome-games",
+        name: "GNOME Games Meta",
+        category: "GNOME Extras",
+        summary: "Debian metapackage bundling preinstalled GNOME games",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-evolution",
+        pkg: "evolution",
+        name: "Evolution Groupware",
+        category: "Productivity",
+        summary: "Heavy mail/calendar suite with background data servers",
+        risk: "caution",
+    },
+    BloatPkg {
+        id: "deb-shotwell",
+        pkg: "shotwell",
+        name: "Shotwell Photo Manager",
+        category: "Media Apps",
+        summary: "Preinstalled GNOME photo library organizer",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-gnome-maps",
+        pkg: "gnome-maps",
+        name: "GNOME Maps",
+        category: "GNOME Extras",
+        summary: "Bundled desktop mapping utility",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-gnome-weather",
+        pkg: "gnome-weather",
+        name: "GNOME Weather",
+        category: "GNOME Extras",
+        summary: "Bundled desktop weather app (redundant with Aurora Shell)",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-gnome-contacts",
+        pkg: "gnome-contacts",
+        name: "GNOME Contacts",
+        category: "GNOME Extras",
+        summary: "Bundled GNOME address book app",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-gnome-clocks",
+        pkg: "gnome-clocks",
+        name: "GNOME Clocks",
+        category: "GNOME Extras",
+        summary: "Bundled clock and timer app (redundant with Aurora Shell)",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-simple-scan",
+        pkg: "simple-scan",
+        name: "Document Scanner",
+        category: "GNOME Extras",
+        summary: "Bundled scanner utility unneeded without a flatbed scanner",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-packagekit",
+        pkg: "packagekit",
+        name: "PackageKit Daemon",
+        category: "Telemetry & Crash",
+        summary: "Background package daemon that often holds 150-300 MB idle RAM",
+        risk: "caution",
+    },
+    BloatPkg {
+        id: "deb-hexchat",
+        pkg: "hexchat",
+        name: "HexChat IRC Client",
+        category: "Network Apps",
+        summary: "Legacy preinstalled IRC chat client",
+        risk: "safe",
+    },
+    BloatPkg {
+        id: "deb-pidgin",
+        pkg: "pidgin",
+        name: "Pidgin Messenger",
+        category: "Network Apps",
+        summary: "Legacy multi-protocol desktop chat client",
+        risk: "safe",
+    },
 ];
 
 const DEBIAN_SERVICES: &[BloatService] = &[
@@ -1220,9 +1308,49 @@ const DEBIAN_SERVICES: &[BloatService] = &[
             "Canonical snapd runtime (keep enabled if you use Snap apps such as Ubuntu Firefox)",
         risk: "caution",
     },
+    BloatService {
+        unit: "packagekit.service",
+        name: "PackageKit Daemon",
+        summary: "Background package service that often holds 150-300 MB idle RAM on Debian",
+        risk: "safe",
+    },
+    BloatService {
+        unit: "exim4.service",
+        name: "Exim4 Local Mail Agent",
+        summary: "Default Debian local mail transfer daemon unneeded on desktops",
+        risk: "safe",
+    },
+    BloatService {
+        unit: "unattended-upgrades.service",
+        name: "Unattended Upgrades",
+        summary: "Background APT automatic security update daemon",
+        risk: "caution",
+    },
+    BloatService {
+        unit: "speech-dispatcher.service",
+        name: "Speech Dispatcher",
+        summary: "Accessibility text-to-speech daemon unneeded unless using screen readers",
+        risk: "safe",
+    },
 ];
 
 const DEBIAN_TWEAKS: &[TweakItem] = &[
+    TweakItem {
+        id: "debian-apt-lean",
+        title: "Optimize APT for Low Bloat & Speed",
+        summary: "Disable Recommends/Suggests and extra translation downloads in /etc/apt/apt.conf.d/99-aurora-debian",
+        detail: "Sets Install-Recommends=false, Install-Suggests=false, Acquire::Languages=none, and Acquire::Retries=3.",
+        risk: "safe",
+        requires_root: true,
+    },
+    TweakItem {
+        id: "debian-zram",
+        title: "Enable Compressed ZRAM Swap (Low RAM)",
+        summary: "Configure zstd-compressed RAM swap via systemd-zram-generator",
+        detail: "Installs systemd-zram-generator without recommends, writes /etc/systemd/zram-generator.conf, and starts zram0.",
+        risk: "safe",
+        requires_root: true,
+    },
     TweakItem {
         id: "debian-autoremove",
         title: "Remove Unused APT Dependencies",
@@ -1455,6 +1583,64 @@ fn detect_dnf_optimized(conf_txt: &str) -> bool {
         let t = l.trim();
         !t.starts_with('#') && t.to_ascii_lowercase().starts_with("max_parallel_downloads")
     })
+}
+
+fn parse_apt_autoremove_count(raw: &str) -> u64 {
+    raw.lines()
+        .filter(|l| l.trim_start().starts_with("Remv "))
+        .count() as u64
+}
+
+fn count_debian_orphans() -> u64 {
+    let Ok(out) = Command::new("apt-get")
+        .env("LC_ALL", "C")
+        .args(["--dry-run", "autoremove"])
+        .output()
+    else {
+        return 0;
+    };
+    if !out.status.success() {
+        return 0;
+    }
+    parse_apt_autoremove_count(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn detect_apt_optimized_text(conf_txt: &str) -> bool {
+    conf_txt.lines().any(|l| {
+        let t = l.trim();
+        if t.starts_with('#') || t.starts_with("//") {
+            return false;
+        }
+        let lower = t.to_ascii_lowercase();
+        lower.contains("apt::install-recommends") && lower.contains("false")
+    })
+}
+
+fn detect_apt_optimized(conf_dir: &Path) -> bool {
+    if let Ok(txt) = fs::read_to_string("/etc/apt/apt.conf") {
+        if detect_apt_optimized_text(&txt) {
+            return true;
+        }
+    }
+    let Ok(entries) = fs::read_dir(conf_dir) else {
+        return false;
+    };
+    for ent in entries.flatten() {
+        let path = ent.path();
+        if path.is_file() {
+            if let Ok(txt) = fs::read_to_string(&path) {
+                if detect_apt_optimized_text(&txt) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn detect_zram_active() -> bool {
+    Path::new("/sys/block/zram0").exists()
+        || Path::new("/etc/systemd/zram-generator.conf").is_file()
 }
 
 fn systemd_service_state(unit: &str, has_systemd: bool) -> &'static str {
@@ -1759,6 +1945,35 @@ fn build_tweak_command(
                 true,
             ))
         }
+        "debian-apt-lean" => {
+            if profile != "debian" {
+                return Err("debian-apt-lean applies to Debian / Ubuntu systems".to_string());
+            }
+            let cmd = format!(
+                "printf '%s\\n' 'APT::Install-Recommends \"false\";' 'APT::Install-Suggests \"false\";' 'Acquire::Languages \"none\";' 'Acquire::Retries \"3\";' | {priv_bin} tee /etc/apt/apt.conf.d/99-aurora-debian >/dev/null && echo 'Wrote /etc/apt/apt.conf.d/99-aurora-debian'"
+            );
+            Ok((
+                "Optimize APT for Low Bloat & Speed".to_string(),
+                "Writes /etc/apt/apt.conf.d/99-aurora-debian to disable Recommends/Suggests and extra translations.".to_string(),
+                cmd,
+                true,
+            ))
+        }
+        "debian-zram" => {
+            if profile != "debian" {
+                return Err("debian-zram applies to Debian / Ubuntu systems".to_string());
+            }
+            let cmd = format!(
+                "{priv_bin} env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd-zram-generator && printf '%s\\n' '[zram0]' 'zram-size = min(ram / 2, 4096)' 'compression-algorithm = zstd' | {priv_bin} tee /etc/systemd/zram-generator.conf >/dev/null && {priv_bin} systemctl daemon-reload && {priv_bin} systemctl start systemd-zram-setup@zram0.service"
+            );
+            Ok((
+                "Enable Compressed ZRAM Swap (Low RAM)".to_string(),
+                "Installs systemd-zram-generator without recommends and enables zstd ZRAM swap."
+                    .to_string(),
+                cmd,
+                true,
+            ))
+        }
         "debian-autoremove" => {
             if profile != "debian" {
                 return Err("debian-autoremove applies to Ubuntu / Debian systems".to_string());
@@ -1946,6 +2161,8 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
         run_stdout("pacman", &["-Qtdq"])
             .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count() as u64)
             .unwrap_or(0)
+    } else if matches_host && profile == "debian" && which("apt-get").is_some() {
+        count_debian_orphans()
     } else {
         0
     };
@@ -1954,6 +2171,8 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
     let dnf_conf = fs::read_to_string("/etc/dnf/dnf.conf").unwrap_or_default();
     let pacman_optimized = detect_pacman_optimized(&pacman_conf);
     let dnf_optimized = detect_dnf_optimized(&dnf_conf);
+    let apt_optimized = detect_apt_optimized(Path::new("/etc/apt/apt.conf.d"));
+    let zram_active = detect_zram_active();
     let has_rpmfusion = family == "fedora" && detect_rpmfusion(Path::new("/etc/yum.repos.d"));
     let flatpak_available = which("flatpak").is_some();
 
@@ -1983,6 +2202,8 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
     o.kv_bool("flatpakAvailable", flatpak_available);
     o.kv_bool("pacmanOptimized", pacman_optimized);
     o.kv_bool("dnfOptimized", dnf_optimized);
+    o.kv_bool("aptOptimized", apt_optimized);
+    o.kv_bool("zramActive", zram_active);
     o.kv_bool("hasRpmFusion", has_rpmfusion);
     o.kv_u64("orphanCount", orphan_count);
     o.kv_u64("pkgCacheBytes", pkg_cache_bytes);
@@ -2042,7 +2263,9 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
         let applied = match tw.id {
             "arch-parallel" => pacman_optimized,
             "fedora-dnf-fast" => dnf_optimized,
-            "arch-orphans" => matches_host && orphan_count == 0,
+            "arch-orphans" | "debian-autoremove" => matches_host && orphan_count == 0,
+            "debian-apt-lean" => apt_optimized,
+            "debian-zram" => zram_active,
             "fedora-codecs" => {
                 matches_host
                     && (installed_lower.contains("ffmpeg")
@@ -2677,5 +2900,46 @@ mod tests {
         assert!(d_clean.contains("apt autoclean"));
 
         assert!(build_tweak_command("fedora", "debian-autoremove", "dnf5", "sudo").is_err());
+
+        let (_, _, d_lean, d_lean_root) =
+            build_tweak_command("debian", "debian-apt-lean", "apt", "sudo")
+                .expect("debian-apt-lean");
+        assert!(d_lean_root);
+        assert!(d_lean.contains("99-aurora-debian"));
+        assert!(d_lean.contains("APT::Install-Recommends"));
+        assert!(build_tweak_command("cachyos", "debian-apt-lean", "dnf5", "sudo").is_err());
+
+        let (_, _, d_zram, d_zram_root) =
+            build_tweak_command("debian", "debian-zram", "apt", "sudo").expect("debian-zram");
+        assert!(d_zram_root);
+        assert!(d_zram.contains("systemd-zram-generator"));
+        assert!(d_zram.contains("zram-generator.conf"));
+        assert!(build_tweak_command("fedora", "debian-zram", "dnf5", "sudo").is_err());
+
+        let apt_dry = "\
+Reading package lists...
+The following packages will be REMOVED:
+  libfoo1* libbar2*
+Remv libfoo1 [1.0-1]
+Remv libbar2 [2.1-3]
+";
+        assert_eq!(parse_apt_autoremove_count(apt_dry), 2);
+        assert_eq!(
+            parse_apt_autoremove_count("0 upgraded, 0 newly installed, 0 to remove."),
+            0
+        );
+
+        assert!(detect_apt_optimized_text(
+            "APT::Install-Recommends \"false\";\n"
+        ));
+        assert!(!detect_apt_optimized_text(
+            "// APT::Install-Recommends \"false\";\n"
+        ));
+        assert!(!detect_apt_optimized_text(
+            "# APT::Install-Recommends \"false\";\n"
+        ));
+        assert!(!detect_apt_optimized_text(
+            "APT::Install-Recommends \"true\";\n"
+        ));
     }
 }

@@ -57,6 +57,12 @@ Item {
 
     signal clearInputs()
     signal authFailedShake()
+    signal unlocked()
+
+    onLockedChanged: {
+        if (!root.locked)
+            root.unlocked();
+    }
 
     readonly property int mediaPlayerCount: {
         const vals = Mpris.players.values;
@@ -381,7 +387,7 @@ Item {
     Process {
         id: faceProc
         command: ["sh", "-c", "[ -r \"$HOME/.face\" ] && printf '%s/.face' \"$HOME\" || true"]
-        running: true
+        running: false
         stdout: StdioCollector {
             onStreamFinished: {
                 const p = (text || "").trim();
@@ -473,32 +479,6 @@ Item {
             root.infoText = "";
             root.errorText = "PAM error: " + PamError.toString(err);
             root.authFailedShake();
-        }
-    }
-
-    // Wayland ext-idle-notify-v1 Idle Power Manager (respects fullscreen/media inhibitors & keepAwake)
-    IdleMonitor {
-        id: idleLockMonitor
-        enabled: ShellState.idleLockEnabled && !ShellState.keepAwake && !root.locked
-        timeout: Math.max(30, ShellState.idleLockSeconds)
-        respectInhibitors: true
-        onIsIdleChanged: {
-            if (isIdle && enabled)
-                root.lock();
-        }
-    }
-
-    IdleMonitor {
-        id: idleSuspendMonitor
-        enabled: ShellState.idleSuspendEnabled && !ShellState.keepAwake
-        timeout: Math.max(60, ShellState.idleSuspendSeconds)
-        respectInhibitors: true
-        onIsIdleChanged: {
-            if (isIdle && enabled) {
-                if (ShellState.idleLockEnabled && !root.locked)
-                    root.lock();
-                Quickshell.execDetached(["loginctl", "suspend"]);
-            }
         }
     }
 
@@ -596,6 +576,7 @@ Item {
                 source: Theme.wallpaperPath.length > 0 ? ("file://" + Theme.wallpaperPath) : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+                cache: false
                 sourceSize: Qt.size(Math.max(1, lockSurf.width), Math.max(1, lockSurf.height))
                 opacity: lockSurf.cardVisible ? 1.0 : 0.0
                 scale: Theme.reducedMotion ? 1.0 : (root._unlocking ? 1.04 : (root._revealed ? 1.0 : 1.07))

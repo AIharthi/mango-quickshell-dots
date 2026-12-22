@@ -10,7 +10,7 @@ PanelWindow {
     id: root
 
     property bool isOpen: false
-    property string panelMode: "controls"       // "left" | "center" | "controls" | "notifications" | "launcher" | "osd" | "notification"
+    property string panelMode: ""               // "left" | "center" | "controls" | "notifications" | "launcher" | "osd" | "notification"
     property string launcherMode: "apps"
     property string controlsTab: "controls"     // "controls" | "themes" | "files"
     property bool powerMenuOpen: false
@@ -39,15 +39,17 @@ PanelWindow {
     readonly property int topBarOffset: ShellState.splitTopMargin + ShellState.splitBarHeight
 
     // Sticky warm loaders for sub-views while SplitHub stays loaded (0ms switches)
-    property bool _leftPanelLoaded: root.panelMode === "left"
-    property bool _centerPanelLoaded: root.panelMode === "center"
-    property bool _controlsMainLoaded: root.panelMode === "controls" && root.controlsTab === "controls"
-    property bool _themesTabLoaded: root.panelMode === "controls" && root.controlsTab === "themes"
-    property bool _filesTabLoaded: root.panelMode === "controls" && root.controlsTab === "files"
-    property bool _notifsPanelLoaded: root.panelMode === "notifications"
-    property bool _launcherPanelLoaded: root.panelMode === "launcher"
+    property bool _leftPanelLoaded: false
+    property bool _centerPanelLoaded: false
+    property bool _controlsMainLoaded: false
+    property bool _themesTabLoaded: false
+    property bool _filesTabLoaded: false
+    property bool _notifsPanelLoaded: false
+    property bool _launcherPanelLoaded: false
 
     function _syncWarmPanels(): void {
+        if (!root.isOpen && root.panelMode.length === 0)
+            return;
         if (root.panelMode === "left") {
             root._leftPanelLoaded = true;
         } else if (root.panelMode === "center") {
@@ -117,7 +119,9 @@ PanelWindow {
     readonly property bool _needsTags: root.isOpen && (
         root.panelMode === "left" || (root.panelMode === "controls" && root.controlsTab === "controls")
     )
+    readonly property bool _needsTelemetry: root.isOpen && root.panelMode === "controls" && (root.controlsTab === "controls" || root.controlsTab === "overview")
     property bool _countedConsumer: false
+    property bool _telemetryAcquired: false
 
     function _syncConsumer(): void {
         if (root._needsTags && !root._countedConsumer) {
@@ -129,13 +133,30 @@ PanelWindow {
         }
     }
 
+    function _syncTelemetry(): void {
+        if (root._needsTelemetry && !root._telemetryAcquired) {
+            root._telemetryAcquired = true;
+            SystemTelemetry.acquire();
+        } else if (!root._needsTelemetry && root._telemetryAcquired) {
+            root._telemetryAcquired = false;
+            SystemTelemetry.release();
+        }
+    }
+
     on_NeedsTagsChanged: _syncConsumer()
+    on_NeedsTelemetryChanged: _syncTelemetry()
     onControlsTabChanged: _syncWarmPanels()
     onIsOpenChanged: {
         if (root.isOpen) {
             hideWinTimer.stop();
             root._closing = false;
             _syncWarmPanels();
+            if (root.panelMode === "osd")
+                osdOverlay.showOsd(root.osdType);
+            else if (root.panelMode === "notification" && root.pendingNotif)
+                osdOverlay.showNotification(root.pendingNotif);
+            else if (root.panelMode === "notifications")
+                ShellState.clearUnread();
             _armPassiveTimer();
             if (Theme.reducedMotion)
                 root._entered = true;
@@ -158,17 +179,21 @@ PanelWindow {
             root._countedConsumer = false;
             MangoState.hubConsumers = Math.max(0, MangoState.hubConsumers - 1);
         }
+        if (root._telemetryAcquired) {
+            root._telemetryAcquired = false;
+            SystemTelemetry.release();
+        }
     }
 
     onOsdTriggerSeqChanged: {
-        if (root.panelMode === "osd" || root.isOpen) {
+        if (root.isOpen && root.panelMode === "osd") {
             osdOverlay.showOsd(root.osdType);
             _armPassiveTimer();
         }
     }
 
     onNotifTriggerSeqChanged: {
-        if (root.pendingNotif) {
+        if (root.isOpen && root.panelMode === "notification" && root.pendingNotif) {
             osdOverlay.showNotification(root.pendingNotif);
             _armPassiveTimer();
         }
@@ -176,7 +201,7 @@ PanelWindow {
 
     onPanelModeChanged: {
         _syncWarmPanels();
-        if (root.panelMode === "notifications")
+        if (root.isOpen && root.panelMode === "notifications")
             ShellState.clearUnread();
         if (!root.isPassive) {
             osdHideTimer.stop();
@@ -187,16 +212,18 @@ PanelWindow {
     Component.onCompleted: {
         _syncConsumer();
         _syncWarmPanels();
-        if (root.panelMode === "osd") {
-            osdOverlay.showOsd(root.osdType);
-            _armPassiveTimer();
-        } else if (root.panelMode === "notification" && root.pendingNotif) {
-            osdOverlay.showNotification(root.pendingNotif);
-            _armPassiveTimer();
+        if (root.isOpen) {
+            if (root.panelMode === "osd") {
+                osdOverlay.showOsd(root.osdType);
+                _armPassiveTimer();
+            } else if (root.panelMode === "notification" && root.pendingNotif) {
+                osdOverlay.showNotification(root.pendingNotif);
+                _armPassiveTimer();
+            } else if (root.panelMode === "notifications") {
+                ShellState.clearUnread();
+            }
         }
-        if (root.panelMode === "notifications")
-            ShellState.clearUnread();
-        Qt.callLater(() => { root._entered = true; });
+        Qt.callLater(() => { if (root.isOpen) root._entered = true; });
     }
 
     readonly property var targetScreen: {

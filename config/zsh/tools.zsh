@@ -23,15 +23,26 @@ elif (( $+commands[batcat] )); then
     alias ccat='batcat --style=plain --paging=never'
 fi
 
-# 3. FZF fuzzy finder (supports Arch, Fedora, Gentoo & upstream >= 0.48)
+# 2b. fd shim on Debian/Ubuntu (packaged as fdfind)
+if ! (( $+commands[fd] )) && (( $+commands[fdfind] )); then
+    alias fd='fdfind'
+fi
+
+# 3. FZF fuzzy finder (supports Arch, Fedora, Debian/Ubuntu, Gentoo & upstream >= 0.48)
 if (( $+commands[fzf] )); then
     if (( $+commands[fd] )); then
         export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git'
         export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
         export FZF_ALT_C_COMMAND='fd --type d --hidden --follow --exclude .git'
+    elif (( $+commands[fdfind] )); then
+        export FZF_DEFAULT_COMMAND='fdfind --type f --hidden --follow --exclude .git'
+        export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+        export FZF_ALT_C_COMMAND='fdfind --type d --hidden --follow --exclude .git'
     fi
     if (( $+commands[bat] )); then
         export FZF_CTRL_T_OPTS="--preview 'bat --style=numbers --color=always --line-range :120 {} 2>/dev/null || ls -la {}'"
+    elif (( $+commands[batcat] )); then
+        export FZF_CTRL_T_OPTS="--preview 'batcat --style=numbers --color=always --line-range :120 {} 2>/dev/null || ls -la {}'"
     fi
     if (( $+commands[eza] )); then
         export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --icons=auto --color=always {}'"

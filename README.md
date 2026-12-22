@@ -1,6 +1,6 @@
 # Aurora Shell 2.1 (MangoWC + Quickshell)
 
-[![Codebase](https://img.shields.io/badge/Codebase-141%2C435%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
+[![Codebase](https://img.shields.io/badge/Codebase-143%2C097%20lines-a7c080?style=flat-square&labelColor=2d353b)](#codebase-size)
 
 A reactive, pure-Rust-accelerated Wayland desktop shell built around **MangoWC** (`mangowm` + `scenefx`) and **Quickshell**, hardened for **NixOS, Arch Linux / CachyOS, Fedora, Debian / Ubuntu, Gentoo, openSUSE, and Void Linux** (`systemd`, `OpenRC + elogind`, and `runit`), across both **desktop PCs and laptops** with multi-monitor support.
 
@@ -93,16 +93,16 @@ Measured across tracked code and configuration files in `git ls-files` (excludin
 
 | Component | Files | Total Lines | Non-Blank Lines |
 | --- | ---: | ---: | ---: |
-| QML (Quickshell UI & SDDM) | 94 | 85,079 | 76,381 |
-| Shell (Bash / POSIX sh) | 27 | 14,369 | 13,177 |
-| Rust (`aurora-backend`) | 24 | 19,339 | 18,224 |
+| QML (Quickshell UI & SDDM) | 94 | 85,704 | 76,962 |
+| Shell (Bash / POSIX sh) | 28 | 14,590 | 13,388 |
+| Rust (`aurora-backend`) | 24 | 19,808 | 18,677 |
 | Rust (`aurora-fm`) | 11 | 4,924 | 4,602 |
 | Rust (`aurora-editor`) | 10 | 3,505 | 3,217 |
 | Rust (`aurora-player`) | 8 | 2,060 | 1,917 |
 | Rust (`aurora-powerd`) | 6 | 1,659 | 1,513 |
-| Rust (`aurora-link`) | 11 | 7,158 | 6,689 |
-| Config, CSS Templates, Nix & CI | 49 | 3,342 | 3,090 |
-| **Total (Code & Config)** | **240** | **141,435** | **128,810** |
+| Rust (`aurora-link`) | 11 | 7,228 | 6,753 |
+| Config, CSS Templates, Nix & CI | 51 | 3,619 | 3,312 |
+| **Total (Code & Config)** | **243** | **143,097** | **130,341** |
 
 ---
 
@@ -234,23 +234,22 @@ sudo systemctl enable --force sddm
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   python3 git curl foot jq bc socat wlr-randr grim slurp wl-clipboard \
-  brightnessctl libnotify-bin dbus-user-session polkitd policykit-1-gnome gnome-keyring udisks2 gvfs rtkit \
+  brightnessctl libnotify-bin dbus-user-session polkitd pkexec policykit-1-gnome gnome-keyring udisks2 gvfs rtkit \
   pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack pulseaudio-utils playerctl cava \
-  ffmpeg mpv hunspell hunspell-en-us flatpak firefox \
+  ffmpeg mpv hunspell hunspell-en-us flatpak xwayland firefox-esr \
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
-  sddm network-manager bluez upower xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
-  xdg-user-dirs fontconfig xdg-utils fonts-ibm-plex fonts-jetbrains-mono fonts-noto-core fonts-noto-color-emoji \
+  sddm network-manager bluez avahi-utils upower xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
+  xdg-user-dirs fontconfig xdg-utils fonts-noto-core fonts-noto-color-emoji \
   adwaita-icon-theme papirus-icon-theme zip unzip p7zip-full pavucontrol qt6ct swaylock wlsunset wf-recorder swappy \
-  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd-find ripgrep fastfetch starship yazi cargo rustc \
-  build-essential pkg-config cmake meson ninja-build qt6-base-dev qt6-declarative-dev qt6-wayland qt6-wayland-dev \
-  qt6-tools-dev qt6-tools-dev-tools qt6-shadertools-dev libqt6svg6 qt6-svg-plugins qt6-image-formats-plugins qt6-multimedia-dev \
-  qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtmultimedia \
-  qml6-module-qt5compat-graphicaleffects libwayland-dev libwlroots-dev wayland-protocols \
-  libdrm-dev libgbm-dev libxkbcommon-dev libpixman-1-dev libinput-dev libpam0g-dev libpipewire-0.3-dev \
-  libjemalloc-dev libcli11-dev spirv-tools glslang-tools libdisplay-info-dev libliftoff-dev
+  zsh zsh-autosuggestions zsh-syntax-highlighting fzf zoxide eza bat fd-find ripgrep fastfetch starship yazi \
+  qt6-wayland qt6-qpa-plugins libqt6svg6 qt6-svg-plugins qt6-image-formats-plugins \
+  qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window \
+  qml6-module-qtquick-effects qml6-module-qtmultimedia qml6-module-qt5compat-graphicaleffects
 
-# ./install.sh automatically installs cargo tools (matugen) and compiles missing upstream Wayland components (scenefx, mangowm, quickshell, awww),
-# configures Flathub + SDDM + system daemons, or on NixOS-enabled hosts uses flake bundle .#aurora-deps
+# On Ubuntu/derivatives replace firefox-esr with firefox (and install adw-gtk3 when available in Debian 13+/Sid).
+# ./install.sh uses native APT quickshell/mangowm/awww/matugen when available (e.g. Debian trixie-backports / Forky / Sid),
+# otherwise installs only the needed -dev build packages (including versioned libwlroots-0.20-dev/0.19-dev/0.18-dev)
+# and builds missing upstream components into /usr/local with multiarch pkg-config + ldconfig, plus cargo-installed matugen.
 ```
 
 #### Gentoo (`systemd` or `OpenRC + elogind`)

@@ -1493,7 +1493,7 @@ ColumnLayout {
                             anchors.fill: parent
                             source: root.fileUrl(wpSlot.modelData.path)
                             asynchronous: true
-                            cache: true
+                            cache: false
                             fillMode: Image.PreserveAspectCrop
                             sourceSize.width: 220
                             sourceSize.height: 124

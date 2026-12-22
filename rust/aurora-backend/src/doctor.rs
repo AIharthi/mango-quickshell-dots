@@ -311,6 +311,15 @@ fn check_distro_pkg() -> CheckItem {
                 detail: format!("{pretty} (dnf)"),
             }
         }
+        "debian" => {
+            let ok = which("apt").is_some() && Path::new("/var/lib/dpkg/status").is_file();
+            CheckItem {
+                id: "distro-pkg",
+                label: "Distro Profile",
+                status: if ok { "ok" } else { "warn" },
+                detail: format!("{pretty} (apt / dpkg)"),
+            }
+        }
         "gentoo" => {
             let ok = which("emerge").is_some() && Path::new("/var/db/pkg").is_dir();
             CheckItem {
@@ -371,13 +380,33 @@ fn check_capture_tools() -> CheckItem {
     }
 }
 
+fn has_multiarch_portal(lib_dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(lib_dir) else {
+        return false;
+    };
+    for ent in entries.flatten() {
+        let name = ent.file_name();
+        if !name.to_string_lossy().ends_with("-linux-gnu") {
+            continue;
+        }
+        let base = ent.path();
+        if base.join("xdg-desktop-portal").exists() || base.join("xdg-desktop-portal-wlr").exists()
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_portal(cfg_dir: &Path) -> CheckItem {
     let has_bin = which("xdg-desktop-portal").is_some()
         || Path::new("/run/current-system/sw/libexec/xdg-desktop-portal").exists()
         || Path::new("/run/current-system/sw/libexec/xdg-desktop-portal-wlr").exists()
+        || Path::new("/usr/libexec/xdg-desktop-portal").exists()
         || Path::new("/usr/libexec/xdg-desktop-portal-wlr").exists()
         || Path::new("/usr/lib/xdg-desktop-portal-wlr").exists()
-        || Path::new("/usr/lib64/xdg-desktop-portal-wlr").exists();
+        || Path::new("/usr/lib64/xdg-desktop-portal-wlr").exists()
+        || has_multiarch_portal(Path::new("/usr/lib"));
     let has_conf = cfg_dir
         .join("xdg-desktop-portal/mango-portals.conf")
         .exists();

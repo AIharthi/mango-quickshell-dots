@@ -144,9 +144,12 @@ ColumnLayout {
         return parts.length > 0 ? parts[parts.length - 1] : p;
     }
 
+    property bool _didInitialScan: false
+
     Component.onCompleted: {
         root.pullPendingFromShellState();
         root.runAction(["ensure"], "");
+        initialScanTimer.restart();
     }
 
     Connections {
@@ -156,6 +159,19 @@ ColumnLayout {
         }
         function onPendingPhoneLinkSubTabChanged() {
             root.pullPendingFromShellState();
+        }
+    }
+
+    Timer {
+        id: initialScanTimer
+        interval: 600
+        repeat: false
+        onTriggered: {
+            if (!root._didInitialScan && !actionProc.running
+                && root.activeTab === "quickshare" && root.daemonRunning && root.qsEnabled) {
+                root._didInitialScan = true;
+                root.runAction(["scan"], "");
+            }
         }
     }
 

@@ -59,12 +59,32 @@ Item {
         }
     }
 
+    property bool _telemetryAcquired: false
+
+    function _syncTelemetry(): void {
+        if (root.active && !root._telemetryAcquired) {
+            root._telemetryAcquired = true;
+            SystemTelemetry.acquire();
+        } else if (!root.active && root._telemetryAcquired) {
+            root._telemetryAcquired = false;
+            SystemTelemetry.release();
+        }
+    }
+
+    onActiveChanged: _syncTelemetry()
     on_WantLyricsChanged: _syncLyricsAcq()
-    Component.onCompleted: _syncLyricsAcq()
+    Component.onCompleted: {
+        _syncLyricsAcq();
+        _syncTelemetry();
+    }
     Component.onDestruction: {
         if (root._lyricsAcquired) {
             root._lyricsAcquired = false;
             MediaAudioState.releaseLyrics();
+        }
+        if (root._telemetryAcquired) {
+            root._telemetryAcquired = false;
+            SystemTelemetry.release();
         }
     }
 

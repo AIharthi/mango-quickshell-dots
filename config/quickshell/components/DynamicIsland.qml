@@ -9,6 +9,7 @@ Item {
     // --- Public API & Window Integration ---
     readonly property alias maskTarget: maskProxy
     property string screenName: ""
+    property int screenHeight: 1080
     property var externalPlayer: null
     property string islandState: "collapsed"    // "collapsed" | "osd" | "notification" | "expanded"
     property string activeTab: "overview"       // "overview" | "files" | "themes" | "launcher" | "notifications"
@@ -24,6 +25,7 @@ Item {
     signal openKeybindsRequested()
     signal openCaptureHubRequested()
     signal openStoreRequested()
+    signal expandedUnloaded()
 
     readonly property bool needsKeyboardFocus:
         (islandState === "expanded" && activeTab === "launcher") || launcherSearchFocused
@@ -139,14 +141,18 @@ Item {
     function triggerOsd(osdType: string): void {
         // If user is actively interacting inside expanded dashboard, still refresh values silently
         if (root.islandState === "expanded") {
-            osdOverlay.refreshOsdValue(osdType);
+            if (osdLoader.item)
+                osdLoader.item.refreshOsdValue(osdType);
             return;
         }
         if (!ShellState.osdEnabled)
             return;
         hoverCollapseTimer.stop();
         notifHideTimer.stop();
-        osdOverlay.showOsd(osdType);
+        osdUnloadTimer.stop();
+        islandContainer._osdLoaded = true;
+        if (osdLoader.item)
+            osdLoader.item.showOsd(osdType);
         root.islandState = "osd";
         osdHideTimer.restart();
     }
@@ -154,10 +160,13 @@ Item {
     function showNotification(notif: var): void {
         if (!notif)
             return;
-        osdOverlay.showNotification(notif);
         if (root.islandState === "expanded")
             return;
         osdHideTimer.stop();
+        osdUnloadTimer.stop();
+        islandContainer._osdLoaded = true;
+        if (osdLoader.item)
+            osdLoader.item.showNotification(notif);
         root.islandState = "notification";
         const timeoutMs = (notif.expireTimeout && notif.expireTimeout > 0)
             ? Math.max(1500, Math.min(15000, notif.expireTimeout))
@@ -197,9 +206,10 @@ Item {
             else
                 h = 492 + root._extraControlsHeight;
         }
+        const availH = Theme.isSimple ? Math.max(root.height, root.screenHeight) : Math.max(660, root.height);
         return Math.min(
             h + (root.powerMenuOpen ? 48 : 0),
-            Math.max(280, Math.round(root.height) - (Theme.isSimple ? (ShellState.simpleBarHeight + 20) : (ShellState.islandTopMargin + 24)))
+            Math.max(280, Math.round(availH) - (Theme.isSimple ? (ShellState.simpleBarHeight + 20) : (ShellState.islandTopMargin + 24)))
         );
     }
 
@@ -232,7 +242,7 @@ Item {
         if (root.islandState === "osd")
             return 62 + root.notchPad;
         if (root.islandState === "notification")
-            return Math.max(82, Math.min(156, Math.round(osdOverlay.notificationHeight) + 22)) + root.notchPad;
+            return Math.max(82, Math.min(156, Math.round(osdLoader.item ? osdLoader.item.notificationHeight : 82) + 22)) + root.notchPad;
         return root.expandedHeight + root.notchPad;
     }
 
@@ -471,7 +481,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: 2
-            opacity: (root.islandState === "notification" && osdOverlay.isUrgent) ? 1.0 : 0.0
+            opacity: (root.islandState === "notification" && osdLoader.item && osdLoader.item.isUrgent) ? 1.0 : 0.0
             visible: opacity > 0.01
             color: Theme.error
             z: 10
@@ -544,30 +554,53 @@ Item {
             }
         }
 
-        // 2. Morphing OSD & Notification View
-        OsdOverlay {
-            id: osdOverlay
+        // 2. Morphing OSD & Notification View (lazy-loaded on demand)
+        property bool _osdLoaded: false
+
+        Timer {
+            id: osdUnloadTimer
+            interval: ShellState.warmPanelCache ? 60000 : (Theme.reducedMotion ? 40 : (Theme.animSlow + 80))
+            repeat: false
+            onTriggered: {
+                if (root.islandState !== "osd" && root.islandState !== "notification")
+                    islandContainer._osdLoaded = false;
+            }
+        }
+
+        Loader {
+            id: osdLoader
             anchors.fill: parent
             anchors.margins: 10
             anchors.topMargin: 10 + root.notchPad
-            mode: root.islandState === "notification" ? "notification" : "osd"
-            active: root.islandState === "osd" || root.islandState === "notification"
-            opacity: active ? 1.0 : 0.0
+            active: islandContainer._osdLoaded
+            source: "OsdOverlay.qml"
+            opacity: (root.islandState === "osd" || root.islandState === "notification") ? 1.0 : 0.0
             visible: opacity > 0.01
-
-            onDismissRequested: {
-                notifHideTimer.stop();
-                osdHideTimer.stop();
-                root.islandState = "collapsed";
-            }
 
             Behavior on opacity {
                 enabled: !Theme.reducedMotion
                 NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
+
+            onLoaded: {
+                if (!item)
+                    return;
+                item.mode = Qt.binding(() => root.islandState === "notification" ? "notification" : "osd");
+                item.active = Qt.binding(() => root.islandState === "osd" || root.islandState === "notification");
+            }
         }
 
-        // 3. Expanded Interactive Dashboard Hub (lazy URL-loaded on demand, kept warm 90s after close)
+        Connections {
+            target: osdLoader.item
+            ignoreUnknownSignals: true
+            function onDismissRequested(): void {
+                notifHideTimer.stop();
+                osdHideTimer.stop();
+                root.islandState = "collapsed";
+            }
+        }
+
+        // 3. Expanded Interactive Dashboard Hub (lazy URL-loaded on demand)
         property bool _expandedLoaded: false
 
         Connections {
@@ -579,16 +612,25 @@ Item {
                 } else if (islandContainer._expandedLoaded) {
                     expandedUnloadTimer.restart();
                 }
+
+                if (root.islandState === "osd" || root.islandState === "notification") {
+                    osdUnloadTimer.stop();
+                    islandContainer._osdLoaded = true;
+                } else if (islandContainer._osdLoaded) {
+                    osdUnloadTimer.restart();
+                }
             }
         }
 
         Timer {
             id: expandedUnloadTimer
-            interval: ShellState.warmPanelCache ? 300000 : 90000
+            interval: ShellState.warmPanelCache ? 300000 : (Theme.reducedMotion ? 10 : (Theme.animSlow + 80))
             repeat: false
             onTriggered: {
-                if (root.islandState !== "expanded")
+                if (root.islandState !== "expanded") {
                     islandContainer._expandedLoaded = false;
+                    root.expandedUnloaded();
+                }
             }
         }
 

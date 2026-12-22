@@ -2040,7 +2040,7 @@ ColumnLayout {
         } else if (cmdId === "reload-wm") {
             Quickshell.execDetached(["mmsg", "dispatch", "reload_config"]);
         } else if (cmdId === "restart-qs") {
-            Quickshell.execDetached(["sh", "-c", "pkill -u \"$(id -u)\" -x qs 2>/dev/null || true; pkill -u \"$(id -u)\" -x quickshell 2>/dev/null || true; sleep 0.3; exec mmsg dispatch spawn,\"qs -d\""]);
+            Quickshell.execDetached([Quickshell.shellPath("scripts/launch-shell.sh"), "--restart"]);
         }
     }
 
@@ -3522,6 +3522,8 @@ ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 4
                                 asynchronous: true
+                                cache: false
+                                sourceSize: Qt.size(480, 320)
                                 fillMode: Image.PreserveAspectFit
                                 source: (clipRow.isImage && clipRow.isExpanded) ? ("file://" + clipRow.modelData.imagePath) : ""
                             }

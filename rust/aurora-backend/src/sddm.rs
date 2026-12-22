@@ -602,6 +602,25 @@ fn find_greeter_bin() -> Option<PathBuf> {
             return Some(p);
         }
     }
+    if let Ok(entries) = fs::read_dir("/usr/lib") {
+        for ent in entries.flatten() {
+            let name = ent.file_name();
+            if !name.to_string_lossy().ends_with("-linux-gnu") {
+                continue;
+            }
+            let base = ent.path();
+            for rel in [
+                "libexec/sddm-greeter-qt6",
+                "qt6/bin/sddm-greeter-qt6",
+                "libexec/sddm-greeter",
+            ] {
+                let p = base.join(rel);
+                if is_executable(&p) {
+                    return Some(p);
+                }
+            }
+        }
+    }
     None
 }
 
@@ -738,7 +757,7 @@ pub fn pkg_install_shell_snippet(mgr: &str) -> Option<&'static str> {
         "pacman" => Some("pacman -S --needed --noconfirm sddm qt6-declarative qt6-svg qt6-5compat qt6-wayland"),
         "dnf5" => Some("dnf5 install -y --skip-unavailable sddm qt6-qtdeclarative qt6-qtsvg qt6-qt5compat qt6-qtwayland"),
         "dnf" => Some("dnf install -y --skip-broken sddm qt6-qtdeclarative qt6-qtsvg qt6-qt5compat qt6-qtwayland"),
-        "apt-get" => Some("DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sddm qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qt5compat-graphicaleffects qt6-svg-plugins"),
+        "apt-get" => Some("DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sddm qt6-wayland qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qt5compat-graphicaleffects qt6-svg-plugins"),
         "emerge" => Some("emerge --noreplace --autounmask=y --autounmask-write=y --autounmask-continue=y x11-misc/sddm dev-qt/qtdeclarative dev-qt/qtsvg dev-qt/qt5compat"),
         "zypper" => Some("zypper --non-interactive install --no-recommends sddm qt6-declarative-imports qt6-svg qt6-qt5compat-imports"),
         "xbps-install" => Some("xbps-install -Sy sddm qt6-declarative qt6-svg qt6-5compat"),
@@ -1159,7 +1178,17 @@ fn cmd_enable_service() -> Result<(), String> {
     };
 
     if init_sys == "systemd" {
-        run_priv(&["systemctl", "enable", "--force", "sddm"])?;
+        if Path::new("/etc/X11/default-display-manager").exists()
+            || Path::new("/etc/debian_version").exists()
+        {
+            run_priv(&[
+                "sh",
+                "-c",
+                "sddm_bin=$(command -v sddm || echo /usr/bin/sddm) && mkdir -p /etc/X11 && printf '%s\\n' \"$sddm_bin\" > /etc/X11/default-display-manager && systemctl enable --force sddm",
+            ])?;
+        } else {
+            run_priv(&["systemctl", "enable", "--force", "sddm"])?;
+        }
     } else if init_sys == "openrc" {
         run_priv(&[
             "sh",

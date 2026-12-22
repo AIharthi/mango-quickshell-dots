@@ -69,7 +69,7 @@ if (( $+commands[wl-copy] )); then
     alias paste='wl-paste'
 fi
 
-# Cross-distro package helpers (NixOS, Gentoo, Arch/CachyOS, Fedora)
+# Cross-distro package helpers (NixOS, Gentoo, Arch/CachyOS, Fedora, Debian/Ubuntu)
 if (( $+commands[nixos-rebuild] )); then
     alias up='sudo nixos-rebuild switch --upgrade'
     alias pkg-search='nix --extra-experimental-features "nix-command flakes" search nixpkgs'
@@ -98,6 +98,10 @@ elif (( $+commands[dnf] )); then
     alias up='sudo dnf upgrade'
     alias pkg-search='dnf search'
     alias pkg-clean='sudo dnf autoremove'
+elif (( $+commands[apt] )); then
+    alias up='sudo apt update && sudo apt upgrade'
+    alias pkg-search='apt-cache search'
+    alias pkg-clean='sudo apt autoremove --purge && sudo apt autoclean'
 fi
 
 # Aurora Shell shortcuts
@@ -145,7 +149,7 @@ aurora-zsh() {
             printf '\n  Plugins:\n'
             local p
             for p in zsh-autosuggestions fast-syntax-highlighting zsh-syntax-highlighting zsh-history-substring-search fzf-tab; do
-                if [[ -d "${pdir}/${p}" || -d "/usr/share/zsh/plugins/${p}" ]]; then
+                if [[ -d "${pdir}/${p}" || -d "/usr/share/zsh/plugins/${p}" || -d "/usr/share/${p}" ]]; then
                     printf '    \e[32m✓\e[0m %s\n' "$p"
                 else
                     printf '    \e[2m· %s (not installed)\e[0m\n' "$p"
@@ -154,7 +158,9 @@ aurora-zsh() {
             printf '\n  Companion Tools:\n'
             local t
             for t in starship fzf zoxide eza bat fd rg yazi direnv fastfetch; do
-                if (( $+commands[$t] )); then
+                if (( $+commands[$t] )) \
+                    || [[ "$t" == "bat" && -n "${commands[batcat]:-}" ]] \
+                    || [[ "$t" == "fd" && -n "${commands[fdfind]:-}" ]]; then
                     printf '    \e[32m✓\e[0m %s\n' "$t"
                 else
                     printf '    \e[2m· %s\e[0m\n' "$t"

@@ -17,6 +17,27 @@ ColumnLayout {
 
     signal openMonitorRequested()
 
+    property bool _telemetryAcquired: false
+
+    function _syncTelemetry(): void {
+        if (ov.active && !ov._telemetryAcquired) {
+            ov._telemetryAcquired = true;
+            SystemTelemetry.acquire();
+        } else if (!ov.active && ov._telemetryAcquired) {
+            ov._telemetryAcquired = false;
+            SystemTelemetry.release();
+        }
+    }
+
+    onActiveChanged: _syncTelemetry()
+    Component.onCompleted: _syncTelemetry()
+    Component.onDestruction: {
+        if (ov._telemetryAcquired) {
+            ov._telemetryAcquired = false;
+            SystemTelemetry.release();
+        }
+    }
+
     function shiftMonth(delta: int): void {
         let m = ov.viewMonth + delta;
         let y = ov.viewYear;

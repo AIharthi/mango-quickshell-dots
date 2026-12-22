@@ -33,7 +33,7 @@
         },
         {
             "type": "os",
-            "key": "{#red}󰕈{#keys}  os",
+            "key": "{#red}󰣚{#keys}  os",
             "format": "{pretty-name}"
         },
         {

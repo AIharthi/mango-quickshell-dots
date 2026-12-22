@@ -477,6 +477,7 @@ Item {
                     source: (root.currentNotif && root.currentNotif.image) ? root.currentNotif.image : ""
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
+                    cache: false
                     sourceSize: Qt.size(64, 64)
                 }
             }

@@ -363,7 +363,9 @@ ColumnLayout {
     function distroIcon(): string {
         if (root.storeStatus.family === "arch") return "󰣇";
         if (root.storeStatus.family === "fedora") return "󰣛";
-        if (root.storeStatus.family === "debian") return "󰕈";
+        if (root.storeStatus.family === "debian") {
+            return String(root.storeStatus.prettyName || "").toLowerCase().indexOf("ubuntu") !== -1 ? "󰕈" : "󰣚";
+        }
         if (root.storeStatus.family === "gentoo") return "󰣨";
         if (root.storeStatus.family === "nixos") return "󱄅";
         return "󰏖";

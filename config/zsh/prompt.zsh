@@ -12,6 +12,7 @@ if [[ -r /etc/os-release ]]; then
         *gentoo*|*Gentoo*)                 _AURORA_DISTRO_ICON="󰣨" ;;
         *fedora*|*Fedora*)                 _AURORA_DISTRO_ICON="󰣛" ;;
         *ubuntu*|*Ubuntu*)                 _AURORA_DISTRO_ICON="󰕈" ;;
+        *debian*|*Debian*)                 _AURORA_DISTRO_ICON="󰣚" ;;
     esac
     case "$_aurora_os_raw" in
         *ID=nixos*|*NixOS*) _AURORA_DISTRO_ICON="󱄅" ;;
